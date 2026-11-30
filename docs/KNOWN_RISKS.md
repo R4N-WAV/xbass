@@ -1,0 +1,19 @@
+# Known Risks
+
+Severity: **H** = could sink the release or crash hosts, **M** = noticeable quality or schedule hit, **L** = minor.
+
+| ID | Area | Risk | Sev | Mitigation / next action |
+|---|---|---|---|---|
+| R-01 | Host/UI | Repeat of the IH1-style access violation in FL Studio (root cause never established; could be graphics context, editor lifetime, timer callbacks or threading) | H | Software-rendered editor by default (D-007). No raw `this` captures in timers or async callbacks (use `SafePointer`/weak refs). Editor open/close soak test. Ask the user for the IH1 crash log/dump if it still exists, because it's the best available evidence |
+| R-02 | Environment | No Windows/MSVC/FL Studio in the coding container | H | GitHub Actions `windows-latest` build + validator. FL Studio tests run on the user's machine from a scripted checklist. Nothing gets marked "tested in FL Studio" without the user's result |
+| R-03 | Licence | JUCE 9 is AGPLv3 or commercial | H | User decision needed before distribution (D-001) |
+| R-04 | Sound | The engine is technically clean but musically average | H | Phase 3 listening pack *before* UI work. Matched-loudness A/B. Presets get treated as deliverables |
+| R-05 | DSP | Aliasing from drive, PM texture and hard sync at upper bass and above | M | ADAA + 2×/4× oversampling. Alias SNR measured per mode. Bounded PM index at high notes |
+| R-06 | DSP | Sub phase cancellation when layering sub + Osc A at octave unison | M | Sub phase reset at note-on. Osc A/B phase option. Mono-fold low-band loss test on every preset |
+| R-07 | DSP | Clicks on preset change, voice steal, quality change | M | `presetEpoch` duck, ghost-voice fades, latency-change handling. Automated click detector |
+| R-08 | Latency | Oversampling latency changes when Quality changes; some hosts handle `setLatencySamples` changes badly | M | Measure. If needed, use a fixed-latency design (always report the HQ latency, pad lower modes) |
+| R-09 | UI | 3D look reduces legibility at 100 % scale | M | Neutral renders + annotated maps in the concept stage. 1×/2× assets. Contrast checks in the implementation phase |
+| R-10 | UI | Host DPI scaling on Windows (FL Studio wrapper scaling vs plugin scaling) blurs bitmaps | M | Ship 1× and 2× layers. Test at 100/125/150/200 % |
+| R-11 | Visual | The hero visual misrepresents the audio ("fake 3D") | L | Each visual property is tied to a named, measured feature (ARCHITECTURE §6). This is documented in the UI help |
+| R-12 | Schedule | Blender work done headless and by script only (no interactive sculpting here) | L | Procedural or analytic forms. User can refine the `.blend` files locally |
+| R-13 | Content | 48–64 presets that are actually distinct is a big sound-design job | M | Start with 16–24 excellent presets (dossier Stage 4) and grow only when each one passes the preset checklist |

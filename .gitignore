@@ -1,0 +1,11 @@
+# build outputs
+build/
+cmake-build*/
+out/
+# python
+__pycache__/
+.venv*/
+# design drafts (regenerate with --preview)
+design/concepts/**/*_preview.png
+design/concepts/*_preview.png
+*.blend1

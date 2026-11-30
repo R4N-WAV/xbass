@@ -1,0 +1,42 @@
+# Decision Log
+
+Format: problem → options → choice → consequences → **what would falsify it**. Status: *Accepted* (acted on), *Proposed* (needs evidence or user sign-off), *Pending user*.
+
+### D-001 Framework: JUCE 9.0.6 + CMake — *Proposed, Pending user (licence)*
+- **Problem:** a dependable VST3 instrument with an editor, parameters, MIDI and DSP utilities.
+- **Options:** JUCE 9; the raw VST3 SDK + VSTGUI; iPlug2; DPF.
+- **Choice:** JUCE 9.0.6, pinned by tag, with the CMake API.
+- **Why:** mature VST3 wrapper (sample-offset MIDI, APVTS state), `dsp::Oversampling`, wide host testing, and the dossier recommends it.
+- **Consequence:** **licence.** JUCE 9 modules are AGPLv3 *or* the commercial JUCE 9 EULA (verified in LICENSE.md at tag 9.0.6). A closed-source commercial X needs a JUCE licence. Under AGPLv3, X's source would have to be released. **The user must choose before any distribution.** Development can go ahead either way.
+- **Falsified if:** the JUCE VST3 wrapper shows a reproducible FL Studio lifetime bug we can't work around, or the licence is unacceptable. In that case we fall back to the VST3 SDK + a minimal custom editor.
+
+### D-002 VST3 SDK v3.8.1 (MIT) for validation tools — *Proposed*
+- The validator builds on Linux (Ubuntu 24.04 + GCC 13.3 is supported upstream), so it can run in CI on every commit. JUCE vendors its own VST3 headers. The SDK is used for the **validator and the Test Host**, pinned to `v3.8.1_build_84`.
+
+### D-003 Dependencies as pinned git submodules — *Proposed*
+- **Options:** CMake FetchContent (needs the internet at configure time); submodules; a vendored copy.
+- **Choice:** submodules pinned to exact tags. A clean clone plus `git submodule update` builds offline after that. This meets the master prompt rule that the build must not need runtime internet.
+
+### D-004 Blender runs as the `bpy` 5.3.0 module in the design container — *Accepted*
+- **Problem:** blender.org downloads are blocked by the container's network policy.
+- **Choice:** the PyPI `bpy` wheel (the same Blender 5.3.0 core, headless, Cycles CPU). Scenes are built *entirely by script* (`design/concepts/*.py`), so they're reproducible and diffable. The `.blend` files are saved alongside and open in desktop Blender ≥ 5.3.
+- **Consequence:** no interactive sculpting in this session. Organic forms come from procedural displacement or analytic surfaces (e.g. Bessel membrane modes in Concept C).
+
+### D-005 Text and live elements are composited natively, not rendered in Blender — *Accepted (concept stage)*
+- The concept renders use Blender for physical form and light only. Text, value arcs, traces and icons come from `compose.py` (Inter / JetBrains Mono, both SIL OFL). This matches the final runtime split (native JUCE text over Blender bitmap layers). It also lets legibility be judged honestly at 1:1 plugin size (1600×1000 = 100 % scale).
+
+### D-006 Mono-first voice with a clean mono sub path — *Proposed (hypothesis H1)*
+- See ARCHITECTURE §1. **Falsified if** matched-loudness A/B renders show full-band drive is preferred for most families, or if the split path causes audible phase problems at the recombination point.
+
+### D-007 Software-rendered editor is the default; OpenGL is opt-in later — *Proposed*
+- **Why:** the user's earlier IH1 crash in FL Studio is unresolved and could involve graphics-context lifetime. A Blender-bitmap + JUCE software path has the smallest stability surface. An animated hero at 30–60 Hz over a ~1200×700 region is affordable on the CPU if it's built as layered images plus vector strokes.
+- **Falsified if:** the profiled software hero costs > 10 % of one core at 60 Hz on the reference CPU. In that case the GPU backend gets built earlier, still behind the fallback.
+
+### D-008 Macros map internally, never by writing other host parameters — *Proposed*
+- Follows the VST3 parameter-interaction guidance (dossier §20.2). Mappings are per preset, visible in the UI, and resettable.
+
+### D-009 Output safety stage — *Proposed, to be measured*
+- No silent hard clip. Candidate: a transparent soft-knee ceiling at −0.3 dBFS that is *only* active above 0 dBFS, plus a visible "SAFE" indicator when it engages. Presets are levelled so it never engages in normal use. Final behaviour is decided after Phase 3 level measurements.
+
+### D-010 Concept renders at 1600 × 1000 — *Accepted*
+- A 16:10 window that fits a 1920×1080 display with DAW chrome. All three concepts use the same orthographic camera and pixel grid (`lib/xui.py`), so comparisons are like-for-like.
