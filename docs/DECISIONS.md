@@ -46,3 +46,11 @@ Format: problem → options → choice → consequences → **what would falsify
 - **Result:** C's layout, soft forms, resonant-membrane hero and visible macro mapping. A's knob (ridged skirt, lathe-turned cap, lit pointer dot, value arc) replaces the faders. The palette is re-derived from the ink membrane: ink-glaze body `#0C0F1E`, cards `#141932`, wells `#080A15`, text `#E7E9F6`, muted `#8F95B2`, ultramarine `#3F51FF`, periwinkle `#9AA6FF` for accent text (ultramarine alone is too dark for small text on ink).
 - **Consequence:** C's light-theme risk (needing a second theme) goes away, because dark is the only theme. Source scene: `design/concepts/concept_c2_field_dark.py` / `C2_field_dark/C2_field_dark.blend`.
 - **Not yet started:** UI implementation. Per the master prompt, the sound engine (Phase 3) comes before UI polish.
+
+### D-012 C2 revision 2 — flat UI, depth only where it means something — *Approved direction; rev2 awaiting user check*
+- **User feedback on rev1:** approved, but "way too 3D… feels like a studio scene. This is a plugin: valuable information must not sit in random places looking like the rest of the text. Presets: titles only. Title: just X."
+- **Changes:**
+  1. **Surfaces:** UI surfaces are matte and thin (8 px cards), with no clear-coat, one even light, and no vignette or scene lighting. Only the knobs and the ink membrane keep real depth. There is a single final render; the neutral/dramatic split is gone.
+  2. **Information hierarchy:** a readout strip holds PRESET (name + category), NOTE (note + Hz), VOICE and QUALITY (segmented toggles). Every value sits in a value box. WAVE, SPECTRUM and the macro mapping each get a titled panel. All section labels use one style. The floating "fundamental / harmonics" callouts are removed.
+  3. **Less text:** preset rows show the name only, with a small star only when favourited. The brand is just "X".
+- These become rules for the native UI implementation (Phase 6).

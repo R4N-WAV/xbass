@@ -336,17 +336,22 @@ def main():
             continue
         lay = json.load(open(lp))
         outs = {}
-        for mode, g in (("neutral", 0.45), ("dramatic", 1.0)):
+        glow = {"neutral": 0.45, "dramatic": 1.0, "final": 0.6}
+        modes = lay.get("modes", ["neutral", "dramatic"])
+        for mode in modes:
+            g = glow[mode]
             raw = os.path.join(d, f"raw_{mode}{suffix}.png")
             if not os.path.exists(raw):
                 break
             im = compose(raw, lay, g * lay.get("glow_scale", 1.0))
             im.save(os.path.join(d, f"X_{folder}_{mode}{suffix}.png"), optimize=True)
             outs[mode] = im
-        if len(outs) == 2:
+        if len(outs) == len(modes):
+            annotate(outs[modes[0]], lay).save(os.path.join(d, f"X_{folder}_annotated{suffix}.png"), optimize=True)
+            print("composed", folder)
+        if len(outs) == 2 and "dramatic" in outs:
             annotate(outs["neutral"], lay).save(os.path.join(d, f"X_{folder}_annotated{suffix}.png"), optimize=True)
             items.append((code, lay["name"], lay.get("tagline", ""), outs["neutral"], outs["dramatic"]))
-            print("composed", folder)
     if items:
         contact_sheet(items, os.path.join(HERE, f"X_concepts_contact_sheet{suffix}.png"))
 

@@ -4,8 +4,8 @@
  "texts": [
   {
    "t": "X",
-   "x": 40,
-   "y": 34,
+   "x": 34,
+   "y": 22,
    "size": 34,
    "font": "inter-display-black",
    "color": "#E7E9F6",
@@ -14,31 +14,20 @@
    "alpha": 1.0
   },
   {
-   "t": "bass instrument",
-   "x": 74,
-   "y": 44,
-   "size": 12,
-   "font": "inter-medium",
-   "color": "#8F95B2",
-   "anchor": "la",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "Search presets",
-   "x": 74,
-   "y": 104,
+   "t": "Search",
+   "x": 66,
+   "y": 93,
    "size": 12.5,
    "font": "inter",
-   "color": "#8F95B2",
-   "anchor": "la",
+   "color": "#959BB8",
+   "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "ALL",
-   "x": 54.8,
-   "y": 159,
+   "x": 48.8,
+   "y": 134,
    "size": 10,
    "font": "inter-semibold",
    "color": "#FFFFFF",
@@ -48,492 +37,294 @@
   },
   {
    "t": "SUB",
-   "x": 98.39999999999999,
-   "y": 159,
+   "x": 92.39999999999999,
+   "y": 134,
    "size": 10,
    "font": "inter-semibold",
-   "color": "#8F95B2",
+   "color": "#959BB8",
    "anchor": "mm",
    "track": 0.8,
    "alpha": 1.0
   },
   {
    "t": "808",
-   "x": 142.0,
-   "y": 159,
+   "x": 136.0,
+   "y": 134,
    "size": 10,
    "font": "inter-semibold",
-   "color": "#8F95B2",
+   "color": "#959BB8",
    "anchor": "mm",
    "track": 0.8,
    "alpha": 1.0
   },
   {
    "t": "ANALOG",
-   "x": 196.39999999999998,
-   "y": 159,
+   "x": 190.39999999999998,
+   "y": 134,
    "size": 10,
    "font": "inter-semibold",
-   "color": "#8F95B2",
+   "color": "#959BB8",
    "anchor": "mm",
    "track": 0.8,
    "alpha": 1.0
   },
   {
    "t": "REESE",
-   "x": 258.0,
-   "y": 159,
+   "x": 252.0,
+   "y": 134,
    "size": 10,
    "font": "inter-semibold",
-   "color": "#8F95B2",
+   "color": "#959BB8",
    "anchor": "mm",
    "track": 0.8,
    "alpha": 1.0
   },
   {
    "t": "PLUCK",
-   "x": 62.0,
-   "y": 191,
+   "x": 56.0,
+   "y": 164,
    "size": 10,
    "font": "inter-semibold",
-   "color": "#8F95B2",
+   "color": "#959BB8",
    "anchor": "mm",
    "track": 0.8,
    "alpha": 1.0
   },
   {
    "t": "GROWL",
-   "x": 120.0,
-   "y": 191,
+   "x": 114.0,
+   "y": 164,
    "size": 10,
    "font": "inter-semibold",
-   "color": "#8F95B2",
+   "color": "#959BB8",
    "anchor": "mm",
    "track": 0.8,
    "alpha": 1.0
   },
   {
    "t": "FM",
-   "x": 167.2,
-   "y": 191,
+   "x": 161.2,
+   "y": 164,
    "size": 10,
    "font": "inter-semibold",
-   "color": "#8F95B2",
+   "color": "#959BB8",
    "anchor": "mm",
    "track": 0.8,
    "alpha": 1.0
   },
   {
    "t": "EXP",
-   "x": 207.20000000000002,
-   "y": 191,
+   "x": 201.20000000000002,
+   "y": 164,
    "size": 10,
    "font": "inter-semibold",
-   "color": "#8F95B2",
+   "color": "#959BB8",
    "anchor": "mm",
    "track": 0.8,
    "alpha": 1.0
   },
   {
    "t": "Bedrock",
-   "x": 48,
-   "y": 243,
+   "x": 40,
+   "y": 211,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "clean centred foundation",
-   "x": 111.19999999999999,
-   "y": 243.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Low Signal",
-   "x": 48,
-   "y": 277,
+   "x": 40,
+   "y": 245,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "harmonic-assisted sub",
-   "x": 134.0,
-   "y": 277.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Night Shift",
-   "x": 48,
-   "y": 311,
+   "x": 40,
+   "y": 279,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "smooth long 808",
-   "x": 141.6,
-   "y": 311.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Drop Point",
-   "x": 48,
-   "y": 345,
+   "x": 40,
+   "y": 313,
    "size": 13.5,
    "font": "inter-semibold",
    "color": "#FFFFFF",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "pronounced pitch drop",
-   "x": 134.0,
-   "y": 345.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#9AA6FF",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Concrete 808",
-   "x": 48,
-   "y": 379,
+   "x": 40,
+   "y": 347,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "dense harmonic body",
-   "x": 149.2,
-   "y": 379.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Short Fuse",
-   "x": 48,
-   "y": 413,
+   "x": 40,
+   "y": 381,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "short percussive",
-   "x": 134.0,
-   "y": 413.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Warm Circuit",
-   "x": 48,
-   "y": 447,
+   "x": 40,
+   "y": 415,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "round saw / triangle",
-   "x": 149.2,
-   "y": 447.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Filter Memory",
-   "x": 48,
-   "y": 481,
+   "x": 40,
+   "y": 449,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "envelope filter",
-   "x": 156.8,
-   "y": 481.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Rubber Form",
-   "x": 48,
-   "y": 515,
+   "x": 40,
+   "y": 483,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "pulse-width movement",
-   "x": 141.6,
-   "y": 515.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Twin Current",
-   "x": 48,
-   "y": 549,
+   "x": 40,
+   "y": 517,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "detuned dual osc",
-   "x": 149.2,
-   "y": 549.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Dark Rotor",
-   "x": 48,
-   "y": 583,
+   "x": 40,
+   "y": 551,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "slow moving reese",
-   "x": 134.0,
-   "y": 583.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Split Matter",
-   "x": 48,
-   "y": 617,
+   "x": 40,
+   "y": 585,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "mono sub, wide top",
-   "x": 149.2,
-   "y": 617.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Pick Attack",
-   "x": 48,
-   "y": 651,
+   "x": 40,
+   "y": 619,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "short transient body",
-   "x": 141.6,
-   "y": 651.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Dry Knock",
-   "x": 48,
-   "y": 685,
+   "x": 40,
+   "y": 653,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "tight short hit",
-   "x": 126.39999999999999,
-   "y": 685.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Acid Bloom",
-   "x": 48,
-   "y": 719,
+   "x": 40,
+   "y": 687,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "resonant driven",
-   "x": 134.0,
-   "y": 719.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Split Jaw",
-   "x": 48,
-   "y": 753,
+   "x": 40,
+   "y": 721,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "clean sub, gritty top",
-   "x": 126.39999999999999,
-   "y": 753.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Alloy",
-   "x": 48,
-   "y": 787,
+   "x": 40,
+   "y": 755,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "stable metallic FM",
-   "x": 96.0,
-   "y": 787.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Hollow Alloy",
-   "x": 48,
-   "y": 821,
+   "x": 40,
+   "y": 789,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "lm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "hollow FM body",
-   "x": 149.2,
-   "y": 821.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Sideband",
-   "x": 48,
-   "y": 855,
+   "x": 40,
+   "y": 823,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -542,415 +333,503 @@
    "alpha": 1.0
   },
   {
-   "t": "moving FM texture",
-   "x": 118.8,
-   "y": 855.5,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#6B7395",
+   "t": "Ghost Fundamental",
+   "x": 40,
+   "y": 857,
+   "size": 13.5,
+   "font": "inter-medium",
+   "color": "#E7E9F6",
    "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
-   "t": "Drop Point \u00b7 4 of 48",
-   "x": 116,
-   "y": 938,
+   "t": "4 / 48",
+   "x": 112,
+   "y": 954,
    "size": 11,
-   "font": "inter",
-   "color": "#8F95B2",
+   "font": "mono",
+   "color": "#959BB8",
    "anchor": "lm",
    "track": 0,
+   "alpha": 1.0
+  },
+  {
+   "t": "PRESET",
+   "x": 342,
+   "y": 30,
+   "size": 9.5,
+   "font": "inter-semibold",
+   "color": "#6B7395",
+   "anchor": "la",
+   "track": 1.8,
+   "alpha": 1.0
+  },
+  {
+   "t": "Drop Point",
+   "x": 342,
+   "y": 58,
+   "size": 18,
+   "font": "inter-semibold",
+   "color": "#E7E9F6",
+   "anchor": "lm",
+   "track": 0,
+   "alpha": 1.0
+  },
+  {
+   "t": "808",
+   "x": 478,
+   "y": 58,
+   "size": 10,
+   "font": "inter-bold",
+   "color": "#FFFFFF",
+   "anchor": "mm",
+   "track": 0.8,
+   "alpha": 1.0
+  },
+  {
+   "t": "NOTE",
+   "x": 674,
+   "y": 30,
+   "size": 9.5,
+   "font": "inter-semibold",
+   "color": "#6B7395",
+   "anchor": "la",
+   "track": 1.8,
    "alpha": 1.0
   },
   {
    "t": "A1",
-   "x": 352,
-   "y": 28,
-   "size": 46,
-   "font": "inter-display-light",
+   "x": 674,
+   "y": 58,
+   "size": 18,
+   "font": "mono-medium",
    "color": "#E7E9F6",
-   "anchor": "la",
+   "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "55.0 Hz",
-   "x": 356,
-   "y": 88,
-   "size": 14,
+   "x": 710,
+   "y": 58,
+   "size": 18,
    "font": "mono-medium",
-   "color": "#9AA6FF",
-   "anchor": "la",
+   "color": "#A3AEFF",
+   "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
-   "t": "Drop Point \u2014 pronounced pitch drop",
-   "x": 356,
-   "y": 112,
-   "size": 11.5,
-   "font": "inter",
-   "color": "#8F95B2",
-   "anchor": "la",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "Mono \u00b7 2\u00d7 HQ",
-   "x": 1075,
-   "y": 52,
-   "size": 11.5,
+   "t": "VOICE",
+   "x": 864,
+   "y": 30,
+   "size": 9.5,
    "font": "inter-semibold",
-   "color": "#E7E9F6",
-   "anchor": "mm",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "fundamental",
-   "x": 372,
-   "y": 470,
-   "size": 10.5,
-   "font": "inter-medium",
-   "color": "#8F95B2",
-   "anchor": "la",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "harmonics",
-   "x": 1140,
-   "y": 300,
-   "size": 10.5,
-   "font": "inter-medium",
-   "color": "#8F95B2",
-   "anchor": "ra",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "wave",
-   "x": 352,
-   "y": 806,
-   "size": 10,
-   "font": "inter-medium",
    "color": "#6B7395",
    "anchor": "la",
-   "track": 0,
+   "track": 1.8,
    "alpha": 1.0
   },
   {
-   "t": "spectrum",
-   "x": 790,
-   "y": 806,
-   "size": 10,
-   "font": "inter-medium",
+   "t": "QUALITY",
+   "x": 1024,
+   "y": 30,
+   "size": 9.5,
+   "font": "inter-semibold",
    "color": "#6B7395",
    "anchor": "la",
-   "track": 0,
+   "track": 1.8,
    "alpha": 1.0
   },
   {
-   "t": "Source",
-   "x": 437.0,
-   "y": 938,
-   "size": 12,
-   "font": "inter-semibold",
+   "t": "MONO",
+   "x": 890.0,
+   "y": 57,
+   "size": 10,
+   "font": "inter-bold",
    "color": "#FFFFFF",
    "anchor": "mm",
-   "track": 0,
+   "track": 0.6,
    "alpha": 1.0
   },
   {
-   "t": "Sub",
-   "x": 597.0,
-   "y": 938,
-   "size": 12,
-   "font": "inter-semibold",
-   "color": "#E7E9F6",
+   "t": "POLY",
+   "x": 946.0,
+   "y": 57,
+   "size": 10,
+   "font": "inter-bold",
+   "color": "#959BB8",
    "anchor": "mm",
-   "track": 0,
+   "track": 0.6,
    "alpha": 1.0
   },
   {
-   "t": "Shape",
-   "x": 757.0,
-   "y": 938,
-   "size": 12,
-   "font": "inter-semibold",
-   "color": "#E7E9F6",
+   "t": "1\u00d7",
+   "x": 1042.0,
+   "y": 57,
+   "size": 10,
+   "font": "inter-bold",
+   "color": "#959BB8",
    "anchor": "mm",
-   "track": 0,
+   "track": 0.6,
    "alpha": 1.0
   },
   {
-   "t": "Move",
-   "x": 917.0,
-   "y": 938,
-   "size": 12,
-   "font": "inter-semibold",
-   "color": "#E7E9F6",
+   "t": "2\u00d7",
+   "x": 1082.0,
+   "y": 57,
+   "size": 10,
+   "font": "inter-bold",
+   "color": "#FFFFFF",
    "anchor": "mm",
-   "track": 0,
+   "track": 0.6,
    "alpha": 1.0
   },
   {
-   "t": "Drive",
-   "x": 1077.0,
-   "y": 938,
-   "size": 12,
-   "font": "inter-semibold",
-   "color": "#E7E9F6",
+   "t": "4\u00d7",
+   "x": 1122.0,
+   "y": 57,
+   "size": 10,
+   "font": "inter-bold",
+   "color": "#959BB8",
    "anchor": "mm",
-   "track": 0,
+   "track": 0.6,
+   "alpha": 1.0
+  },
+  {
+   "t": "WAVE",
+   "x": 340,
+   "y": 802,
+   "size": 9.5,
+   "font": "inter-semibold",
+   "color": "#6B7395",
+   "anchor": "la",
+   "track": 1.8,
+   "alpha": 1.0
+  },
+  {
+   "t": "SPECTRUM",
+   "x": 784,
+   "y": 802,
+   "size": 9.5,
+   "font": "inter-semibold",
+   "color": "#6B7395",
+   "anchor": "la",
+   "track": 1.8,
+   "alpha": 1.0
+  },
+  {
+   "t": "SUB",
+   "x": 1180,
+   "y": 802,
+   "size": 9.5,
+   "font": "inter-semibold",
+   "color": "#A3AEFF",
+   "anchor": "ra",
+   "track": 1.6,
+   "alpha": 1.0
+  },
+  {
+   "t": "SOURCE",
+   "x": 408.0,
+   "y": 936,
+   "size": 10.5,
+   "font": "inter-bold",
+   "color": "#FFFFFF",
+   "anchor": "mm",
+   "track": 1.6,
+   "alpha": 1.0
+  },
+  {
+   "t": "SUB",
+   "x": 584.0,
+   "y": 936,
+   "size": 10.5,
+   "font": "inter-bold",
+   "color": "#959BB8",
+   "anchor": "mm",
+   "track": 1.6,
+   "alpha": 1.0
+  },
+  {
+   "t": "SHAPE",
+   "x": 760.0,
+   "y": 936,
+   "size": 10.5,
+   "font": "inter-bold",
+   "color": "#959BB8",
+   "anchor": "mm",
+   "track": 1.6,
+   "alpha": 1.0
+  },
+  {
+   "t": "MOVE",
+   "x": 936.0,
+   "y": 936,
+   "size": 10.5,
+   "font": "inter-bold",
+   "color": "#959BB8",
+   "anchor": "mm",
+   "track": 1.6,
+   "alpha": 1.0
+  },
+  {
+   "t": "DRIVE",
+   "x": 1112.0,
+   "y": 936,
+   "size": 10.5,
+   "font": "inter-bold",
+   "color": "#959BB8",
+   "anchor": "mm",
+   "track": 1.6,
+   "alpha": 1.0
+  },
+  {
+   "t": "MACROS",
+   "x": 1230,
+   "y": 34,
+   "size": 9.5,
+   "font": "inter-semibold",
+   "color": "#6B7395",
+   "anchor": "la",
+   "track": 1.8,
    "alpha": 1.0
   },
   {
    "t": "WEIGHT",
-   "x": 1366,
-   "y": 128,
+   "x": 1376,
+   "y": 118,
    "size": 13,
-   "font": "inter-semibold",
+   "font": "inter-bold",
    "color": "#E7E9F6",
    "anchor": "la",
-   "track": 2.2,
+   "track": 2.0,
    "alpha": 1.0
   },
   {
    "t": "72%",
-   "x": 1366,
-   "y": 152,
-   "size": 18,
+   "x": 1419.0,
+   "y": 150.0,
+   "size": 14,
    "font": "mono-medium",
-   "color": "#9AA6FF",
-   "anchor": "la",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "sub level \u00b7 body \u00b7 decay",
-   "x": 1366,
-   "y": 180,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#8F95B2",
-   "anchor": "la",
+   "color": "#A3AEFF",
+   "anchor": "mm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "BITE",
-   "x": 1366,
-   "y": 300,
+   "x": 1376,
+   "y": 286,
    "size": 13,
-   "font": "inter-semibold",
+   "font": "inter-bold",
    "color": "#E7E9F6",
    "anchor": "la",
-   "track": 2.2,
+   "track": 2.0,
    "alpha": 1.0
   },
   {
    "t": "38%",
-   "x": 1366,
-   "y": 324,
-   "size": 18,
+   "x": 1419.0,
+   "y": 318.0,
+   "size": 14,
    "font": "mono-medium",
-   "color": "#9AA6FF",
-   "anchor": "la",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "harmonics \u00b7 drive \u00b7 edge",
-   "x": 1366,
-   "y": 352,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#8F95B2",
-   "anchor": "la",
+   "color": "#A3AEFF",
+   "anchor": "mm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "MOTION",
-   "x": 1366,
-   "y": 472,
+   "x": 1376,
+   "y": 454,
    "size": 13,
-   "font": "inter-semibold",
+   "font": "inter-bold",
    "color": "#E7E9F6",
    "anchor": "la",
-   "track": 2.2,
+   "track": 2.0,
    "alpha": 1.0
   },
   {
    "t": "55%",
-   "x": 1366,
-   "y": 496,
-   "size": 18,
+   "x": 1419.0,
+   "y": 486.0,
+   "size": 14,
    "font": "mono-medium",
-   "color": "#9AA6FF",
-   "anchor": "la",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
-   "t": "pitch \u00b7 shape \u00b7 filter motion",
-   "x": 1366,
-   "y": 524,
-   "size": 10.5,
-   "font": "inter",
-   "color": "#8F95B2",
-   "anchor": "la",
+   "color": "#A3AEFF",
+   "anchor": "mm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "OUTPUT",
-   "x": 1310,
-   "y": 652,
-   "size": 11,
+   "x": 1230,
+   "y": 578,
+   "size": 9.5,
    "font": "inter-semibold",
-   "color": "#E7E9F6",
+   "color": "#6B7395",
    "anchor": "la",
    "track": 1.8,
    "alpha": 1.0
   },
   {
    "t": "-3.0 dB",
-   "x": 1310,
-   "y": 672,
-   "size": 12,
+   "x": 1359.0,
+   "y": 640.0,
+   "size": 13,
    "font": "mono-medium",
-   "color": "#8F95B2",
-   "anchor": "la",
+   "color": "#E7E9F6",
+   "anchor": "mm",
    "track": 0,
    "alpha": 1.0
   },
   {
-   "t": "WEIGHT  \u2192  in this preset",
-   "x": 1224,
-   "y": 762,
-   "size": 10,
+   "t": "L",
+   "x": 1414,
+   "y": 634,
+   "size": 8.5,
+   "font": "inter-bold",
+   "color": "#6B7395",
+   "anchor": "rm",
+   "track": 0,
+   "alpha": 1.0
+  },
+  {
+   "t": "R",
+   "x": 1414,
+   "y": 644,
+   "size": 8.5,
+   "font": "inter-bold",
+   "color": "#6B7395",
+   "anchor": "rm",
+   "track": 0,
+   "alpha": 1.0
+  },
+  {
+   "t": "WEIGHT  CONTROLS",
+   "x": 1244,
+   "y": 740,
+   "size": 9.5,
    "font": "inter-semibold",
-   "color": "#8F95B2",
+   "color": "#6B7395",
    "anchor": "la",
-   "track": 1.0,
+   "track": 1.8,
    "alpha": 1.0
   },
   {
    "t": "Sub level",
-   "x": 1224,
-   "y": 794,
-   "size": 12,
+   "x": 1244,
+   "y": 776,
+   "size": 12.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "la",
+   "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "\u22126 \u2192 +3 dB",
    "x": 1552,
-   "y": 794,
-   "size": 11.5,
-   "font": "mono",
-   "color": "#8F95B2",
-   "anchor": "ra",
+   "y": 776,
+   "size": 12,
+   "font": "mono-medium",
+   "color": "#A3AEFF",
+   "anchor": "rm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Body harmonics",
-   "x": 1224,
-   "y": 820,
-   "size": 12,
+   "x": 1244,
+   "y": 816,
+   "size": 12.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "la",
+   "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "0 \u2192 22 %",
    "x": 1552,
-   "y": 820,
-   "size": 11.5,
-   "font": "mono",
-   "color": "#8F95B2",
-   "anchor": "ra",
+   "y": 816,
+   "size": 12,
+   "font": "mono-medium",
+   "color": "#A3AEFF",
+   "anchor": "rm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "Amp decay",
-   "x": 1224,
-   "y": 846,
-   "size": 12,
+   "x": 1244,
+   "y": 856,
+   "size": 12.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
-   "anchor": "la",
+   "anchor": "lm",
    "track": 0,
    "alpha": 1.0
   },
   {
    "t": "0.8 \u2192 1.6 s",
    "x": 1552,
-   "y": 846,
-   "size": 11.5,
-   "font": "mono",
-   "color": "#8F95B2",
-   "anchor": "ra",
+   "y": 856,
+   "size": 12,
+   "font": "mono-medium",
+   "color": "#A3AEFF",
+   "anchor": "rm",
    "track": 0,
    "alpha": 1.0
   },
   {
-   "t": "Reset macro",
-   "x": 1224,
-   "y": 890,
-   "size": 11.5,
-   "font": "inter-semibold",
-   "color": "#9AA6FF",
-   "anchor": "la",
-   "track": 0,
+   "t": "RESET MACRO",
+   "x": 1302,
+   "y": 934,
+   "size": 9.5,
+   "font": "inter-bold",
+   "color": "#A3AEFF",
+   "anchor": "mm",
+   "track": 1.2,
    "alpha": 1.0
   }
  ],
  "regions": [
   {
    "r": [
-    36,
-    92,
-    268,
-    38
+    30,
+    76,
+    264,
+    34
    ],
    "kind": "interactive",
    "label": "Search"
   },
   {
    "r": [
-    36,
-    146,
-    268,
-    58
+    30,
+    122,
+    264,
+    54
    ],
    "kind": "interactive",
    "label": "Category filter"
   },
   {
    "r": [
-    30,
-    226,
-    280,
-    646
+    24,
+    194,
+    276,
+    680
    ],
    "kind": "interactive",
    "label": "Preset list"
   },
   {
    "r": [
-    40,
-    922,
+    32,
+    938,
     66,
     32
    ],
@@ -959,9 +838,9 @@
   },
   {
    "r": [
-    268,
-    922,
-    36,
+    262,
+    938,
+    32,
     32
    ],
    "kind": "interactive",
@@ -969,95 +848,125 @@
   },
   {
    "r": [
-    980,
-    34,
-    190,
-    36
+    332,
+    24,
+    312,
+    48
+   ],
+   "kind": "interactive",
+   "label": "Preset (click to browse)"
+  },
+  {
+   "r": [
+    860,
+    42,
+    300,
+    30
    ],
    "kind": "interactive",
    "label": "Voice / quality"
   },
   {
+   "r": [
+    664,
+    24,
+    170,
+    48
+   ],
+   "kind": "live",
+   "label": "Note / Hz"
+  },
+  {
    "c": [
-    790,
-    452,
-    342
+    760,
+    440,
+    318
    ],
    "kind": "live",
    "label": "Hero: resonant membrane"
   },
   {
    "r": [
-    352,
-    800,
-    360,
-    84
+    324,
+    790,
+    428,
+    108
    ],
    "kind": "live",
-   "label": "Scope"
+   "label": "Wave"
   },
   {
    "r": [
+    768,
     790,
-    800,
-    380,
-    84
+    428,
+    108
    ],
    "kind": "live",
    "label": "Spectrum"
   },
   {
    "r": [
-    362.0,
-    918,
-    790,
-    40
+    324,
+    914,
+    872,
+    44
    ],
    "kind": "interactive",
    "label": "Detail sections"
   },
   {
    "c": [
-    1282,
-    150,
-    70
+    1294,
+    132,
+    66
    ],
    "kind": "interactive",
    "label": "Weight"
   },
   {
    "c": [
-    1282,
-    322,
-    70
+    1294,
+    300,
+    66
    ],
    "kind": "interactive",
    "label": "Bite"
   },
   {
    "c": [
-    1282,
-    494,
-    70
+    1294,
+    468,
+    66
    ],
    "kind": "interactive",
    "label": "Motion"
   },
   {
    "c": [
-    1258,
-    672,
-    38
+    1272,
+    640,
+    34
    ],
    "kind": "interactive",
    "label": "Output"
   },
   {
    "r": [
-    1214,
-    752,
-    348,
-    160
+    1404,
+    624,
+    160,
+    30
+   ],
+   "kind": "live",
+   "label": "Meters"
+  },
+  {
+   "r": [
+    1228,
+    724,
+    340,
+    244
    ],
    "kind": "interactive",
    "label": "Macro mapping (visible, resettable)"
@@ -1065,211 +974,113 @@
  ],
  "arcs": [
   {
-   "cx": 1282,
-   "cy": 150,
-   "r": 66,
-   "width": 3.2,
+   "cx": 1294,
+   "cy": 132,
+   "r": 63,
+   "width": 3.0,
    "value": 0.72,
    "color": "#3F51FF",
-   "track": "#6B7395",
+   "track": "#232A4A",
    "glow": true
   },
   {
-   "cx": 1282,
-   "cy": 322,
-   "r": 66,
-   "width": 3.2,
+   "cx": 1294,
+   "cy": 300,
+   "r": 63,
+   "width": 3.0,
    "value": 0.38,
    "color": "#3F51FF",
-   "track": "#6B7395",
+   "track": "#232A4A",
    "glow": true
   },
   {
-   "cx": 1282,
-   "cy": 494,
-   "r": 66,
-   "width": 3.2,
+   "cx": 1294,
+   "cy": 468,
+   "r": 63,
+   "width": 3.0,
    "value": 0.55,
    "color": "#3F51FF",
-   "track": "#6B7395",
+   "track": "#232A4A",
    "glow": true
   },
   {
-   "cx": 1258,
-   "cy": 672,
-   "r": 34,
+   "cx": 1272,
+   "cy": 640,
+   "r": 30,
    "width": 2.2,
    "value": 0.62,
    "color": "#E7E9F6",
-   "track": "#6B7395"
+   "track": "#232A4A"
   }
  ],
  "widgets": [
   {
    "type": "icon",
    "kind": "search",
-   "x": 58,
-   "y": 112,
+   "x": 50,
+   "y": 93,
    "size": 12,
-   "color": "#8F95B2"
+   "color": "#959BB8"
   },
   {
    "type": "icon",
    "kind": "star_full",
-   "x": 290,
-   "y": 243,
-   "size": 10,
-   "color": "#9AA6FF"
-  },
-  {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 277,
-   "size": 10,
-   "color": "#6B7395"
-  },
-  {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 311,
-   "size": 10,
+   "x": 282,
+   "y": 211,
+   "size": 9,
    "color": "#6B7395"
   },
   {
    "type": "icon",
    "kind": "star_full",
-   "x": 290,
-   "y": 345,
-   "size": 10,
+   "x": 282,
+   "y": 313,
+   "size": 9,
    "color": "#FFFFFF"
   },
   {
    "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 379,
-   "size": 10,
-   "color": "#6B7395"
-  },
-  {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 413,
-   "size": 10,
+   "kind": "star_full",
+   "x": 282,
+   "y": 415,
+   "size": 9,
    "color": "#6B7395"
   },
   {
    "type": "icon",
    "kind": "star_full",
-   "x": 290,
-   "y": 447,
-   "size": 10,
-   "color": "#9AA6FF"
-  },
-  {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 481,
-   "size": 10,
-   "color": "#6B7395"
-  },
-  {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 515,
-   "size": 10,
-   "color": "#6B7395"
-  },
-  {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 549,
-   "size": 10,
+   "x": 282,
+   "y": 551,
+   "size": 9,
    "color": "#6B7395"
   },
   {
    "type": "icon",
    "kind": "star_full",
-   "x": 290,
-   "y": 583,
-   "size": 10,
-   "color": "#9AA6FF"
-  },
-  {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 617,
-   "size": 10,
+   "x": 282,
+   "y": 721,
+   "size": 9,
    "color": "#6B7395"
   },
   {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 651,
-   "size": 10,
-   "color": "#6B7395"
-  },
-  {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 685,
-   "size": 10,
-   "color": "#6B7395"
-  },
-  {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 719,
-   "size": 10,
-   "color": "#6B7395"
-  },
-  {
-   "type": "icon",
-   "kind": "star_full",
-   "x": 290,
-   "y": 753,
-   "size": 10,
-   "color": "#9AA6FF"
-  },
-  {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 787,
-   "size": 10,
-   "color": "#6B7395"
-  },
-  {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 821,
-   "size": 10,
-   "color": "#6B7395"
-  },
-  {
-   "type": "icon",
-   "kind": "star",
-   "x": 290,
-   "y": 855,
-   "size": 10,
-   "color": "#6B7395"
+   "type": "line",
+   "pts": [
+    [
+     30,
+     928
+    ],
+    [
+     294,
+     928
+    ]
+   ],
+   "color": "#232A4A"
   },
   {
    "type": "rect",
    "r": [
-    42,
-    924,
+    34,
+    940,
     28,
     28
    ],
@@ -1279,16 +1090,16 @@
   {
    "type": "icon",
    "kind": "chev_l",
-   "x": 56,
-   "y": 938,
+   "x": 48,
+   "y": 954,
    "size": 9,
    "color": "#E7E9F6"
   },
   {
    "type": "rect",
    "r": [
-    76,
-    924,
+    68,
+    940,
     28,
     28
    ],
@@ -1298,58 +1109,140 @@
   {
    "type": "icon",
    "kind": "chev_r",
-   "x": 90,
-   "y": 938,
+   "x": 82,
+   "y": 954,
    "size": 9,
    "color": "#E7E9F6"
   },
   {
+   "type": "rect",
+   "r": [
+    264,
+    940,
+    28,
+    28
+   ],
+   "radius": 14,
+   "outline": "#6B7395"
+  },
+  {
    "type": "icon",
    "kind": "plus",
-   "x": 286,
-   "y": 938,
-   "size": 12,
+   "x": 278,
+   "y": 954,
+   "size": 10,
    "color": "#E7E9F6"
   },
   {
-   "type": "line",
-   "pts": [
-    [
-     446,
-     476
-    ],
-    [
-     580,
-     476
-    ]
+   "type": "rect",
+   "r": [
+    458,
+    48,
+    40,
+    20
    ],
-   "color": "#6B7395"
+   "radius": 10,
+   "color": "#1D2690"
   },
   {
    "type": "line",
    "pts": [
     [
-     1085,
-     306
+     654,
+     30
     ],
     [
-     1010,
-     330
+     654,
+     66
     ]
    ],
-   "color": "#6B7395"
+   "color": "#232A4A"
+  },
+  {
+   "type": "line",
+   "pts": [
+    [
+     844,
+     30
+    ],
+    [
+     844,
+     66
+    ]
+   ],
+   "color": "#232A4A"
+  },
+  {
+   "type": "rect",
+   "r": [
+    864,
+    46,
+    52,
+    22
+   ],
+   "radius": 6,
+   "color": "#3F51FF",
+   "outline": null
+  },
+  {
+   "type": "rect",
+   "r": [
+    920,
+    46,
+    52,
+    22
+   ],
+   "radius": 6,
+   "color": null,
+   "outline": "#232A4A"
+  },
+  {
+   "type": "rect",
+   "r": [
+    1024,
+    46,
+    36,
+    22
+   ],
+   "radius": 6,
+   "color": null,
+   "outline": "#232A4A"
+  },
+  {
+   "type": "rect",
+   "r": [
+    1064,
+    46,
+    36,
+    22
+   ],
+   "radius": 6,
+   "color": "#3F51FF",
+   "outline": null
+  },
+  {
+   "type": "rect",
+   "r": [
+    1104,
+    46,
+    36,
+    22
+   ],
+   "radius": 6,
+   "color": null,
+   "outline": "#232A4A"
   },
   {
    "type": "scope",
    "r": [
-    352,
-    820,
-    360,
+    340,
+    824,
+    396,
     60
    ],
-   "color": "#9AA6FF",
-   "width": 1.3,
-   "alpha": 0.9,
+   "color": "#A3AEFF",
+   "width": 1.4,
+   "alpha": 0.95,
    "cycles": 2.0,
    "harm": [
     1,
@@ -1362,53 +1255,143 @@
   {
    "type": "spectrum",
    "r": [
-    790,
-    820,
-    380,
-    60
+    784,
+    824,
+    396,
+    56
    ],
    "color": "#E7E9F6",
    "sub_color": "#3F51FF",
-   "alpha": 0.8
+   "alpha": 0.85
   },
   {
-   "type": "meter_h",
+   "type": "rect",
    "r": [
-    1404,
-    662,
-    152,
-    4
+    1376,
+    136,
+    86,
+    28
    ],
-   "level": 0.64,
-   "color": "#3F51FF",
-   "track": "#6B7395"
+   "radius": 6,
+   "color": "#080A15",
+   "outline": "#232A4A"
   },
   {
-   "type": "meter_h",
+   "type": "rect",
    "r": [
-    1404,
-    672,
-    152,
-    4
+    1376,
+    304,
+    86,
+    28
    ],
-   "level": 0.6,
-   "color": "#3F51FF",
-   "track": "#6B7395"
+   "radius": 6,
+   "color": "#080A15",
+   "outline": "#232A4A"
+  },
+  {
+   "type": "rect",
+   "r": [
+    1376,
+    472,
+    86,
+    28
+   ],
+   "radius": 6,
+   "color": "#080A15",
+   "outline": "#232A4A"
   },
   {
    "type": "line",
    "pts": [
     [
-     1224,
-     742
+     1228,
+     560
+    ],
+    [
+     1568,
+     560
+    ]
+   ],
+   "color": "#232A4A"
+  },
+  {
+   "type": "rect",
+   "r": [
+    1316,
+    626,
+    86,
+    28
+   ],
+   "radius": 6,
+   "color": "#080A15",
+   "outline": "#232A4A"
+  },
+  {
+   "type": "meter_h",
+   "r": [
+    1420,
+    632,
+    140,
+    5
+   ],
+   "level": 0.64,
+   "color": "#3F51FF",
+   "track": "#232A4A"
+  },
+  {
+   "type": "meter_h",
+   "r": [
+    1420,
+    642,
+    140,
+    5
+   ],
+   "level": 0.6,
+   "color": "#3F51FF",
+   "track": "#232A4A"
+  },
+  {
+   "type": "line",
+   "pts": [
+    [
+     1244,
+     796
     ],
     [
      1552,
-     742
+     796
     ]
    ],
-   "color": "#262C4A"
+   "color": "#232A4A"
+  },
+  {
+   "type": "line",
+   "pts": [
+    [
+     1244,
+     836
+    ],
+    [
+     1552,
+     836
+    ]
+   ],
+   "color": "#232A4A"
+  },
+  {
+   "type": "rect",
+   "r": [
+    1244,
+    918,
+    116,
+    32
+   ],
+   "radius": 8,
+   "outline": "#232A4A"
   }
  ],
- "tagline": "C layout + A knobs \u00b7 ink-glaze dark mode \u00b7 resonant membrane"
+ "modes": [
+  "final"
+ ],
+ "tagline": "approved direction rev2: flat UI, 3D knobs + membrane only"
 }

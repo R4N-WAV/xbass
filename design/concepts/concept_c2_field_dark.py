@@ -1,13 +1,23 @@
 """
-Concept C2 - FIELD / DARK  (user-directed combination, 2026-11-30)
+Concept C2 - FIELD / DARK  (approved direction, revision 2)
 
-User direction: "C is best, but not the faders. Use the knobs from A inside C.
-Dark mode. Keep the colour of the centre organic field / resonant matter."
+History
+- rev1: user picked C, replaced the faders with A's knobs, and asked for a
+  dark palette taken from the ink membrane.
+- rev2 (user feedback on rev1): "approved, but way TOO 3D - feels like a
+  studio scene. It's a plugin: valuable information must not sit in random
+  places looking like the rest of the text. Presets: titles only. Title: just X."
 
-So: C's layout, soft forms and resonant-membrane hero; A's machined knob
-(ridged skirt, lathe-turned cap, lit pointer) replacing the faders; the whole
-palette re-derived from the ink membrane - deep ink-navy glaze, ultramarine
-and periwinkle light, iridescent thin-film accents.
+rev2 rules
+- Interface surfaces are nearly flat (thin cards, small bevels, short soft
+  shadows, no glossy coat). One even "plugin" light; no raking key, no
+  vignette, no warm/cool scene lighting.
+- Depth is spent only where it means something: the knobs (things you grab)
+  and the ink membrane (the sound).
+- Information hierarchy: preset, note/Hz and voice/quality live in one
+  readout strip; every value sits in a value box; scope, spectrum and the
+  macro mapping each have a titled panel. No floating callouts.
+- Preset rows show the name only (favourite star only where set). Brand is just "X".
 
 Run:  python concept_c2_field_dark.py [--preview]
 """
@@ -23,8 +33,9 @@ OUT = os.path.join(HERE, "C2_field_dark")
 PREVIEW = "--preview" in sys.argv
 os.makedirs(OUT, exist_ok=True)
 
-T = dict(body="#0C0F1E", card="#141932", well="#080A15", text="#E7E9F6", muted="#8F95B2",
-         faint="#6B7395", ultra="#3F51FF", peri="#9AA6FF", ultra_deep="#1A2280", ink="#070A1C")
+T = dict(body="#0C0F1E", card="#121730", panel="#0E1226", well="#080A15", line="#232A4A",
+         text="#E7E9F6", muted="#959BB8", faint="#6B7395", ultra="#3F51FF", peri="#A3AEFF",
+         ultra_deep="#1D2690", ink="#070A1C")
 
 sc = xui.reset(samples=16 if PREVIEW else 128)
 if PREVIEW:
@@ -32,62 +43,76 @@ if PREVIEW:
 
 C_CH = coll("Chassis"); C_BR = coll("PresetBrowser"); C_HE = coll("Hero"); C_CT = coll("Controls")
 
-# dark glazed ceramic: same soft language as C, re-glazed in ink
-M_body = mat("InkGlaze_Body", T["body"], rough=0.5, coat=0.35, coat_rough=0.3,
-             bump=dict(kind="noise", scale=300, strength=0.02, detail=2))
-M_card = mat("InkGlaze_Card", T["card"], rough=0.42, coat=0.5, coat_rough=0.22)
-M_well = mat("InkGlaze_Well", T["well"], rough=0.7)
-M_chip = mat("Ultra_Chip", T["ultra"], rough=0.35, coat=0.6, emit=T["ultra"], emit_strength=0.6)
-M_sel = mat("Ultra_SelectedPill", T["ultra_deep"], rough=0.35, coat=0.6, emit=T["ultra"], emit_strength=0.9)
+# matte surfaces, no clear-coat: reads as interface, not as a product shot
+M_body = mat("InkMatte_Body", T["body"], rough=0.75)
+M_card = mat("InkMatte_Card", T["card"], rough=0.7)
+M_panel = mat("InkMatte_Panel", T["panel"], rough=0.8)
+M_well = mat("InkMatte_Well", T["well"], rough=0.85)
+M_chip = mat("Ultra_Chip", T["ultra"], rough=0.6, emit=T["ultra"], emit_strength=0.5)
+M_sel = mat("Ultra_Selected", T["ultra_deep"], rough=0.6, emit=T["ultra"], emit_strength=0.8)
 M_membrane = mat("Ink_Membrane", T["ink"], rough=0.06, coat=1.0, coat_rough=0.01, thin_film=380)
-M_glow = mat("Rim_Glow", "#000000", emit="#4A56FF", emit_strength=6)
-M_lip = mat("InkGlaze_Lip", "#1B2140", rough=0.25, coat=1.0, coat_rough=0.05)
-# Concept A knob, re-finished for the dark palette
+M_glow = mat("Rim_Glow", "#000000", emit="#4A56FF", emit_strength=3)
+M_lip = mat("InkMatte_Lip", "#1A2042", rough=0.45)
 M_skirt = mat("Knob_Skirt", "#0E1020", rough=0.5, metal=0.4, bump=dict(kind="radial", ridges=120, strength=0.25))
-M_cap = mat("Knob_Cap", "#1C2138", rough=0.36, metal=0.6, bump=dict(kind="concentric", scale=900, strength=0.06))
-M_pointer = mat("Knob_Pointer", "#101540", rough=0.3, emit=T["peri"], emit_strength=7)
+M_cap = mat("Knob_Cap", "#1E2440", rough=0.38, metal=0.6, bump=dict(kind="concentric", scale=900, strength=0.06))
+M_pointer = mat("Knob_Pointer", "#101540", rough=0.3, emit=T["peri"], emit_strength=6)
 
 # ------------------------------------------------------------------ layout
-BR = (20, 20, 300, 960)
-POOL_C, POOL_R = (790, 452), 318
-RC = (1196, 20, 384, 960)
-KN_X, KN_Y, KN_R = 1282, [150, 322, 494], 54
-OUT_C = (1258, 672)
-SEC_Y = 918
+BR = (16, 16, 292, 968)
+RC = (1212, 16, 372, 968)
+CX0, CX1 = 324, 1196                     # centre column
+HDR = (CX0, 16, CX1 - CX0, 64)           # readout strip
+POOL_C, POOL_R = ((CX0 + CX1) // 2, 440), 300
+WAVE = (CX0, 790, 428, 108)
+SPEC = (CX0 + 444, 790, 428, 108)
+SEC_Y = 914
+KN_X, KN_Y, KN_R = 1294, [132, 300, 468], 52
+OUT_C = (1272, 640)
+MAP = (RC[0] + 16, 724, RC[2] - 32, 244)
 
-slab("Body_InkGlaze", rr_loop(0, 0, 1600, 1000, 0), 0.0, 0.30, M_body, C_CH,
-     holes=[circle_loop(*POOL_C, POOL_R + 14, 160)], bevel=0.05)
-rbox("Body_Underfloor", -10, -10, 1620, 1020, 0, -0.6, -0.4, M_well, C_CH, bevel=0)
-ring("Pool_Lip", *POOL_C, POOL_R + 24, POOL_R + 6, 0.28, 0.40, M_lip, C_HE, bevel=0.05, seg=200)
-ring("Pool_RimGlow", *POOL_C, POOL_R + 8, POOL_R + 2, 0.10, 0.16, M_glow, C_HE, bevel=0.01, seg=200)
+Z0, ZC = 0.0, 0.08          # body top, thin card top (8 px)
 
-# control card with knob wells (A-style) instead of fader slots
-wells = [circle_loop(KN_X, y, KN_R + 18) for y in KN_Y] + [circle_loop(*OUT_C, 36)]
-slab("Card_Controls", rr_loop(*RC, 30), 0.30, 0.56, M_card, C_CT, holes=wells, bevel=0.06)
+slab("Body", rr_loop(0, 0, 1600, 1000, 0), -0.10, Z0, M_body, C_CH,
+     holes=[circle_loop(*POOL_C, POOL_R + 12, 160)], bevel=0.0)
+rbox("Body_Underfloor", -10, -10, 1620, 1020, 0, -1.5, -1.3, M_well, C_CH, bevel=0)
+ring("Pool_Lip", *POOL_C, POOL_R + 18, POOL_R + 4, Z0, 0.05, M_lip, C_HE, bevel=0.02, seg=200)
+ring("Pool_RimGlow", *POOL_C, POOL_R + 6, POOL_R + 1, -0.16, -0.12, M_glow, C_HE, bevel=0.005, seg=200)
+
+# thin flat cards
+wells = [circle_loop(KN_X, y, KN_R + 16) for y in KN_Y] + [circle_loop(*OUT_C, 32)]
+slab("Card_Controls", rr_loop(*RC, 18), Z0, ZC, M_card, C_CT, holes=wells, bevel=0.012)
 for k, y in enumerate(KN_Y):
-    disc(f"KnobWell_{k}", KN_X, y, KN_R + 18, 0.30, 0.38, M_well, C_CT, bevel=0.01)
-disc("KnobWell_Output", *OUT_C, 36, 0.30, 0.38, M_well, C_CT, bevel=0.01)
+    disc(f"KnobWell_{k}", KN_X, y, KN_R + 16, Z0 - 0.04, Z0, M_well, C_CT, bevel=0.005)
+disc("KnobWell_Output", *OUT_C, 32, Z0 - 0.04, Z0, M_well, C_CT, bevel=0.005)
+rbox("Panel_Mapping", *MAP, 12, ZC, ZC + 0.01, M_panel, C_CT, bevel=0.003)
 
 bx, by, bw, bh = BR
-slab("Card_Browser", rr_loop(*BR, 30), 0.30, 0.56, M_card, C_BR,
-     holes=[rr_loop(bx + 16, 92, bw - 32, 38, 19)], bevel=0.06)
-rbox("Browser_SearchWell", bx + 16, 92, bw - 32, 38, 19, 0.30, 0.46, M_well, C_BR, bevel=0.01)
+slab("Card_Browser", rr_loop(*BR, 18), Z0, ZC, M_card, C_BR, bevel=0.012)
+rbox("Browser_Search", bx + 14, 76, bw - 28, 34, 17, ZC, ZC + 0.01, M_well, C_BR, bevel=0.003)
 chips = []
-cx, cy = bx + 16, 146
+cx, cy = bx + 14, 122
 for c in dc.CATEGORIES:
     w = 16 + 7.2 * len(c)
-    if cx + w > bx + bw - 16:
-        cx = bx + 16; cy += 32
+    if cx + w > bx + bw - 14:
+        cx = bx + 14; cy += 30
     chips.append((c, cx, cy, w))
     if c == dc.ACTIVE_CATEGORY:
-        rbox(f"Chip_{c}", cx, cy, w, 26, 13, 0.56, 0.60, M_chip, C_BR, bevel=0.012)
+        rbox(f"Chip_{c}", cx, cy, w, 24, 12, ZC, ZC + 0.012, M_chip, C_BR, bevel=0.004)
     cx += w + 6
-ROW0, ROWH = 226, 34
+ROW0, ROWH = 194, 34
 sel_y = ROW0 + dc.SELECTED * ROWH
-rbox("Browser_SelectedPill", bx + 10, sel_y + 1, bw - 20, ROWH - 2, 16, 0.56, 0.60, M_sel, C_BR, bevel=0.012)
+rbox("Browser_Selected", bx + 8, sel_y + 1, bw - 16, ROWH - 2, 10, ZC, ZC + 0.012, M_sel, C_BR, bevel=0.004)
+
+rbox("Readout_Strip", *HDR, 14, Z0, ZC, M_card, C_CT, bevel=0.012)
+for r in (WAVE, SPEC):
+    rbox(f"Panel_{r[0]}", *r, 12, Z0, ZC, M_card, C_HE, bevel=0.012)
+sec_w = (CX1 - CX0 - 4 * 8) / 5
+for i, s_ in enumerate(dc.SECTIONS):
+    x = CX0 + i * (sec_w + 8)
+    rbox(f"Section_{s_}", x, SEC_Y, sec_w, 44, 12, Z0, ZC, M_sel if i == 0 else M_card, C_CT, bevel=0.012)
 
 
-# ------------------------------------------------------------ membrane (as C)
+# ------------------------------------------------------------ membrane
 def bessel(n, x, steps=40):
     s_ = 0.0
     for k in range(steps):
@@ -96,7 +121,7 @@ def bessel(n, x, steps=40):
     return s_ / steps
 
 
-R = POOL_R + 8
+R = POOL_R + 6
 N = 150 if PREVIEW else 240
 bm = bmesh.new()
 cxw, cyw = P(*POOL_C)
@@ -111,10 +136,10 @@ for i in range(N + 1):
             continue
         u = min(1.0, r / Rw)
         th = math.atan2(y, x)
-        z = 0.55 * bessel(0, 2.405 * u)
-        z += 0.12 * bessel(0, 5.520 * u)
-        z += 0.07 * bessel(3, 9.761 * u) * math.cos(3 * th + 0.4)
-        z += 0.04 * bessel(5, 12.0 * u) * math.cos(5 * th - 0.2)
+        z = 0.50 * bessel(0, 2.405 * u)
+        z += 0.11 * bessel(0, 5.520 * u)
+        z += 0.065 * bessel(3, 9.761 * u) * math.cos(3 * th + 0.4)
+        z += 0.035 * bessel(5, 12.0 * u) * math.cos(5 * th - 0.2)
         z += 0.006 * math.sin(46 * u) * math.exp(-3 * u)
         z *= (1 - u ** 8)
         vmap[(i, j)] = bm.verts.new((x, y, z))
@@ -128,52 +153,30 @@ bm.to_mesh(me); bm.free()
 for p in me.polygons:
     p.use_smooth = True
 memb = bpy.data.objects.new("Hero_Membrane", me)
-memb.location = (cxw, cyw, -0.2)
+memb.location = (cxw, cyw, -0.62)
 memb.data.materials.append(M_membrane)
 C_HE.objects.link(memb)
 
 
 # ------------------------------------------------------------ knobs (from A)
 def knob(name, cx, cy, r, value):
-    disc(f"{name}_Skirt", cx, cy, r, 0.38, 0.80, M_skirt, C_CT, bevel=0.03)
-    disc(f"{name}_Cap", cx, cy, r * 0.86, 0.80, 0.88, M_cap, C_CT, bevel=0.025)
+    disc(f"{name}_Skirt", cx, cy, r, Z0 - 0.04, 0.30, M_skirt, C_CT, bevel=0.025)
+    disc(f"{name}_Cap", cx, cy, r * 0.86, 0.30, 0.36, M_cap, C_CT, bevel=0.02)
     ang = math.radians(135 + 270 * value)
     px, py = cx + math.cos(ang) * r * 0.64, cy + math.sin(ang) * r * 0.64
-    disc(f"{name}_Pointer", px, py, max(3.0, r * 0.065), 0.88, 0.91, M_pointer, C_CT, bevel=0.004)
+    disc(f"{name}_Pointer", px, py, max(3.0, r * 0.065), 0.36, 0.38, M_pointer, C_CT, bevel=0.004)
 
 
 for (lab, v, _), y in zip(dc.MACROS, KN_Y):
     knob(f"Macro_{lab}", KN_X, y, KN_R, v)
-knob("Global_Output", *OUT_C, 26, dc.OUTPUT[0])
-
-sec_w = 150; sec_x0 = 344 + (1170 - 344 - 5 * sec_w - 4 * 10) / 2
-for i, s_ in enumerate(dc.SECTIONS):
-    x = sec_x0 + i * (sec_w + 10)
-    rbox(f"Section_{s_}", x, SEC_Y, sec_w, 40, 20, 0.30, 0.40, M_sel if i == 0 else M_card, C_CT, bevel=0.02)
-rbox("Status_Pill", 980, 34, 190, 36, 18, 0.30, 0.40, M_card, C_CT, bevel=0.02)
+knob("Global_Output", *OUT_C, 24, dc.OUTPUT[0])
 
 # ------------------------------------------------------------- lighting
-L = {}
-L["n_key"] = area_light("Neutral_Soft", (300, -700), 16, 18, 6000, "#F2F4FF", size_y=8)
-aim(L["n_key"], (800, 500))
-L["n_fill"] = area_light("Neutral_Fill", (1500, 1500), 14, 12, 2000, "#E8ECFF")
-aim(L["n_fill"], (800, 500))
-L["d_key"] = area_light("Dramatic_LowKey", (1900, -350), 4.0, 1.8, 3200, "#C9D2FF")
-aim(L["d_key"], (760, 520))
-L["d_warm"] = area_light("Dramatic_WarmKick", (-300, 1300), 5.0, 6, 900, "#FFC9A0")
-aim(L["d_warm"], (800, 450))
-STRIPE, M_STRIPE = xui.stripe_light("Glossy_StripeDome", POOL_C, 9.0, 26, 2.2, 1.0, "#DDE2FF", sharp=5.0)
-
-
-def set_mode(mode):
-    neutral = mode == "neutral"
-    for k, ob in L.items():
-        on = k.startswith("n_") if neutral else k.startswith("d_")
-        ob.hide_render = not on
-    xui.world_color(xui.hex2lin("#2A3050") if neutral else xui.hex2lin("#05060E"),
-                    0.35 if neutral else 0.12)
-    M_glow.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 4.0 if neutral else 8.0
-    M_STRIPE.node_tree.nodes["StripeStrength"].inputs[1].default_value = 0.8 if neutral else 0.6
+# one even, slightly top-left soft light: the convention for plugin UIs
+key = area_light("Plugin_Soft", (600, 300), 30, 30, 9000, "#F4F6FF", size_y=22)
+aim(key, (800, 500))
+STRIPE, M_STRIPE = xui.stripe_light("Glossy_StripeDome", POOL_C, 9.0, 26, 2.2, 0.7, "#DDE2FF", sharp=5.0)
+xui.world_color(xui.hex2lin("#1A1F38"), 0.6)
 
 
 # --------------------------------------------------------- native overlay
@@ -184,87 +187,122 @@ def layout():
         d = dict(t=t, x=x, y=y, size=size, font=font, color=color, anchor=anchor, track=track, alpha=alpha)
         d.update(kw); texts.append(d)
 
-    tx("X", bx + 20, 34, 34, "inter-display-black", T["text"])
-    tx("bass instrument", bx + 54, 44, 12, "inter-medium", T["muted"])
-    widgets.append(dict(type="icon", kind="search", x=bx + 38, y=112, size=12, color=T["muted"]))
-    tx("Search presets", bx + 54, 104, 12.5, "inter", T["muted"])
-    regions.append(dict(r=[bx + 16, 92, bw - 32, 38], kind="interactive", label="Search"))
+    def label(t, x, y, anchor="la"):  # section label: one consistent style everywhere
+        tx(t, x, y, 9.5, "inter-semibold", T["faint"], anchor, track=1.8)
+
+    def valuebox(x, y, w, h, text, size=13, color=T["peri"]):
+        widgets.append(dict(type="rect", r=[x, y, w, h], radius=6, color=T["well"], outline=T["line"]))
+        tx(text, x + w / 2, y + h / 2, size, "mono-medium", color, "mm")
+
+    # brand: just X
+    tx("X", bx + 18, 22, 34, "inter-display-black", T["text"])
+    # browser
+    widgets.append(dict(type="icon", kind="search", x=bx + 34, y=93, size=12, color=T["muted"]))
+    tx("Search", bx + 50, 93, 12.5, "inter", T["muted"], "lm")
+    regions.append(dict(r=[bx + 14, 76, bw - 28, 34], kind="interactive", label="Search"))
     for c, x, y, w in chips:
         on = c == dc.ACTIVE_CATEGORY
-        tx(c, x + w / 2, y + 13, 10, "inter-semibold", "#FFFFFF" if on else T["muted"], "mm", track=0.8)
-    regions.append(dict(r=[bx + 16, 146, bw - 32, 58], kind="interactive", label="Category filter"))
-    for i, (name, cat, desc, fav) in enumerate(dc.PRESETS[:19]):
+        tx(c, x + w / 2, y + 12, 10, "inter-semibold", "#FFFFFF" if on else T["muted"], "mm", track=0.8)
+    regions.append(dict(r=[bx + 14, 122, bw - 28, 54], kind="interactive", label="Category filter"))
+    for i, (name, cat, desc, fav) in enumerate(dc.PRESETS[:22]):
         y = ROW0 + i * ROWH
+        if y + ROWH > 918:
+            break
         sel = i == dc.SELECTED
-        tx(name, bx + 28, y + 17, 13.5, "inter-semibold" if sel else "inter-medium",
+        tx(name, bx + 24, y + 17, 13.5, "inter-semibold" if sel else "inter-medium",
            "#FFFFFF" if sel else T["text"], "lm")
-        tx(desc, bx + 28 + 7.6 * len(name) + 10, y + 17.5, 10.5, "inter", T["peri"] if sel else T["faint"], "lm")
-        widgets.append(dict(type="icon", kind="star_full" if fav else "star", x=bx + bw - 30, y=y + 17, size=10,
-                            color=("#FFFFFF" if sel else T["peri"]) if fav else T["faint"]))
-    regions.append(dict(r=[bx + 10, ROW0, bw - 20, ROWH * 19], kind="interactive", label="Preset list"))
-    for kind, x in (("chev_l", bx + 36), ("chev_r", bx + 70)):
-        widgets.append(dict(type="rect", r=[x - 14, 924, 28, 28], radius=14, outline=T["faint"]))
-        widgets.append(dict(type="icon", kind=kind, x=x, y=938, size=9, color=T["text"]))
-    tx("Drop Point · 4 of 48", bx + 96, 938, 11, "inter", T["muted"], "lm")
-    widgets.append(dict(type="icon", kind="plus", x=bx + bw - 34, y=938, size=12, color=T["text"]))
-    regions.append(dict(r=[bx + 20, 922, 66, 32], kind="interactive", label="Prev / next"))
-    regions.append(dict(r=[bx + bw - 52, 922, 36, 32], kind="interactive", label="Save"))
-    # centre
-    tx(dc.NOTE[0], 352, 28, 46, "inter-display-light", T["text"])
-    tx(dc.NOTE[1], 356, 88, 14, "mono-medium", T["peri"])
-    tx("Drop Point — pronounced pitch drop", 356, 112, 11.5, "inter", T["muted"])
-    tx("Mono · 2× HQ", 1075, 52, 11.5, "inter-semibold", T["text"], "mm")
-    regions.append(dict(r=[980, 34, 190, 36], kind="interactive", label="Voice / quality"))
-    regions.append(dict(c=[*POOL_C, POOL_R + 24], kind="live", label="Hero: resonant membrane"))
-    tx("fundamental", 372, 470, 10.5, "inter-medium", T["muted"])
-    widgets.append(dict(type="line", pts=[(446, 476), (580, 476)], color=T["faint"]))
-    tx("harmonics", 1140, 300, 10.5, "inter-medium", T["muted"], "ra")
-    widgets.append(dict(type="line", pts=[(1085, 306), (1010, 330)], color=T["faint"]))
-    widgets.append(dict(type="scope", r=[352, 820, 360, 60], color=T["peri"], width=1.3, alpha=0.9, cycles=2.0,
-                        harm=[1, 0.35, 0.12, 0.05], glow=True))
-    widgets.append(dict(type="spectrum", r=[790, 820, 380, 60], color=T["text"], sub_color=T["ultra"], alpha=0.8))
-    tx("wave", 352, 806, 10, "inter-medium", T["faint"])
-    tx("spectrum", 790, 806, 10, "inter-medium", T["faint"])
-    regions.append(dict(r=[352, 800, 360, 84], kind="live", label="Scope"))
-    regions.append(dict(r=[790, 800, 380, 84], kind="live", label="Spectrum"))
+        if fav:
+            widgets.append(dict(type="icon", kind="star_full", x=bx + bw - 26, y=y + 17, size=9,
+                                color="#FFFFFF" if sel else T["faint"]))
+        last = y + ROWH
+    regions.append(dict(r=[bx + 8, ROW0, bw - 16, last - ROW0], kind="interactive", label="Preset list"))
+    widgets.append(dict(type="line", pts=[(bx + 14, 928), (bx + bw - 14, 928)], color=T["line"]))
+    for kind, x in (("chev_l", bx + 32), ("chev_r", bx + 66)):
+        widgets.append(dict(type="rect", r=[x - 14, 940, 28, 28], radius=14, outline=T["faint"]))
+        widgets.append(dict(type="icon", kind=kind, x=x, y=954, size=9, color=T["text"]))
+    tx("4 / 48", bx + 96, 954, 11, "mono", T["muted"], "lm")
+    widgets.append(dict(type="rect", r=[bx + bw - 44, 940, 28, 28], radius=14, outline=T["faint"]))
+    widgets.append(dict(type="icon", kind="plus", x=bx + bw - 30, y=954, size=10, color=T["text"]))
+    regions.append(dict(r=[bx + 16, 938, 66, 32], kind="interactive", label="Prev / next"))
+    regions.append(dict(r=[bx + bw - 46, 938, 32, 32], kind="interactive", label="Save"))
+
+    # readout strip: the facts you glance at, in one place
+    hx, hy, hw, hh = HDR
+    mid = hy + hh / 2
+    label("PRESET", hx + 18, hy + 14)
+    tx("Drop Point", hx + 18, hy + 42, 18, "inter-semibold", T["text"], "lm")
+    widgets.append(dict(type="rect", r=[hx + 134, hy + 32, 40, 20], radius=10, color=T["ultra_deep"]))
+    tx("808", hx + 154, hy + 42, 10, "inter-bold", "#FFFFFF", "mm", track=0.8)
+    widgets.append(dict(type="line", pts=[(hx + 330, hy + 14), (hx + 330, hy + hh - 14)], color=T["line"]))
+    label("NOTE", hx + 350, hy + 14)
+    tx(dc.NOTE[0], hx + 350, hy + 42, 18, "mono-medium", T["text"], "lm")
+    tx(dc.NOTE[1], hx + 386, hy + 42, 18, "mono-medium", T["peri"], "lm")
+    widgets.append(dict(type="line", pts=[(hx + 520, hy + 14), (hx + 520, hy + hh - 14)], color=T["line"]))
+    label("VOICE", hx + 540, hy + 14)
+    label("QUALITY", hx + 700, hy + 14)
+    for x, opts, on in ((hx + 540, ("MONO", "POLY"), 0), (hx + 700, ("1×", "2×", "4×"), 1)):
+        for k, o in enumerate(opts):
+            w = 52 if len(opts) == 2 else 36
+            ox = x + k * (w + 4)
+            widgets.append(dict(type="rect", r=[ox, hy + 30, w, 22], radius=6,
+                                color=T["ultra"] if k == on else None, outline=None if k == on else T["line"]))
+            tx(o, ox + w / 2, hy + 41, 10, "inter-bold", "#FFFFFF" if k == on else T["muted"], "mm", track=0.6)
+    regions.append(dict(r=[hx + 8, hy + 8, 312, hh - 16], kind="interactive", label="Preset (click to browse)"))
+    regions.append(dict(r=[hx + 536, hy + 26, 300, 30], kind="interactive", label="Voice / quality"))
+    regions.append(dict(r=[hx + 340, hy + 8, 170, hh - 16], kind="live", label="Note / Hz"))
+
+    regions.append(dict(c=[*POOL_C, POOL_R + 18], kind="live", label="Hero: resonant membrane"))
+    # scope + spectrum panels
+    for (x, y, w, h), name in ((WAVE, "WAVE"), (SPEC, "SPECTRUM")):
+        label(name, x + 16, y + 12)
+        regions.append(dict(r=[x, y, w, h], kind="live", label=name.title()))
+    widgets.append(dict(type="scope", r=[WAVE[0] + 16, WAVE[1] + 34, WAVE[2] - 32, 60], color=T["peri"], width=1.4,
+                        alpha=0.95, cycles=2.0, harm=[1, 0.35, 0.12, 0.05], glow=True))
+    widgets.append(dict(type="spectrum", r=[SPEC[0] + 16, SPEC[1] + 34, SPEC[2] - 32, 56], color=T["text"],
+                        sub_color=T["ultra"], alpha=0.85))
+    tx("SUB", SPEC[0] + SPEC[2] - 16, SPEC[1] + 12, 9.5, "inter-semibold", T["peri"], "ra", track=1.6)
     for i, s_ in enumerate(dc.SECTIONS):
-        x = sec_x0 + i * (sec_w + 10)
-        tx(s_.title(), x + sec_w / 2, SEC_Y + 20, 12, "inter-semibold", "#FFFFFF" if i == 0 else T["text"], "mm")
-    regions.append(dict(r=[sec_x0, SEC_Y, 5 * sec_w + 40, 40], kind="interactive", label="Detail sections"))
-    # knobs: label, value and one-line mapping summary beside each
-    hints = ["sub level · body · decay", "harmonics · drive · edge", "pitch · shape · filter motion"]
-    for (lab, v, val), y, h in zip(dc.MACROS, KN_Y, hints):
-        arcs.append(dict(cx=KN_X, cy=y, r=KN_R + 12, width=3.2, value=v, color=T["ultra"], track=T["faint"], glow=True))
-        tx(lab, 1366, y - 22, 13, "inter-semibold", T["text"], track=2.2)
-        tx(val, 1366, y + 2, 18, "mono-medium", T["peri"])
-        tx(h, 1366, y + 30, 10.5, "inter", T["muted"])
-        regions.append(dict(c=[KN_X, y, KN_R + 16], kind="interactive", label=lab.title()))
-    arcs.append(dict(cx=OUT_C[0], cy=OUT_C[1], r=34, width=2.2, value=dc.OUTPUT[0], color=T["text"], track=T["faint"]))
-    tx("OUTPUT", 1310, 652, 11, "inter-semibold", T["text"], track=1.8)
-    tx(dc.OUTPUT[1], 1310, 672, 12, "mono-medium", T["muted"])
-    regions.append(dict(c=[*OUT_C, 38], kind="interactive", label="Output"))
-    widgets.append(dict(type="meter_h", r=[1404, 662, 152, 4], level=0.64, color=T["ultra"], track=T["faint"]))
-    widgets.append(dict(type="meter_h", r=[1404, 672, 152, 4], level=0.6, color=T["ultra"], track=T["faint"]))
-    # macro mapping disclosure (kept from C)
-    widgets.append(dict(type="line", pts=[(1224, 742), (1552, 742)], color="#262C4A"))
-    tx("WEIGHT  →  in this preset", 1224, 762, 10, "inter-semibold", T["muted"], track=1.0)
+        x = CX0 + i * (sec_w + 8)
+        tx(s_.upper(), x + sec_w / 2, SEC_Y + 22, 10.5, "inter-bold", "#FFFFFF" if i == 0 else T["muted"], "mm", track=1.6)
+    regions.append(dict(r=[CX0, SEC_Y, CX1 - CX0, 44], kind="interactive", label="Detail sections"))
+
+    # controls card
+    label("MACROS", RC[0] + 18, 34)
+    for (lab, v, val), y in zip(dc.MACROS, KN_Y):
+        arcs.append(dict(cx=KN_X, cy=y, r=KN_R + 11, width=3.0, value=v, color=T["ultra"], track=T["line"], glow=True))
+        tx(lab, 1376, y - 14, 13, "inter-bold", T["text"], track=2.0)
+        valuebox(1376, y + 4, 86, 28, val, 14)
+        regions.append(dict(c=[KN_X, y, KN_R + 14], kind="interactive", label=lab.title()))
+    widgets.append(dict(type="line", pts=[(RC[0] + 16, 560), (RC[0] + RC[2] - 16, 560)], color=T["line"]))
+    label("OUTPUT", RC[0] + 18, 578)
+    arcs.append(dict(cx=OUT_C[0], cy=OUT_C[1], r=30, width=2.2, value=dc.OUTPUT[0], color=T["text"], track=T["line"]))
+    valuebox(1316, 626, 86, 28, dc.OUTPUT[1], 13, T["text"])
+    regions.append(dict(c=[*OUT_C, 34], kind="interactive", label="Output"))
+    for k, lv in enumerate((0.64, 0.60)):
+        widgets.append(dict(type="meter_h", r=[1420, 632 + k * 10, 140, 5], level=lv, color=T["ultra"], track=T["line"]))
+    tx("L", 1414, 634, 8.5, "inter-bold", T["faint"], "rm"); tx("R", 1414, 644, 8.5, "inter-bold", T["faint"], "rm")
+    regions.append(dict(r=[1404, 624, 160, 30], kind="live", label="Meters"))
+    # macro mapping panel: titled, framed, values in a column
+    mx, my, mw, mh = MAP
+    label("WEIGHT  CONTROLS", mx + 16, my + 16)
     for k, (a, b) in enumerate((("Sub level", "−6 → +3 dB"), ("Body harmonics", "0 → 22 %"),
                                 ("Amp decay", "0.8 → 1.6 s"))):
-        tx(a, 1224, 794 + k * 26, 12, "inter-medium", T["text"])
-        tx(b, 1552, 794 + k * 26, 11.5, "mono", T["muted"], "ra")
-    tx("Reset macro", 1224, 890, 11.5, "inter-semibold", T["peri"])
-    regions.append(dict(r=[1214, 752, 348, 160], kind="interactive", label="Macro mapping (visible, resettable)"))
+        yy = my + 52 + k * 40
+        tx(a, mx + 16, yy, 12.5, "inter-medium", T["text"], "lm")
+        tx(b, mx + mw - 16, yy, 12, "mono-medium", T["peri"], "rm")
+        if k < 2:
+            widgets.append(dict(type="line", pts=[(mx + 16, yy + 20), (mx + mw - 16, yy + 20)], color=T["line"]))
+    widgets.append(dict(type="rect", r=[mx + 16, my + mh - 50, 116, 32], radius=8, outline=T["line"]))
+    tx("RESET MACRO", mx + 74, my + mh - 34, 9.5, "inter-bold", T["peri"], "mm", track=1.2)
+    regions.append(dict(r=list(MAP), kind="interactive", label="Macro mapping (visible, resettable)"))
     return dict(concept="C2", name="FIELD / DARK", texts=texts, regions=regions, arcs=arcs, widgets=widgets,
-                tagline="C layout + A knobs · ink-glaze dark mode · resonant membrane")
+                modes=["final"], tagline="approved direction rev2: flat UI, 3D knobs + membrane only")
 
 
 with open(os.path.join(OUT, "layout.json"), "w") as f:
     json.dump(layout(), f, indent=1)
 
-for mode in ("neutral", "dramatic"):
-    set_mode(mode)
-    xui.render(os.path.join(OUT, f"raw_{mode}{'_preview' if PREVIEW else ''}.png"))
-set_mode("neutral")
+xui.render(os.path.join(OUT, f"raw_final{'_preview' if PREVIEW else ''}.png"))
 if not PREVIEW:
     xui.save_blend(os.path.join(OUT, "C2_field_dark.blend"))
-print("done C2")
+print("done C2 rev2")

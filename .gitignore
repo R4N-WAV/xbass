@@ -9,3 +9,4 @@ __pycache__/
 design/concepts/**/*_preview.png
 design/concepts/*_preview.png
 *.blend1
+design/concepts/**/*.blend1
