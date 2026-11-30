@@ -49,7 +49,7 @@ Toolchain: Visual Studio 18 2026, MSVC 19.52.37029.
 |---|---|
 | X.vst3 x64 Release build (MSVC) | builds |
 | Engine tests (`xtests.exe`) | **28 / 28 pass** |
-| Steinberg validator, standard + extensive, on the Windows `X.vst3` | **pass** |
+| Steinberg validator on the Windows `X.vst3` | **47 / 47 standard, 537 / 537 extensive** |
 | Artifact | `X-vst3-windows-x64`, downloadable from the CI run page |
 
 This is still **not** an FL Studio test. The open items below remain open.
