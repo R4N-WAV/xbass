@@ -347,11 +347,11 @@
    "t": "PRESET",
    "x": 342,
    "y": 30,
-   "size": 9.5,
-   "font": "inter-semibold",
+   "size": 10,
+   "font": "inter-bold",
    "color": "#6B7395",
    "anchor": "la",
-   "track": 1.8,
+   "track": 2.2,
    "alpha": 1.0
   },
   {
@@ -380,11 +380,11 @@
    "t": "NOTE",
    "x": 674,
    "y": 30,
-   "size": 9.5,
-   "font": "inter-semibold",
+   "size": 10,
+   "font": "inter-bold",
    "color": "#6B7395",
    "anchor": "la",
-   "track": 1.8,
+   "track": 2.2,
    "alpha": 1.0
   },
   {
@@ -413,22 +413,22 @@
    "t": "VOICE",
    "x": 864,
    "y": 30,
-   "size": 9.5,
-   "font": "inter-semibold",
+   "size": 10,
+   "font": "inter-bold",
    "color": "#6B7395",
    "anchor": "la",
-   "track": 1.8,
+   "track": 2.2,
    "alpha": 1.0
   },
   {
    "t": "QUALITY",
    "x": 1024,
    "y": 30,
-   "size": 9.5,
-   "font": "inter-semibold",
+   "size": 10,
+   "font": "inter-bold",
    "color": "#6B7395",
    "anchor": "la",
-   "track": 1.8,
+   "track": 2.2,
    "alpha": 1.0
   },
   {
@@ -490,22 +490,22 @@
    "t": "WAVE",
    "x": 340,
    "y": 802,
-   "size": 9.5,
-   "font": "inter-semibold",
+   "size": 10,
+   "font": "inter-bold",
    "color": "#6B7395",
    "anchor": "la",
-   "track": 1.8,
+   "track": 2.2,
    "alpha": 1.0
   },
   {
    "t": "SPECTRUM",
    "x": 784,
    "y": 802,
-   "size": 9.5,
-   "font": "inter-semibold",
+   "size": 10,
+   "font": "inter-bold",
    "color": "#6B7395",
    "anchor": "la",
-   "track": 1.8,
+   "track": 2.2,
    "alpha": 1.0
   },
   {
@@ -578,29 +578,29 @@
    "t": "MACROS",
    "x": 1230,
    "y": 34,
-   "size": 9.5,
-   "font": "inter-semibold",
+   "size": 10,
+   "font": "inter-bold",
    "color": "#6B7395",
    "anchor": "la",
-   "track": 1.8,
+   "track": 2.2,
    "alpha": 1.0
   },
   {
    "t": "WEIGHT",
    "x": 1376,
    "y": 118,
-   "size": 13,
-   "font": "inter-bold",
+   "size": 16,
+   "font": "inter-display-black",
    "color": "#E7E9F6",
    "anchor": "la",
-   "track": 2.0,
+   "track": 1.6,
    "alpha": 1.0
   },
   {
    "t": "72%",
    "x": 1419.0,
    "y": 150.0,
-   "size": 14,
+   "size": 16,
    "font": "mono-medium",
    "color": "#A3AEFF",
    "anchor": "mm",
@@ -611,18 +611,18 @@
    "t": "BITE",
    "x": 1376,
    "y": 286,
-   "size": 13,
-   "font": "inter-bold",
+   "size": 16,
+   "font": "inter-display-black",
    "color": "#E7E9F6",
    "anchor": "la",
-   "track": 2.0,
+   "track": 1.6,
    "alpha": 1.0
   },
   {
    "t": "38%",
    "x": 1419.0,
    "y": 318.0,
-   "size": 14,
+   "size": 16,
    "font": "mono-medium",
    "color": "#A3AEFF",
    "anchor": "mm",
@@ -633,18 +633,18 @@
    "t": "MOTION",
    "x": 1376,
    "y": 454,
-   "size": 13,
-   "font": "inter-bold",
+   "size": 16,
+   "font": "inter-display-black",
    "color": "#E7E9F6",
    "anchor": "la",
-   "track": 2.0,
+   "track": 1.6,
    "alpha": 1.0
   },
   {
    "t": "55%",
    "x": 1419.0,
    "y": 486.0,
-   "size": 14,
+   "size": 16,
    "font": "mono-medium",
    "color": "#A3AEFF",
    "anchor": "mm",
@@ -655,18 +655,18 @@
    "t": "OUTPUT",
    "x": 1230,
    "y": 578,
-   "size": 9.5,
-   "font": "inter-semibold",
+   "size": 10,
+   "font": "inter-bold",
    "color": "#6B7395",
    "anchor": "la",
-   "track": 1.8,
+   "track": 2.2,
    "alpha": 1.0
   },
   {
    "t": "-3.0 dB",
    "x": 1359.0,
    "y": 640.0,
-   "size": 13,
+   "size": 15,
    "font": "mono-medium",
    "color": "#E7E9F6",
    "anchor": "mm",
@@ -699,11 +699,11 @@
    "t": "WEIGHT  CONTROLS",
    "x": 1244,
    "y": 740,
-   "size": 9.5,
-   "font": "inter-semibold",
+   "size": 10,
+   "font": "inter-bold",
    "color": "#6B7395",
    "anchor": "la",
-   "track": 1.8,
+   "track": 2.2,
    "alpha": 1.0
   },
   {
@@ -1030,6 +1030,17 @@
    "color": "#6B7395"
   },
   {
+   "type": "rect",
+   "r": [
+    24,
+    339,
+    4,
+    32
+   ],
+   "radius": 0,
+   "color": "#FFFFFF"
+  },
+  {
    "type": "icon",
    "kind": "star_full",
    "x": 282,
@@ -1083,7 +1094,7 @@
     28,
     28
    ],
-   "radius": 14,
+   "radius": 2,
    "outline": "#6B7395"
   },
   {
@@ -1102,7 +1113,7 @@
     28,
     28
    ],
-   "radius": 14,
+   "radius": 2,
    "outline": "#6B7395"
   },
   {
@@ -1121,7 +1132,7 @@
     28,
     28
    ],
-   "radius": 14,
+   "radius": 2,
    "outline": "#6B7395"
   },
   {
@@ -1140,7 +1151,7 @@
     40,
     20
    ],
-   "radius": 10,
+   "radius": 2,
    "color": "#1D2690"
   },
   {
@@ -1179,7 +1190,7 @@
     52,
     22
    ],
-   "radius": 6,
+   "radius": 2,
    "color": "#3F51FF",
    "outline": null
   },
@@ -1191,7 +1202,7 @@
     52,
     22
    ],
-   "radius": 6,
+   "radius": 2,
    "color": null,
    "outline": "#232A4A"
   },
@@ -1203,7 +1214,7 @@
     36,
     22
    ],
-   "radius": 6,
+   "radius": 2,
    "color": null,
    "outline": "#232A4A"
   },
@@ -1215,7 +1226,7 @@
     36,
     22
    ],
-   "radius": 6,
+   "radius": 2,
    "color": "#3F51FF",
    "outline": null
   },
@@ -1227,7 +1238,7 @@
     36,
     22
    ],
-   "radius": 6,
+   "radius": 2,
    "color": null,
    "outline": "#232A4A"
   },
@@ -1271,7 +1282,7 @@
     86,
     28
    ],
-   "radius": 6,
+   "radius": 2,
    "color": "#080A15",
    "outline": "#232A4A"
   },
@@ -1283,7 +1294,7 @@
     86,
     28
    ],
-   "radius": 6,
+   "radius": 2,
    "color": "#080A15",
    "outline": "#232A4A"
   },
@@ -1295,7 +1306,7 @@
     86,
     28
    ],
-   "radius": 6,
+   "radius": 2,
    "color": "#080A15",
    "outline": "#232A4A"
   },
@@ -1321,7 +1332,7 @@
     86,
     28
    ],
-   "radius": 6,
+   "radius": 2,
    "color": "#080A15",
    "outline": "#232A4A"
   },
@@ -1385,12 +1396,12 @@
     116,
     32
    ],
-   "radius": 8,
+   "radius": 2,
    "outline": "#232A4A"
   }
  ],
  "modes": [
   "final"
  ],
- "tagline": "approved direction rev3: rev1 depth, even lighting, 3D X brand mark"
+ "tagline": "approved direction rev4: heavy / hard / forged; X carved through the chassis"
 }

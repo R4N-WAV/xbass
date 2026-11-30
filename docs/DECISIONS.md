@@ -62,3 +62,14 @@ Format: problem → options → choice → consequences → **what would falsify
   - **Lighting:** the raking studio key, falloff vignette and warm/cool scene lights are replaced by one even overhead softbox plus a faint top edge strip, so bevels read without a "photo studio" look. Flat surfaces have no clear-coat, so they don't mirror the light.
   - **Information hierarchy** from D-012 is kept (readout strip, value boxes, titled panels, names-only presets).
   - **Brand:** the X is now a rendered 3D mark: an extruded Inter Display Black glyph in iridescent metal (the same thin-film as the membrane) with an ultramarine halo. It sits at the top of the browser at 84 px cap height. The X axes repeat as four lit diagonal notches on the pool lip.
+
+### D-014 C2 revision 4 — heavy, hard design language
+- **User feedback on rev3:** "This is a bass plugin. The feel and design language is way too soft and neat."
+- **Kept:** layout, ink/ultramarine palette, 3D depth, even lighting, knobs, membrane hero, information hierarchy, X brand.
+- **Changed:**
+  - **Shapes:** 45° chamfered corners (34 px on cards, 20–22 px on panels) replace the soft radii; they echo the X diagonals. Bevels are tight machined edges, not pillows. Native overlay rects are hard-cornered (2 px), and the selected preset gets a solid left bar.
+  - **Materials:** forged dark metal body with cast grain, anodised plates, a machined lip, and hex bolts on card corners and the pool lip.
+  - **Knobs:** taller, with coarse 40-ridge knurl.
+  - **Membrane:** amplitudes roughly doubled, a 7θ mode added, and a harder stripe reflection, so it reads as being hit hard.
+  - **Brand:** the X is carved through the chassis as four glowing grooves on the diagonals, from the corners of the centre bay into the pool lip. The logo is larger (92 px cap) with a chiselled bevel.
+  - **Type:** macro names in Inter Display Black, larger values, bolder section labels.

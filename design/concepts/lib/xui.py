@@ -332,3 +332,16 @@ def stripe_light(name, center_px, z, size, freq, strength, color="#FFFFFF", shar
     nt.links.new(em.outputs[0], out.inputs["Surface"])
     ob.data.materials.append(m)
     return ob, m
+
+
+def ch_loop(x, y, w, h, c):
+    """Chamfered rectangle: 45-degree cut corners (echoes the X diagonals)."""
+    c = max(0.0, min(c, w / 2, h / 2))
+    if c == 0:
+        return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+    return [(x + c, y), (x + w - c, y), (x + w, y + c), (x + w, y + h - c),
+            (x + w - c, y + h), (x + c, y + h), (x, y + h - c), (x, y + c)]
+
+
+def cbox(name, x, y, w, h, c, z0, z1, material, collection, bevel=0.012, holes=()):
+    return slab(name, ch_loop(x, y, w, h, c), z0, z1, material, collection, holes=holes, bevel=bevel, bevel_res=2)
