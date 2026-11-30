@@ -42,10 +42,21 @@ Nothing is claimed beyond the level it actually reached.
   - High (ADAA-1 + 2×): 54.1 dB, ~3.5× Eco cost
 - **Latency:** 16 samples in every quality mode, a deliberate constant (D-015).
 
+## Run 2026-11-30 — Windows x64, GitHub Actions `windows-latest` (CI run 46514927655)
+Toolchain: Visual Studio 18 2026, MSVC 19.52.37029.
+
+| Check | Result |
+|---|---|
+| X.vst3 x64 Release build (MSVC) | builds |
+| Engine tests (`xtests.exe`) | **28 / 28 pass** |
+| Steinberg validator, standard + extensive, on the Windows `X.vst3` | **pass** |
+| Artifact | `X-vst3-windows-x64`, downloadable from the CI run page |
+
+This is still **not** an FL Studio test. The open items below remain open.
+
 ## NOT yet tested — required before any release claim
 | Item | Why not yet | Plan |
 |---|---|---|
-| Windows x64 build + validator | No Windows in this container | GitHub Actions `windows-latest` job (`.github/workflows/build.yml`) runs on every push and uploads `X.vst3` |
 | **FL Studio** (scan, piano roll, automation, save/reopen, presets, render, multi-instance, 30-min session) | Needs your machine | Checklist in master prompt 8.3; you run it, I log the results here |
 | Steinberg Plug-in Test Host (GUI) | GUI host on Windows/macOS | your machine |
 | Polyphony CPU at 8 voices, worst patch, HQ | Not measured yet | Add an `xrender --bench` mode |
