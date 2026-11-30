@@ -44,15 +44,15 @@ if PREVIEW:
 C_CH = coll("Chassis"); C_BR = coll("PresetBrowser"); C_HE = coll("Hero"); C_CT = coll("Controls")
 
 # matte surfaces, no clear-coat: reads as interface, not as a product shot
-M_body = mat("InkMatte_Body", T["body"], rough=0.75)
-M_card = mat("InkMatte_Card", T["card"], rough=0.7)
+M_body = mat("InkGlaze_Body", T["body"], rough=0.6)
+M_card = mat("InkGlaze_Card", T["card"], rough=0.55)
 M_panel = mat("InkMatte_Panel", T["panel"], rough=0.8)
 M_well = mat("InkMatte_Well", T["well"], rough=0.85)
 M_chip = mat("Ultra_Chip", T["ultra"], rough=0.6, emit=T["ultra"], emit_strength=0.5)
 M_sel = mat("Ultra_Selected", T["ultra_deep"], rough=0.6, emit=T["ultra"], emit_strength=0.8)
 M_membrane = mat("Ink_Membrane", T["ink"], rough=0.06, coat=1.0, coat_rough=0.01, thin_film=380)
-M_glow = mat("Rim_Glow", "#000000", emit="#4A56FF", emit_strength=3)
-M_lip = mat("InkMatte_Lip", "#1A2042", rough=0.45)
+M_glow = mat("Rim_Glow", "#000000", emit="#4A56FF", emit_strength=5)
+M_lip = mat("InkGlaze_Lip", "#1B2140", rough=0.25, coat=1.0, coat_rough=0.08)
 M_skirt = mat("Knob_Skirt", "#0E1020", rough=0.5, metal=0.4, bump=dict(kind="radial", ridges=120, strength=0.25))
 M_cap = mat("Knob_Cap", "#1E2440", rough=0.38, metal=0.6, bump=dict(kind="concentric", scale=900, strength=0.06))
 M_pointer = mat("Knob_Pointer", "#101540", rough=0.3, emit=T["peri"], emit_strength=6)
@@ -70,27 +70,27 @@ KN_X, KN_Y, KN_R = 1294, [132, 300, 468], 52
 OUT_C = (1272, 640)
 MAP = (RC[0] + 16, 724, RC[2] - 32, 244)
 
-Z0, ZC = 0.0, 0.08          # body top, thin card top (8 px)
+Z0, ZC = 0.30, 0.56          # body top, raised card top (rev1 depth restored in rev3)
 
-slab("Body", rr_loop(0, 0, 1600, 1000, 0), -0.10, Z0, M_body, C_CH,
-     holes=[circle_loop(*POOL_C, POOL_R + 12, 160)], bevel=0.0)
-rbox("Body_Underfloor", -10, -10, 1620, 1020, 0, -1.5, -1.3, M_well, C_CH, bevel=0)
-ring("Pool_Lip", *POOL_C, POOL_R + 18, POOL_R + 4, Z0, 0.05, M_lip, C_HE, bevel=0.02, seg=200)
-ring("Pool_RimGlow", *POOL_C, POOL_R + 6, POOL_R + 1, -0.16, -0.12, M_glow, C_HE, bevel=0.005, seg=200)
+slab("Body", rr_loop(0, 0, 1600, 1000, 0), 0.0, Z0, M_body, C_CH,
+     holes=[circle_loop(*POOL_C, POOL_R + 12, 160)], bevel=0.05)
+rbox("Body_Underfloor", -10, -10, 1620, 1020, 0, -1.2, -1.0, M_well, C_CH, bevel=0)
+ring("Pool_Lip", *POOL_C, POOL_R + 22, POOL_R + 4, Z0 - 0.02, Z0 + 0.10, M_lip, C_HE, bevel=0.05, seg=200)
+ring("Pool_RimGlow", *POOL_C, POOL_R + 6, POOL_R + 1, 0.10, 0.16, M_glow, C_HE, bevel=0.005, seg=200)
 
 # thin flat cards
 wells = [circle_loop(KN_X, y, KN_R + 16) for y in KN_Y] + [circle_loop(*OUT_C, 32)]
-slab("Card_Controls", rr_loop(*RC, 18), Z0, ZC, M_card, C_CT, holes=wells, bevel=0.012)
+slab("Card_Controls", rr_loop(*RC, 26), Z0, ZC, M_card, C_CT, holes=wells, bevel=0.05)
 for k, y in enumerate(KN_Y):
-    disc(f"KnobWell_{k}", KN_X, y, KN_R + 16, Z0 - 0.04, Z0, M_well, C_CT, bevel=0.005)
-disc("KnobWell_Output", *OUT_C, 32, Z0 - 0.04, Z0, M_well, C_CT, bevel=0.005)
-rbox("Panel_Mapping", *MAP, 12, ZC, ZC + 0.01, M_panel, C_CT, bevel=0.003)
+    disc(f"KnobWell_{k}", KN_X, y, KN_R + 16, Z0 - 0.08, Z0 + 0.02, M_well, C_CT, bevel=0.005)
+disc("KnobWell_Output", *OUT_C, 32, Z0 - 0.08, Z0 + 0.02, M_well, C_CT, bevel=0.005)
+rbox("Panel_Mapping", *MAP, 14, ZC, ZC + 0.02, M_panel, C_CT, bevel=0.006)
 
 bx, by, bw, bh = BR
-slab("Card_Browser", rr_loop(*BR, 18), Z0, ZC, M_card, C_BR, bevel=0.012)
-rbox("Browser_Search", bx + 14, 76, bw - 28, 34, 17, ZC, ZC + 0.01, M_well, C_BR, bevel=0.003)
+slab("Card_Browser", rr_loop(*BR, 26), Z0, ZC, M_card, C_BR, bevel=0.05)
+rbox("Browser_Search", bx + 14, 120, bw - 28, 34, 17, ZC - 0.06, ZC + 0.005, M_well, C_BR, bevel=0.004)
 chips = []
-cx, cy = bx + 14, 122
+cx, cy = bx + 14, 166
 for c in dc.CATEGORIES:
     w = 16 + 7.2 * len(c)
     if cx + w > bx + bw - 14:
@@ -99,17 +99,17 @@ for c in dc.CATEGORIES:
     if c == dc.ACTIVE_CATEGORY:
         rbox(f"Chip_{c}", cx, cy, w, 24, 12, ZC, ZC + 0.012, M_chip, C_BR, bevel=0.004)
     cx += w + 6
-ROW0, ROWH = 194, 34
+ROW0, ROWH = 236, 34
 sel_y = ROW0 + dc.SELECTED * ROWH
 rbox("Browser_Selected", bx + 8, sel_y + 1, bw - 16, ROWH - 2, 10, ZC, ZC + 0.012, M_sel, C_BR, bevel=0.004)
 
-rbox("Readout_Strip", *HDR, 14, Z0, ZC, M_card, C_CT, bevel=0.012)
+rbox("Readout_Strip", *HDR, 18, Z0, ZC, M_card, C_CT, bevel=0.04)
 for r in (WAVE, SPEC):
-    rbox(f"Panel_{r[0]}", *r, 12, Z0, ZC, M_card, C_HE, bevel=0.012)
+    rbox(f"Panel_{r[0]}", *r, 16, Z0, ZC, M_card, C_HE, bevel=0.04)
 sec_w = (CX1 - CX0 - 4 * 8) / 5
 for i, s_ in enumerate(dc.SECTIONS):
     x = CX0 + i * (sec_w + 8)
-    rbox(f"Section_{s_}", x, SEC_Y, sec_w, 44, 12, Z0, ZC, M_sel if i == 0 else M_card, C_CT, bevel=0.012)
+    rbox(f"Section_{s_}", x, SEC_Y, sec_w, 44, 20, Z0, Z0 + 0.12, M_sel if i == 0 else M_card, C_CT, bevel=0.03)
 
 
 # ------------------------------------------------------------ membrane
@@ -153,18 +153,18 @@ bm.to_mesh(me); bm.free()
 for p in me.polygons:
     p.use_smooth = True
 memb = bpy.data.objects.new("Hero_Membrane", me)
-memb.location = (cxw, cyw, -0.62)
+memb.location = (cxw, cyw, -0.30)
 memb.data.materials.append(M_membrane)
 C_HE.objects.link(memb)
 
 
 # ------------------------------------------------------------ knobs (from A)
 def knob(name, cx, cy, r, value):
-    disc(f"{name}_Skirt", cx, cy, r, Z0 - 0.04, 0.30, M_skirt, C_CT, bevel=0.025)
-    disc(f"{name}_Cap", cx, cy, r * 0.86, 0.30, 0.36, M_cap, C_CT, bevel=0.02)
+    disc(f"{name}_Skirt", cx, cy, r, Z0, 0.80, M_skirt, C_CT, bevel=0.03)
+    disc(f"{name}_Cap", cx, cy, r * 0.86, 0.80, 0.88, M_cap, C_CT, bevel=0.025)
     ang = math.radians(135 + 270 * value)
     px, py = cx + math.cos(ang) * r * 0.64, cy + math.sin(ang) * r * 0.64
-    disc(f"{name}_Pointer", px, py, max(3.0, r * 0.065), 0.36, 0.38, M_pointer, C_CT, bevel=0.004)
+    disc(f"{name}_Pointer", px, py, max(3.0, r * 0.065), 0.88, 0.91, M_pointer, C_CT, bevel=0.004)
 
 
 for (lab, v, _), y in zip(dc.MACROS, KN_Y):
@@ -172,12 +172,51 @@ for (lab, v, _), y in zip(dc.MACROS, KN_Y):
 knob("Global_Output", *OUT_C, 24, dc.OUTPUT[0])
 
 # ------------------------------------------------------------- lighting
-# one even, slightly top-left soft light: the convention for plugin UIs
-key = area_light("Plugin_Soft", (600, 300), 30, 30, 9000, "#F4F6FF", size_y=22)
-aim(key, (800, 500))
-STRIPE, M_STRIPE = xui.stripe_light("Glossy_StripeDome", POOL_C, 9.0, 26, 2.2, 0.7, "#DDE2FF", sharp=5.0)
-xui.world_color(xui.hex2lin("#1A1F38"), 0.6)
+# rev3: even, frontal-overhead light. No raking key, no falloff/vignette,
+# no warm/cool scene split. A faint top strip only to catch bevel edges.
+key = area_light("Plugin_Overhead", (800, 500), 16, 22, 2600, "#F2F4FF", size_y=16)
+edge = area_light("Plugin_EdgeStrip", (800, -500), 7, 26, 900, "#DCE2FF", size_y=1.5)
+aim(edge, (800, 400))
+STRIPE, M_STRIPE = xui.stripe_light("Glossy_StripeDome", POOL_C, 9.0, 26, 2.2, 0.75, "#DDE2FF", sharp=5.0)
+xui.world_color(xui.hex2lin("#1C2140"), 0.25)
 
+# ------------------------------------------------------------- brand mark
+# A real extruded X in the brand glaze: iridescent ink (same thin film as the
+# membrane) with an ultramarine under-glow, so the logo and the sound share
+# one material.
+M_logo = mat("Brand_X_Iridescent", "#B4BEFF", rough=0.22, metal=1.0, thin_film=420,
+             emit="#6F7DFF", emit_strength=0.35)
+M_logo_glow = mat("Brand_X_Glow", "#000000", emit="#3F51FF", emit_strength=3)
+
+
+def brand_x(name, cx, cy, cap_px, z, depth, glow=True):
+    cu = bpy.data.curves.new(name, "FONT")
+    cu.body = "X"
+    cu.font = bpy.data.fonts.load("/usr/share/fonts/opentype/inter/InterDisplay-Black.otf", check_existing=True)
+    cu.size = cap_px / 0.727 * xui.S        # Inter cap height = 0.727 em
+    cu.align_x = "CENTER"; cu.align_y = "CENTER"
+    cu.extrude = depth; cu.bevel_depth = depth * 0.45; cu.bevel_resolution = 4
+    ob = bpy.data.objects.new(name, cu)
+    wx, wy = P(cx, cy)
+    ob.location = (wx, wy, z)
+    ob.data.materials.append(M_logo)
+    coll("Brand").objects.link(ob)
+    if glow:  # emissive copy slightly larger and below: soft halo on the card
+        cg = cu.copy(); cg.extrude = 0.004; cg.bevel_depth = 0.0; cg.offset = 0.0
+        og = bpy.data.objects.new(name + "_Glow", cg)
+        og.location = (wx, wy, z - depth - 0.03); og.scale = (1.22, 1.22, 1)
+        cg.materials.clear(); cg.materials.append(M_logo_glow)
+        coll("Brand").objects.link(og)
+    return ob
+
+
+brand_x("Brand_X", bx + 70, 62, 84, ZC + 0.14, 0.09)
+# brand echo: the X axes cut into the pool lip as four lit diagonal notches
+for k in range(4):
+    a = math.radians(45 + 90 * k)
+    r0, r1 = POOL_R + 6, POOL_R + 22
+    pts = [(POOL_C[0] + math.cos(a) * rr, POOL_C[1] + math.sin(a) * rr, 0) for rr in (r0, r1)]
+    xui.tube(f"Brand_LipNotch_{k}", pts, Z0 + 0.11, 0.022, M_logo_glow, coll("Brand"), res=3)
 
 # --------------------------------------------------------- native overlay
 def layout():
@@ -194,16 +233,16 @@ def layout():
         widgets.append(dict(type="rect", r=[x, y, w, h], radius=6, color=T["well"], outline=T["line"]))
         tx(text, x + w / 2, y + h / 2, size, "mono-medium", color, "mm")
 
-    # brand: just X
-    tx("X", bx + 18, 22, 34, "inter-display-black", T["text"])
+    # brand: the X is a rendered 3D mark (Blender), not overlay text
+    regions.append(dict(r=[bx + 14, 14, 112, 96], kind="interactive", label="X mark (about / settings)"))
     # browser
-    widgets.append(dict(type="icon", kind="search", x=bx + 34, y=93, size=12, color=T["muted"]))
-    tx("Search", bx + 50, 93, 12.5, "inter", T["muted"], "lm")
-    regions.append(dict(r=[bx + 14, 76, bw - 28, 34], kind="interactive", label="Search"))
+    widgets.append(dict(type="icon", kind="search", x=bx + 34, y=137, size=12, color=T["muted"]))
+    tx("Search", bx + 50, 137, 12.5, "inter", T["muted"], "lm")
+    regions.append(dict(r=[bx + 14, 120, bw - 28, 34], kind="interactive", label="Search"))
     for c, x, y, w in chips:
         on = c == dc.ACTIVE_CATEGORY
         tx(c, x + w / 2, y + 12, 10, "inter-semibold", "#FFFFFF" if on else T["muted"], "mm", track=0.8)
-    regions.append(dict(r=[bx + 14, 122, bw - 28, 54], kind="interactive", label="Category filter"))
+    regions.append(dict(r=[bx + 14, 166, bw - 28, 54], kind="interactive", label="Category filter"))
     for i, (name, cat, desc, fav) in enumerate(dc.PRESETS[:22]):
         y = ROW0 + i * ROWH
         if y + ROWH > 918:
@@ -296,7 +335,7 @@ def layout():
     tx("RESET MACRO", mx + 74, my + mh - 34, 9.5, "inter-bold", T["peri"], "mm", track=1.2)
     regions.append(dict(r=list(MAP), kind="interactive", label="Macro mapping (visible, resettable)"))
     return dict(concept="C2", name="FIELD / DARK", texts=texts, regions=regions, arcs=arcs, widgets=widgets,
-                modes=["final"], tagline="approved direction rev2: flat UI, 3D knobs + membrane only")
+                modes=["final"], tagline="approved direction rev3: rev1 depth, even lighting, 3D X brand mark")
 
 
 with open(os.path.join(OUT, "layout.json"), "w") as f:
@@ -305,4 +344,4 @@ with open(os.path.join(OUT, "layout.json"), "w") as f:
 xui.render(os.path.join(OUT, f"raw_final{'_preview' if PREVIEW else ''}.png"))
 if not PREVIEW:
     xui.save_blend(os.path.join(OUT, "C2_field_dark.blend"))
-print("done C2 rev2")
+print("done C2 rev3")

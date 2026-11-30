@@ -54,3 +54,11 @@ Format: problem → options → choice → consequences → **what would falsify
   2. **Information hierarchy:** a readout strip holds PRESET (name + category), NOTE (note + Hz), VOICE and QUALITY (segmented toggles). Every value sits in a value box. WAVE, SPECTRUM and the macro mapping each get a titled panel. All section labels use one style. The floating "fundamental / harmonics" callouts are removed.
   3. **Less text:** preset rows show the name only, with a small star only when favourited. The brand is just "X".
 - These become rules for the native UI implementation (Phase 6).
+
+### D-013 C2 revision 3 — depth restored, lighting changed, brand mark — *supersedes the "flat" part of D-012*
+- **User correction:** "Not flat — you misunderstood. I just didn't like the previous lighting. Make the X more visible, more on-brand and more prominent across the plugin."
+- **Changes:**
+  - **Depth:** rev1 depth is back (raised cards, 3D knobs, deep pool lip).
+  - **Lighting:** the raking studio key, falloff vignette and warm/cool scene lights are replaced by one even overhead softbox plus a faint top edge strip, so bevels read without a "photo studio" look. Flat surfaces have no clear-coat, so they don't mirror the light.
+  - **Information hierarchy** from D-012 is kept (readout strip, value boxes, titled panels, names-only presets).
+  - **Brand:** the X is now a rendered 3D mark: an extruded Inter Display Black glyph in iridescent metal (the same thin-film as the membrane) with an ultramarine halo. It sits at the top of the browser at 84 px cap height. The X axes repeat as four lit diagonal notches on the pool lip.

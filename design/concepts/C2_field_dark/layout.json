@@ -3,20 +3,9 @@
  "name": "FIELD / DARK",
  "texts": [
   {
-   "t": "X",
-   "x": 34,
-   "y": 22,
-   "size": 34,
-   "font": "inter-display-black",
-   "color": "#E7E9F6",
-   "anchor": "la",
-   "track": 0,
-   "alpha": 1.0
-  },
-  {
    "t": "Search",
    "x": 66,
-   "y": 93,
+   "y": 137,
    "size": 12.5,
    "font": "inter",
    "color": "#959BB8",
@@ -27,7 +16,7 @@
   {
    "t": "ALL",
    "x": 48.8,
-   "y": 134,
+   "y": 178,
    "size": 10,
    "font": "inter-semibold",
    "color": "#FFFFFF",
@@ -38,7 +27,7 @@
   {
    "t": "SUB",
    "x": 92.39999999999999,
-   "y": 134,
+   "y": 178,
    "size": 10,
    "font": "inter-semibold",
    "color": "#959BB8",
@@ -49,7 +38,7 @@
   {
    "t": "808",
    "x": 136.0,
-   "y": 134,
+   "y": 178,
    "size": 10,
    "font": "inter-semibold",
    "color": "#959BB8",
@@ -60,7 +49,7 @@
   {
    "t": "ANALOG",
    "x": 190.39999999999998,
-   "y": 134,
+   "y": 178,
    "size": 10,
    "font": "inter-semibold",
    "color": "#959BB8",
@@ -71,7 +60,7 @@
   {
    "t": "REESE",
    "x": 252.0,
-   "y": 134,
+   "y": 178,
    "size": 10,
    "font": "inter-semibold",
    "color": "#959BB8",
@@ -82,7 +71,7 @@
   {
    "t": "PLUCK",
    "x": 56.0,
-   "y": 164,
+   "y": 208,
    "size": 10,
    "font": "inter-semibold",
    "color": "#959BB8",
@@ -93,7 +82,7 @@
   {
    "t": "GROWL",
    "x": 114.0,
-   "y": 164,
+   "y": 208,
    "size": 10,
    "font": "inter-semibold",
    "color": "#959BB8",
@@ -104,7 +93,7 @@
   {
    "t": "FM",
    "x": 161.2,
-   "y": 164,
+   "y": 208,
    "size": 10,
    "font": "inter-semibold",
    "color": "#959BB8",
@@ -115,7 +104,7 @@
   {
    "t": "EXP",
    "x": 201.20000000000002,
-   "y": 164,
+   "y": 208,
    "size": 10,
    "font": "inter-semibold",
    "color": "#959BB8",
@@ -126,7 +115,7 @@
   {
    "t": "Bedrock",
    "x": 40,
-   "y": 211,
+   "y": 253,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -137,7 +126,7 @@
   {
    "t": "Low Signal",
    "x": 40,
-   "y": 245,
+   "y": 287,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -148,7 +137,7 @@
   {
    "t": "Night Shift",
    "x": 40,
-   "y": 279,
+   "y": 321,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -159,7 +148,7 @@
   {
    "t": "Drop Point",
    "x": 40,
-   "y": 313,
+   "y": 355,
    "size": 13.5,
    "font": "inter-semibold",
    "color": "#FFFFFF",
@@ -170,7 +159,7 @@
   {
    "t": "Concrete 808",
    "x": 40,
-   "y": 347,
+   "y": 389,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -181,7 +170,7 @@
   {
    "t": "Short Fuse",
    "x": 40,
-   "y": 381,
+   "y": 423,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -192,7 +181,7 @@
   {
    "t": "Warm Circuit",
    "x": 40,
-   "y": 415,
+   "y": 457,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -203,7 +192,7 @@
   {
    "t": "Filter Memory",
    "x": 40,
-   "y": 449,
+   "y": 491,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -214,7 +203,7 @@
   {
    "t": "Rubber Form",
    "x": 40,
-   "y": 483,
+   "y": 525,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -225,7 +214,7 @@
   {
    "t": "Twin Current",
    "x": 40,
-   "y": 517,
+   "y": 559,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -236,7 +225,7 @@
   {
    "t": "Dark Rotor",
    "x": 40,
-   "y": 551,
+   "y": 593,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -247,7 +236,7 @@
   {
    "t": "Split Matter",
    "x": 40,
-   "y": 585,
+   "y": 627,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -258,7 +247,7 @@
   {
    "t": "Pick Attack",
    "x": 40,
-   "y": 619,
+   "y": 661,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -269,7 +258,7 @@
   {
    "t": "Dry Knock",
    "x": 40,
-   "y": 653,
+   "y": 695,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -280,7 +269,7 @@
   {
    "t": "Acid Bloom",
    "x": 40,
-   "y": 687,
+   "y": 729,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -291,7 +280,7 @@
   {
    "t": "Split Jaw",
    "x": 40,
-   "y": 721,
+   "y": 763,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -302,7 +291,7 @@
   {
    "t": "Alloy",
    "x": 40,
-   "y": 755,
+   "y": 797,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -313,7 +302,7 @@
   {
    "t": "Hollow Alloy",
    "x": 40,
-   "y": 789,
+   "y": 831,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -324,7 +313,7 @@
   {
    "t": "Sideband",
    "x": 40,
-   "y": 823,
+   "y": 865,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -335,7 +324,7 @@
   {
    "t": "Ghost Fundamental",
    "x": 40,
-   "y": 857,
+   "y": 899,
    "size": 13.5,
    "font": "inter-medium",
    "color": "#E7E9F6",
@@ -799,7 +788,17 @@
   {
    "r": [
     30,
-    76,
+    14,
+    112,
+    96
+   ],
+   "kind": "interactive",
+   "label": "X mark (about / settings)"
+  },
+  {
+   "r": [
+    30,
+    120,
     264,
     34
    ],
@@ -809,7 +808,7 @@
   {
    "r": [
     30,
-    122,
+    166,
     264,
     54
    ],
@@ -819,7 +818,7 @@
   {
    "r": [
     24,
-    194,
+    236,
     276,
     680
    ],
@@ -1018,7 +1017,7 @@
    "type": "icon",
    "kind": "search",
    "x": 50,
-   "y": 93,
+   "y": 137,
    "size": 12,
    "color": "#959BB8"
   },
@@ -1026,7 +1025,7 @@
    "type": "icon",
    "kind": "star_full",
    "x": 282,
-   "y": 211,
+   "y": 253,
    "size": 9,
    "color": "#6B7395"
   },
@@ -1034,7 +1033,7 @@
    "type": "icon",
    "kind": "star_full",
    "x": 282,
-   "y": 313,
+   "y": 355,
    "size": 9,
    "color": "#FFFFFF"
   },
@@ -1042,7 +1041,7 @@
    "type": "icon",
    "kind": "star_full",
    "x": 282,
-   "y": 415,
+   "y": 457,
    "size": 9,
    "color": "#6B7395"
   },
@@ -1050,7 +1049,7 @@
    "type": "icon",
    "kind": "star_full",
    "x": 282,
-   "y": 551,
+   "y": 593,
    "size": 9,
    "color": "#6B7395"
   },
@@ -1058,7 +1057,7 @@
    "type": "icon",
    "kind": "star_full",
    "x": 282,
-   "y": 721,
+   "y": 763,
    "size": 9,
    "color": "#6B7395"
   },
@@ -1393,5 +1392,5 @@
  "modes": [
   "final"
  ],
- "tagline": "approved direction rev2: flat UI, 3D knobs + membrane only"
+ "tagline": "approved direction rev3: rev1 depth, even lighting, 3D X brand mark"
 }
