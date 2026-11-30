@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PREVIEW = "--preview" in sys.argv
 SS = 2  # supersampling factor for the overlay
 W, H = 1600, 1000
-CONCEPTS = [("A", "A_monolith"), ("B", "B_instrument"), ("C", "C_field")]
+CONCEPTS = [("A", "A_monolith"), ("B", "B_instrument"), ("C", "C_field"), ("C2", "C2_field_dark")]
 
 FONTS = {
     "inter": "/usr/share/fonts/opentype/inter/Inter-Regular.otf",

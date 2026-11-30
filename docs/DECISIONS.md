@@ -40,3 +40,9 @@ Format: problem → options → choice → consequences → **what would falsify
 
 ### D-010 Concept renders at 1600 × 1000 — *Accepted*
 - A 16:10 window that fits a 1920×1080 display with DAW chrome. All three concepts use the same orthographic camera and pixel grid (`lib/xui.py`), so comparisons are like-for-like.
+
+### D-011 Visual direction: C2 "Field / Dark" — *Accepted by user (direction); final sign-off on the C2 render pending*
+- **User decision (2026-11-30):** "I liked C the best, but not the faders. Steal the knobs from concept A and combine it into C. Colour palette should be dark mode. I liked the colour of the centre organic field / resonant matter."
+- **Result:** C's layout, soft forms, resonant-membrane hero and visible macro mapping. A's knob (ridged skirt, lathe-turned cap, lit pointer dot, value arc) replaces the faders. The palette is re-derived from the ink membrane: ink-glaze body `#0C0F1E`, cards `#141932`, wells `#080A15`, text `#E7E9F6`, muted `#8F95B2`, ultramarine `#3F51FF`, periwinkle `#9AA6FF` for accent text (ultramarine alone is too dark for small text on ink).
+- **Consequence:** C's light-theme risk (needing a second theme) goes away, because dark is the only theme. Source scene: `design/concepts/concept_c2_field_dark.py` / `C2_field_dark/C2_field_dark.blend`.
+- **Not yet started:** UI implementation. Per the master prompt, the sound engine (Phase 3) comes before UI polish.
