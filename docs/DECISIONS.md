@@ -73,3 +73,24 @@ Format: problem → options → choice → consequences → **what would falsify
   - **Membrane:** amplitudes roughly doubled, a 7θ mode added, and a harder stripe reflection, so it reads as being hit hard.
   - **Brand:** the X is carved through the chassis as four glowing grooves on the diagonals, from the corners of the centre bay into the pool lip. The logo is larger (92 px cap) with a chiselled bevel.
   - **Type:** macro names in Inter Display Black, larger values, bolder section labels.
+
+### D-015 Constant 16-sample latency in every quality mode — *Accepted, tested*
+- **Problem:** High quality runs voices at 2× and decimates with a 65-tap linear-phase halfband FIR (16 host samples of delay). Changing the reported latency when the user switches quality is fragile in some hosts (R-08).
+- **Choice:** always report 16 samples. In Eco and Standard the output goes through a matching 16-sample delay. Test 11 proves both paths are time-aligned (cross-correlation lag 0).
+- **Cost:** 0.33 ms at 48 kHz.
+- **Falsified if:** a user needs true zero latency for live playing. In that case, add a "Live" mode reporting 0 with ADAA only.
+
+### D-016 Visual identity: PROJECT X (supersedes the C2 rev1–rev4 styling) — *user-directed; final sign-off pending*
+- **User:** layout approved; the C2 styling was rejected ("looks horrible").
+- **Direction:**
+  - whites and ink from a tour-poster reference: paper `#E6E6E4`, ink `#565656`, heavy slab type, trefoil marks
+  - feel and palette from a 1960s IBM tape drive: putty enamel, brushed steel, smoked glass, colour-coded square keys, a mechanical counter
+  - theme: "a secret government project from the 60s"
+- **Fonts:** Alfa Slab One and IBM Plex Mono, both SIL OFL and bundle-able; licences are in `design/fonts/`. They were fetched from the upstream google/fonts and IBM/plex repositories.
+- **Scene:** `design/concepts/concept_d_project_x.py` → `D_project_x/`.
+
+### D-017 Factory presets exposed as VST3 programs (interim) — *Accepted*
+- Until the PROJECT X browser exists, `getNumPrograms()` exposes the factory set so FL Studio's own preset menu can load them.
+- Loading happens on the message thread. A call from any other thread is deferred to it, guarded by an alive token.
+- Parameter writes use no gesture, so they aren't recorded as automation.
+- Revisit when the custom browser lands (VST3 guidance on program-change parameters, dossier 20.2).

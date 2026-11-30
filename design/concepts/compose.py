@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PREVIEW = "--preview" in sys.argv
 SS = 2  # supersampling factor for the overlay
 W, H = 1600, 1000
-CONCEPTS = [("A", "A_monolith"), ("B", "B_instrument"), ("C", "C_field"), ("C2", "C2_field_dark")]
+CONCEPTS = [("A", "A_monolith"), ("B", "B_instrument"), ("C", "C_field"), ("C2", "C2_field_dark"), ("D", "D_project_x")]
 
 FONTS = {
     "inter": "/usr/share/fonts/opentype/inter/Inter-Regular.otf",
@@ -27,6 +27,10 @@ FONTS = {
     "inter-display-light": "/usr/share/fonts/opentype/inter/InterDisplay-Light.otf",
     "mono": "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf",
     "mono-medium": "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Medium.ttf",
+    "slab": os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fonts", "AlfaSlabOne-Regular.ttf"),
+    "plex-med": os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fonts", "IBMPlexMono-Medium.ttf"),
+    "plex-semi": os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fonts", "IBMPlexMono-SemiBold.ttf"),
+    "plex-bold": os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fonts", "IBMPlexMono-Bold.ttf"),
 }
 _fc = {}
 
@@ -213,6 +217,13 @@ def draw_icon(d, wd):
         d.line([(x - sz * 0.2, y - sz * 0.4), (x + sz * 0.2, y), (x - sz * 0.2, y + sz * 0.4)], fill=col, width=lw, joint="curve")
     elif k == "chev_d":
         d.line([(x - sz * 0.4, y - sz * 0.2), (x, y + sz * 0.2), (x + sz * 0.4, y - sz * 0.2)], fill=col, width=lw, joint="curve")
+    elif k == "trefoil":  # three 60-degree blades + hub (poster motif)
+        r = sz * 0.5
+        d.ellipse([x - r, y - r, x + r, y + r], outline=col, width=max(1, lw // 2))
+        for i in range(3):
+            st = -90 + i * 120 - 30
+            d.pieslice([x - r * 0.82, y - r * 0.82, x + r * 0.82, y + r * 0.82], st, st + 60, fill=col)
+        d.ellipse([x - r * 0.2, y - r * 0.2, x + r * 0.2, y + r * 0.2], fill=col)
     elif k == "plus":
         d.line([(x - sz * 0.4, y), (x + sz * 0.4, y)], fill=col, width=lw)
         d.line([(x, y - sz * 0.4), (x, y + sz * 0.4)], fill=col, width=lw)

@@ -1,0 +1,65 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Windows x64 (MSVC) - VST3 + tests + Steinberg validator
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build (Release)
+        run: cmake --build build --config Release --target X_VST3 xtests xrender --parallel
+
+      - name: Engine tests
+        run: build\Release\xtests.exe
+
+      - name: Fetch VST3 SDK (validator)
+        run: git clone --depth 1 --branch v3.8.1_build_84 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git ..\vst3sdk
+
+      - name: Build validator
+        run: |
+          cmake -S ..\vst3sdk -B ..\vst3build -G "Visual Studio 17 2022" -A x64 -DSMTG_ENABLE_VSTGUI_SUPPORT=OFF -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF -DSMTG_RUN_VST_VALIDATOR=OFF
+          cmake --build ..\vst3build --config Release --target validator --parallel
+
+      - name: Validate X.vst3 (standard + extensive)
+        shell: pwsh
+        run: |
+          $v = Get-ChildItem ..\vst3build -Recurse -Filter validator.exe | Select-Object -First 1
+          & $v.FullName "build\X_artefacts\Release\VST3\X.vst3"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $v.FullName -e "build\X_artefacts\Release\VST3\X.vst3"
+          exit $LASTEXITCODE
+
+      - name: Upload X.vst3
+        uses: actions/upload-artifact@v4
+        with:
+          name: X-vst3-windows-x64
+          path: build/X_artefacts/Release/VST3/X.vst3
+
+  linux:
+    name: Linux - tests (ASan/UBSan) + render pack
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tools with sanitizers
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DX_BUILD_PLUGIN=OFF -DX_SANITIZE=ON
+          cmake --build build --parallel
+      - name: Tests
+        run: ./build/xtests
+      - name: Render pack
+        run: ./build/xrender audio_tests_ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: X-render-pack
+          path: audio_tests_ci

@@ -1,0 +1,53 @@
+# Test Results
+
+Status vocabulary (master prompt 3.4): **Designed** · **Implemented, untested** · **Unit-tested** · **Validated (Steinberg validator)** · **Tested in FL Studio** · **Long-session tested**.
+Nothing is claimed beyond the level it actually reached.
+
+## Run 2026-11-30 — Linux container (Ubuntu 24.04, Xeon 2.1 GHz ×4, GCC 13.3), JUCE 9.0.6, VST3 SDK 3.8.1
+
+| Check | Tool | Result |
+|---|---|---|
+| Engine unit/DSP tests (28 checks) | `xtests` (Release) | **28 / 28 pass** |
+| Same tests under AddressSanitizer + UBSan | `xtests` (`-DX_SANITIZE=ON`) | **28 / 28 pass**, no sanitizer reports |
+| VST3 build (Linux x86_64), X's own code | CMake + Ninja | builds, **0 warnings** in X sources (`-Wall -Wextra -Wpedantic -Wshadow -Wconversion` on the engine) |
+| Steinberg validator, standard | `validator X.vst3` | **47 / 47 pass** |
+| Steinberg validator, extensive | `validator -e X.vst3` | **537 / 537 pass** |
+| Phase 3 render pack | `xrender` | 8 presets × 44.1/48 kHz + A/B files; metrics in `audio_tests/RENDER_REPORT.md` |
+
+### What the 28 engine checks cover (criteria and reasons are in `tests/xtests.cpp`)
+- Sub pitch accuracy at MIDI 16–57 and 44.1/48/96 kHz: < 0.1 cent (measured ≈ 0.0000 cent).
+- Sub zero-phase onset (no onset click).
+- Deterministic renders.
+- **Block-size invariance:** blocks of 1/17/64/256/1024 give bit-identical output.
+- Finite and bounded output for every preset × macro extremes × 44.1/96/192 kHz.
+- SVF stability under random fast modulation.
+- ADAA small-delta branch.
+- Glide monotonic and lands within 0.5 cent.
+- Legato note change click-free.
+- Exact silence when idle.
+- Reported latency is honest and identical in Standard and High quality: 16 samples, cross-correlation lag 0.
+- Low band mono-safe on the wide Reese (side/mid < −30 dB, measured −32 dB).
+- One-shot 808 retriggers (regression test).
+
+### Bugs found by testing and fixed this run
+1. **Wide Reese put its fundamental in the stereo side** (low-band side/mid −9 dB). Fix: stereo width is high-passed at 150 Hz, 24 dB/oct. Now −32 dB. Found by `xtests`.
+2. **One-shot 808 notes did not retrigger.** Note-off left the voice "held", so the next note glided instead of striking. Fix: `Voice::ungate()`. Found in the spectrogram review; regression test added and confirmed to fail without the fix.
+3. **Pluck preset ~10 dB too quiet** relative to the set. Source levels corrected; all 8 presets now sit within ~2 dB short-term loudness (100 ms window max).
+
+### Measured (this machine, one core)
+- **Render speed** (full 5.5 s phrase, mono voice): 72–320× real time depending on patch. Lowest is the drive-heavy patches.
+- **Alias test** (C5 saw, 24 dB tanh, full-band):
+  - Eco: 32.3 dB harmonic-to-alias
+  - Standard (ADAA-1): 46.7 dB, 1.1× Eco cost
+  - High (ADAA-1 + 2×): 54.1 dB, ~3.5× Eco cost
+- **Latency:** 16 samples in every quality mode, a deliberate constant (D-015).
+
+## NOT yet tested — required before any release claim
+| Item | Why not yet | Plan |
+|---|---|---|
+| Windows x64 build + validator | No Windows in this container | GitHub Actions `windows-latest` job (`.github/workflows/build.yml`) runs on every push and uploads `X.vst3` |
+| **FL Studio** (scan, piano roll, automation, save/reopen, presets, render, multi-instance, 30-min session) | Needs your machine | Checklist in master prompt 8.3; you run it, I log the results here |
+| Steinberg Plug-in Test Host (GUI) | GUI host on Windows/macOS | your machine |
+| Polyphony CPU at 8 voices, worst patch, HQ | Not measured yet | Add an `xrender --bench` mode |
+| Editor open/close soak | The current editor is JUCE's generic one; the PROJECT X editor isn't built yet | Phase 6 |
+| Listening review | I can't hear audio in this environment | You listen to `audio_tests/renders/48000/*.wav`; notes in `audio_tests/LISTENING_NOTES.md` |

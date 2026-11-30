@@ -10,3 +10,4 @@ design/concepts/**/*_preview.png
 design/concepts/*_preview.png
 *.blend1
 design/concepts/**/*.blend1
+audio_tests/renders/44100/
