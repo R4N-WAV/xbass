@@ -54,11 +54,22 @@ Toolchain: Visual Studio 18 2026, MSVC 19.52.37029.
 
 This is still **not** an FL Studio test. The open items below remain open.
 
+## Run 2026-12-01 — PROJECT X editor (Phase 6), Linux container + Xvfb
+| Check | Tool | Result |
+|---|---|---|
+| Release VST3 incl. editor, Steinberg validator | `validator` | **47 / 47 standard, 537 / 537 extensive** |
+| Host state round-trip | `xuitest state` | **7 / 7 pass**: all 70 parameters, macro maps, preset name, **bit-identical audio after restore**, user preset save/load, garbage state ignored |
+| Editor/audio soak under **ASan + UBSan** | `xuitest soak 40` | **clean.** 40 editor create/destroy cycles × 6 pages, preset switches, resizes 800–1600 px wide, while an audio thread rendered 35,901 blocks with random notes and host-style automation. No leaks, no UB in X code |
+| Same soak under **ThreadSanitizer** (data races between audio and UI) | `xuitest soak 25` | **0 warnings** across 70,137 concurrent audio blocks |
+| Visual check of the live editor | `xuitest snap` | `design/ui_screens/*.png`: rendered by the real editor code while notes play |
+
+**Sanitizer note:** UBSan reports signed-shift UB inside JUCE's bundled **libjpeg** (`juce_graphics/image_formats/jpglib`), which decodes the chassis JPEGs. That is long-standing upstream libjpeg behaviour, not X code. It is suppressed for that directory only (`tools/ubsan.supp`), and every other check stays active.
+
 ## NOT yet tested — required before any release claim
 | Item | Why not yet | Plan |
 |---|---|---|
 | **FL Studio** (scan, piano roll, automation, save/reopen, presets, render, multi-instance, 30-min session) | Needs your machine | Checklist in master prompt 8.3; you run it, I log the results here |
 | Steinberg Plug-in Test Host (GUI) | GUI host on Windows/macOS | your machine |
 | Polyphony CPU at 8 voices, worst patch, HQ | Not measured yet | Add an `xrender --bench` mode |
-| Editor open/close soak | The current editor is JUCE's generic one; the PROJECT X editor isn't built yet | Phase 6 |
+| Editor in a real host (FL Studio: open/close, resize, DPI 100–200 %, multiple instances) | Needs your machine | headless soak passed (above); real-host check pending |
 | Listening review | I can't hear audio in this environment | You listen to `audio_tests/renders/48000/*.wav`; notes in `audio_tests/LISTENING_NOTES.md` |

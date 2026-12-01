@@ -85,7 +85,7 @@ void DetailPanel::add (Group& grp, const char* id, const char* shortLabel)
         else for (auto& c : juce::StringArray::fromTokens (spec->choices, "|", "")) caps.add (keyCaption (c));
         auto key = std::make_unique<KeySelector> (assets, *param, caps, col::teal, shortLabel);
         grp.items.push_back (key.get());
-        grp.units.push_back (juce::jmax (1, (caps.size() * 46 + 40) / 100));
+        grp.units.push_back (juce::jmax (1, (caps.size() * 62 + 95) / 96));   // ~62 px per key so captions never truncate
         addAndMakeVisible (*key);
         owned.push_back (std::move (key));
         return;

@@ -94,3 +94,12 @@ Format: problem → options → choice → consequences → **what would falsify
 - Loading happens on the message thread. A call from any other thread is deferred to it, guarded by an alive token.
 - Parameter writes use no gesture, so they aren't recorded as automation.
 - Revisit when the custom browser lands (VST3 guidance on program-change parameters, dossier 20.2).
+
+### D-018 PROJECT X editor implementation — *Implemented, headless-tested*
+- **Bitmaps:** the Blender chassis is rendered twice at 2×: every key and chip up, then every key and chip down. The editor crops pressed states from the "down" render, so pressed keys are real renders.
+- **Native:** all text, pointers, counters, lists and the live views.
+- **Rendering:** software only (D-007), with one 30 Hz timer and fixed 16:10 uniform scaling.
+- **Rejected alternatives:**
+  - OpenGL hero: the IH1 risk; not needed at measured cost.
+  - Per-knob filmstrips: rotating highlights look wrong under fixed lighting, and a native pointer over a static body is cheaper and crisper.
+- **Falsified if:** the software membrane costs too much CPU on the user's machine at 30 fps, or FL Studio's DPI scaling blurs the chassis. Mitigation is ready: a reduced-motion flag exists, and the chassis is cached at physical pixel size.

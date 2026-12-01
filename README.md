@@ -1,6 +1,6 @@
 # X — bass-first VST3 instrument
 
-**Status (2026-11-30):** the sound engine and a working VST3 instrument exist and pass automated tests. The final PROJECT X interface isn't built yet; the plugin currently shows JUCE's generic parameter editor. **Nothing has been tested in FL Studio yet.**
+**Status (2026-12-01):** the sound engine, the VST3 instrument and the **PROJECT X interface** are implemented and pass automated tests: validator, sanitizers, a thread-race soak and state round-trip. **Nothing has been tested in FL Studio yet.** Screenshots: `design/ui_screens/`.
 
 | Phase | State |
 |---|---|
@@ -10,7 +10,7 @@
 | 3 Sonic proof-of-concept | 8 patches rendered + measured (`audio_tests/`). **Awaiting your listening review** |
 | 4 Production DSP engine | first version implemented and unit-tested (`Source/Engine/`) |
 | 5 Parameters + presets | 70 host parameters with stable IDs, versioned state, 8 of 48 planned presets |
-| 6 Native UI | not started (generic editor in place) |
+| 6 Native UI | **PROJECT X editor implemented**: Blender chassis layers + native controls, live membrane/scope/spectrum, preset browser, detail pages (`docs/UI_IMPLEMENTATION.md`) |
 | 7 VST3 integration | Linux VST3 passes the Steinberg validator 47/47 standard and 537/537 extensive; Windows CI configured |
 | 8 FL Studio + soak tests | **not started — needs your machine** |
 | 9 Packaging | build/install scripts drafted |

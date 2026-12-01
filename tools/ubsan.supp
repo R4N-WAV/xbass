@@ -1,0 +1,6 @@
+# UBSan suppressions for third-party code only (documented in docs/TEST_RESULTS.md).
+# libjpeg (bundled by JUCE in juce_graphics/image_formats/jpglib) shifts negative/signed values in its
+# Huffman decoder and IDCT: long-standing upstream behaviour, not X code.
+shift-base:*/jpglib/*
+shift-exponent:*/jpglib/*
+signed-integer-overflow:*/jpglib/*
