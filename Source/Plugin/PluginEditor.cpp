@@ -129,8 +129,10 @@ public:
         if (s >= 0)
         {
             detail = std::make_unique<DetailPanel> (assets, proc.state, s);
-            detail->onClose = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Root> (this)]
-                                       { if (safe != nullptr) safe->openSection (-1); }); };
+            detail->onClose = [safe = juce::Component::SafePointer<Root> (this)]
+            {
+                juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->openSection (-1); });
+            };
             addAndMakeVisible (*detail);
             detail->setBounds (L::detail);
         }
@@ -284,8 +286,10 @@ public:
     {
         if (about != nullptr) { about.reset(); return; }
         about = std::make_unique<About> (assets);
-        about->onClose = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Root> (this)]
-                                  { if (safe != nullptr) safe->about.reset(); }); };
+        about->onClose = [safe = juce::Component::SafePointer<Root> (this)]
+        {
+            juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->about.reset(); });
+        };
         addAndMakeVisible (*about);
         about->setBounds (getLocalBounds());
     }
