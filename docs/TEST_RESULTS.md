@@ -65,6 +65,12 @@ This is still **not** an FL Studio test. The open items below remain open.
 
 **Sanitizer note:** UBSan reports signed-shift UB inside JUCE's bundled **libjpeg** (`juce_graphics/image_formats/jpglib`), which decodes the chassis JPEGs. That is long-standing upstream libjpeg behaviour, not X code. It is suppressed for that directory only (`tools/ubsan.supp`), and every other check stays active.
 
+## Run 2026-12-01 — Windows x64 CI with the PROJECT X editor (run 46592673008)
+- **Toolchain:** MSVC (Visual Studio 18 2026).
+- **Results:** engine tests 28 / 28. Steinberg validator on the Windows `X.vst3` (with editor) **47 / 47 standard, 537 / 537 extensive**.
+- **Artifact:** `X-vst3-windows-x64`.
+- **Build issue found and fixed:** MSVC rejected a `SafePointer` created inside a nested lambda that GCC accepted. Commit "Fix MSVC build".
+
 ## NOT yet tested — required before any release claim
 | Item | Why not yet | Plan |
 |---|---|---|
