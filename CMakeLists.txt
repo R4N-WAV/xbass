@@ -8,6 +8,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 option(X_BUILD_PLUGIN "Build the JUCE VST3 plugin" ON)
 option(X_BUILD_TOOLS  "Build the offline render harness and tests" ON)
 option(X_SANITIZE     "Build tools with ASan/UBSan (Linux/macOS)" OFF)
+option(X_BUILD_UI_TEST "Build the headless editor snapshot/soak harness" OFF)
 
 # ---------------------------------------------------------------- engine (UI-independent, no JUCE)
 add_library(xengine STATIC Source/Engine/Engine.cpp)
@@ -54,10 +55,26 @@ if(X_BUILD_PLUGIN)
         FORMATS VST3 Standalone
         COPY_PLUGIN_AFTER_BUILD FALSE)
 
+    juce_add_binary_data(XAssets SOURCES
+        Resources/UI/bg_up.jpg
+        Resources/UI/bg_down.jpg
+        Resources/Fonts/AlfaSlabOne-Regular.ttf
+        Resources/Fonts/IBMPlexMono-Medium.ttf
+        Resources/Fonts/IBMPlexMono-SemiBold.ttf
+        Resources/Fonts/IBMPlexMono-Bold.ttf)
+
+    set(X_UI_SOURCES
+        Source/Plugin/PluginEditor.cpp
+        Source/UI/Assets.cpp
+        Source/UI/Visualizers.cpp
+        Source/UI/PresetBrowser.cpp
+        Source/UI/DetailPanel.cpp)
+
     target_sources(X PRIVATE
         Source/Plugin/PluginProcessor.cpp
-        Source/Plugin/Parameters.cpp)
-    target_include_directories(X PRIVATE Source/Plugin)
+        Source/Plugin/Parameters.cpp
+        ${X_UI_SOURCES})
+    target_include_directories(X PRIVATE Source/Plugin Source/UI)
 
     target_compile_definitions(X PUBLIC
         JUCE_WEB_BROWSER=0
@@ -68,10 +85,25 @@ if(X_BUILD_PLUGIN)
     target_link_libraries(X
         PRIVATE
             xengine
+            XAssets
             juce::juce_audio_utils
             juce::juce_dsp
         PUBLIC
             juce::juce_recommended_config_flags
             juce::juce_recommended_lto_flags
             juce::juce_recommended_warning_flags)
+endif()
+
+# ---------------------------------------------------------------- headless UI harness (snapshots + editor soak)
+if(X_BUILD_PLUGIN AND X_BUILD_UI_TEST)
+    juce_add_console_app(xuitest PRODUCT_NAME "xuitest")
+    target_sources(xuitest PRIVATE tools/xuitest.cpp Source/Plugin/PluginProcessor.cpp Source/Plugin/Parameters.cpp ${X_UI_SOURCES})
+    target_include_directories(xuitest PRIVATE Source/Plugin Source/UI)
+    target_compile_definitions(xuitest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_VersionString="0.1.0"
+        JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_link_libraries(xuitest PRIVATE xengine XAssets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
+    if(X_SANITIZE AND NOT MSVC)
+        target_compile_options(xuitest PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(xuitest PRIVATE -fsanitize=address,undefined)
+    endif()
 endif()

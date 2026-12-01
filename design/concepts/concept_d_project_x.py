@@ -30,6 +30,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "D_project_x")
 FONTS = os.path.join(HERE, "..", "fonts")
 PREVIEW = "--preview" in sys.argv
+# --ui=up|down : runtime asset mode (Phase 6). Renders the static chassis at 2x with every key/chip in one
+# state and WITHOUT live elements (membrane, reticle, knob pointers, selected row): those are drawn natively.
+UI = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--ui=")), None)
+UI_OUT = os.path.join(HERE, "..", "..", "Resources", "UI")
 os.makedirs(OUT, exist_ok=True)
 
 T = dict(paper="#E6E6E4", rule="#C4C4C0", ink="#565656", ink_dark="#3A3A3A", ink_soft="#8A8A86",
@@ -38,9 +42,11 @@ T = dict(paper="#E6E6E4", rule="#C4C4C0", ink="#565656", ink_dark="#3A3A3A", ink
          cream="#EDE6CF", teal="#3F9C91", red="#C2412F", blue="#6E9ACB", green="#2D7853", white="#F1F0EC",
          lamp="#F0A43A")
 
-sc = xui.reset(samples=16 if PREVIEW else 128)
+sc = xui.reset(samples=16 if PREVIEW else (96 if UI else 128))
 if PREVIEW:
     sc.render.resolution_percentage = 40
+if UI:
+    sc.render.resolution_percentage = 200
 
 C_CH = coll("Chassis"); C_BR = coll("PresetBrowser"); C_HE = coll("Hero"); C_CT = coll("Controls")
 
@@ -98,12 +104,14 @@ for c in dc.CATEGORIES:
     if cx + w > bx + bw - 18:
         cx = bx + 18; cy += 30
     chips.append((c, cx, cy, w))
-    rbox(f"Chip_{c}", cx, cy, w, 24, 2, ZC - 0.04, ZC + (0.0 if c == dc.ACTIVE_CATEGORY else 0.03),
-         BTN["cream"] if c != dc.ACTIVE_CATEGORY else BTN["red"], C_BR, bevel=0.006)
+    chip_on = (UI == "down") if UI else c == dc.ACTIVE_CATEGORY
+    rbox(f"Chip_{c}", cx, cy, w, 24, 2, ZC - 0.04, ZC + (0.0 if chip_on else 0.03),
+         BTN["red"] if chip_on else BTN["cream"], C_BR, bevel=0.006)
     cx += w + 6
 ROW0, ROWH = 236, 34
 sel_y = ROW0 + dc.SELECTED * ROWH
-rbox("Browser_SelectedBar", bx + 12, sel_y + 2, bw - 24, ROWH - 4, 1, ZC - 0.04, ZC - 0.035, M_ink, C_BR, bevel=0)
+if not UI:
+    rbox("Browser_SelectedBar", bx + 12, sel_y + 2, bw - 24, ROWH - 4, 1, ZC - 0.04, ZC - 0.035, M_ink, C_BR, bevel=0)
 
 # control cabinet (right): putty panel in steel frame
 slab("Controls_SteelFrame", rr_loop(*RC, 6), Z0, ZC, M_steel, C_CT, holes=[rr_loop(RC[0] + 8, RC[1] + 8, RC[2] - 16, RC[3] - 16, 3)], bevel=0.012)
@@ -126,7 +134,7 @@ sec_w = (CX1 - CX0 - 4 * 8) / 5
 SEC_COL = ["cream", "teal", "blue", "green", "red"]
 for i, s_ in enumerate(dc.SECTIONS):
     x = CX0 + i * (sec_w + 8)
-    pressed = i == 0
+    pressed = (UI == "down") if UI else i == 0
     rbox(f"Section_{s_}", x, SEC_Y, sec_w, 44, 3, Z0, Z0 + (0.06 if pressed else 0.16), BTN[SEC_COL[i]], C_CT, bevel=0.012)
     disc(f"Section_{s_}_Lamp", x + 14, SEC_Y + 22, 4, Z0 + 0.06, Z0 + 0.08 if pressed else Z0 + 0.17,
          M_lamp if pressed else M_engrave, C_CT, bevel=0.0)
@@ -176,16 +184,19 @@ for p in me.polygons:
 memb = bpy.data.objects.new("Hero_Membrane", me)
 memb.location = (cxw, cyw, -0.30)
 memb.data.materials.append(M_membrane)
-C_HE.objects.link(memb)
+if not UI:
+    C_HE.objects.link(memb)
 
-M_reticle = mat("Reticle_Etch", "#D9CDB4", rough=0.6, emit="#D9CDB4", emit_strength=0.15)
-# engraved X reticle on the glass + range rings (the brand as the instrument's sight)
-for k in range(4):
-    a = math.radians(45 + 90 * k)
-    pts = [(POOL_C[0] + math.cos(a) * rr, POOL_C[1] + math.sin(a) * rr, 0) for rr in (26, POOL_R - 6)]
-    xui.tube(f"Reticle_X_{k}", pts, Z0 + 0.065, 0.006, M_reticle, coll("Brand"), res=2)
-for rr in (POOL_R * 0.33, POOL_R * 0.66):
-    ring(f"Reticle_Ring_{int(rr)}", *POOL_C, rr + 0.5, rr - 0.5, Z0 + 0.06, Z0 + 0.065, M_reticle, coll("Brand"), bevel=0, seg=200)
+if not UI:
+    M_reticle = mat("Reticle_Etch", "#D9CDB4", rough=0.6, emit="#D9CDB4", emit_strength=0.15)
+    # engraved X reticle on the glass + range rings (the brand as the instrument's sight)
+    for k in range(4):
+        a = math.radians(45 + 90 * k)
+        pts = [(POOL_C[0] + math.cos(a) * rr, POOL_C[1] + math.sin(a) * rr, 0) for rr in (26, POOL_R - 6)]
+        xui.tube(f"Reticle_X_{k}", pts, Z0 + 0.065, 0.006, M_reticle, coll("Brand"), res=2)
+    for rr in (POOL_R * 0.33, POOL_R * 0.66):
+        ring(f"Reticle_Ring_{int(rr)}", *POOL_C, rr + 0.5, rr - 0.5, Z0 + 0.06, Z0 + 0.065, M_reticle, coll("Brand"), bevel=0, seg=200)
+
 # the X also continues out through the cabinet as engraved lines
 for k in range(4):
     a = math.radians(45 + 90 * k)
@@ -203,7 +214,8 @@ def knob(name, cx, cy, r, value):
     disc(f"{name}_AluCap", cx, cy, r * 0.62, 0.92, 0.96, M_knobcap, C_CT, bevel=0.008)
     ang = math.radians(135 + 270 * value)
     pts = [(cx + math.cos(ang) * r * 0.62 * k, cy + math.sin(ang) * r * 0.62 * k, 0) for k in (0.15, 0.95)]
-    xui.tube(f"{name}_Pointer", pts, 0.965, 0.022, M_pointer, C_CT, res=2)
+    if not UI:
+        xui.tube(f"{name}_Pointer", pts, 0.965, 0.022, M_pointer, C_CT, res=2)
 
 
 for (lab, v, _), y in zip(dc.MACROS, KN_Y):
@@ -367,9 +379,14 @@ def layout():
                 modes=["final"], tagline="1960s classified instrument: poster paper, putty enamel, steel, smoked glass")
 
 
-with open(os.path.join(OUT, "layout.json"), "w") as f:
+with open(os.path.join(OUT, "layout.json" if not UI else "layout_ui_unused.json"), "w") as f:
     json.dump(layout(), f, indent=1)
 
+if UI:
+    os.makedirs(UI_OUT, exist_ok=True)
+    xui.render(os.path.join(UI_OUT, f"bg_{UI}.png"))
+    print("done UI", UI)
+    sys.exit(0)
 xui.render(os.path.join(OUT, f"raw_final{'_preview' if PREVIEW else ''}.png"))
 if not PREVIEW:
     xui.save_blend(os.path.join(OUT, "D_project_x.blend"))

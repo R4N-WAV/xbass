@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
 
 XAudioProcessor::XAudioProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
@@ -24,6 +25,7 @@ void XAudioProcessor::prepareToPlay (double sampleRate, int)
     engine.setPatch (patch);
     engine.prepare (sampleRate);
     setLatencySamples (xe::Engine::latency);   // constant in every quality mode (D-015)
+    tap.prepare (sampleRate);
 }
 
 void XAudioProcessor::handleMidi (const juce::MidiMessage& m)
@@ -73,10 +75,11 @@ void XAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     }
     renderTo (numSamples);
 
-    meterPeakL.store (buffer.getMagnitude (0, 0, numSamples), std::memory_order_relaxed);
-    meterPeakR.store (r != nullptr ? buffer.getMagnitude (1, 0, numSamples) : 0.0f, std::memory_order_relaxed);
-    activeVoices.store (engine.activeVoices(), std::memory_order_relaxed);
-    currentNote.store (engine.currentNote(), std::memory_order_relaxed);
+    tap.push (l, r, numSamples);   // no-op while no editor is open
+    tap.peakL.store (buffer.getMagnitude (0, 0, numSamples), std::memory_order_relaxed);
+    tap.peakR.store (r != nullptr ? buffer.getMagnitude (1, 0, numSamples) : 0.0f, std::memory_order_relaxed);
+    tap.voices.store (engine.activeVoices(), std::memory_order_relaxed);
+    tap.note.store (engine.currentNote(), std::memory_order_relaxed);
 }
 
 void XAudioProcessor::publishMacros (const std::array<xe::MacroMap, 3>& m)
@@ -97,6 +100,8 @@ void XAudioProcessor::applyPreset (int index)
             p->setValueNotifyingHost (p->convertTo0to1 (values[(size_t) s.id]));   // no gesture: not recorded as automation
     publishMacros (pr.patch.macros);
     state.state.setProperty ("presetName", juce::String (pr.name), nullptr);
+    ++presetEpoch;
+    updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withProgramChanged (true));
 }
 
 void XAudioProcessor::setCurrentProgram (int index)
@@ -163,18 +168,68 @@ void XAudioProcessor::setStateInformation (const void* data, int size)
 {
     auto xml = getXmlFromBinary (data, size);
     if (xml == nullptr || ! xml->hasTagName (state.state.getType())) return;
-    auto tree = juce::ValueTree::fromXml (*xml);
+    applyStateTree (juce::ValueTree::fromXml (*xml));
+}
+
+void XAudioProcessor::applyStateTree (juce::ValueTree tree)
+{
     const auto macros = macrosFromTree (tree.getChildWithName ("MACROS"));
-    currentProgram = juce::jlimit (0, (int) presets.size() - 1, (int) tree.getProperty ("program", 0));
+    currentProgram = juce::jlimit (-1, (int) presets.size() - 1, (int) tree.getProperty ("program", 0));
     tree.removeChild (tree.getChildWithName ("MACROS"), nullptr);
     state.replaceState (tree);   // unknown parameter IDs are ignored, missing ones keep their defaults
     publishMacros (macros);
+    ++presetEpoch;
+}
+
+std::array<xe::MacroMap, 3> XAudioProcessor::macroMaps()
+{
+    const juce::SpinLock::ScopedLockType lock (macroLock);
+    return pendingMacros;
+}
+
+float XAudioProcessor::macroDefault (int macro) const
+{
+    const xe::Patch p = juce::isPositiveAndBelow (currentProgram, (int) presets.size()) ? presets[(size_t) currentProgram].patch : xe::Patch {};
+    return 100.0f * (macro == 0 ? p.weight : macro == 1 ? p.bite : p.motion);
+}
+
+juce::File XAudioProcessor::userPresetDirectory()
+{
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("X").getChildFile ("Presets");
+}
+
+bool XAudioProcessor::saveUserPreset (const juce::String& rawName)
+{
+    const auto name = juce::File::createLegalFileName (rawName.trim()).substring (0, 48);
+    if (name.isEmpty()) return false;
+    state.state.setProperty ("presetName", name, nullptr);
+    currentProgram = -1;
+    juce::MemoryBlock mb;
+    getStateInformation (mb);
+    auto xml = getXmlFromBinary (mb.getData(), (int) mb.getSize());
+    if (xml == nullptr) return false;
+    xml->setAttribute ("presetFormat", 1);
+    const auto dir = userPresetDirectory();
+    if (! dir.createDirectory()) return false;
+    const bool ok = xml->writeTo (dir.getChildFile (name + ".xpreset"));
+    ++presetEpoch;
+    return ok;
+}
+
+bool XAudioProcessor::loadUserPreset (const juce::File& f)
+{
+    auto xml = juce::XmlDocument::parse (f);
+    if (xml == nullptr || ! xml->hasTagName (state.state.getType())) return false;
+    auto tree = juce::ValueTree::fromXml (*xml);
+    tree.setProperty ("program", -1, nullptr);
+    tree.setProperty ("presetName", f.getFileNameWithoutExtension(), nullptr);
+    applyStateTree (tree);
+    return true;
 }
 
 juce::AudioProcessorEditor* XAudioProcessor::createEditor()
 {
-    // Interim editor until the approved PROJECT X UI is implemented (Phase 6). Native JUCE, no OpenGL.
-    return new juce::GenericAudioProcessorEditor (*this);
+    return new XEditor (*this);   // PROJECT X editor: native JUCE + Blender bitmap layers, software rendered
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new XAudioProcessor(); }

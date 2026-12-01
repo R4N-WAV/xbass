@@ -4,6 +4,7 @@
 #include "Engine.h"
 #include "FactoryPresets.h"
 #include "Parameters.h"
+#include "AnalysisTap.h"
 
 class XAudioProcessor final : public juce::AudioProcessor
 {
@@ -29,7 +30,7 @@ public:
     // Factory programs are exposed so hosts (e.g. FL Studio's preset menu) can list them before the
     // custom browser exists. Loading happens on the message thread (see setCurrentProgram).
     int getNumPrograms() override { return (int) presets.size(); }
-    int getCurrentProgram() override { return currentProgram; }
+    int getCurrentProgram() override { return juce::jmax (0, currentProgram); }   // hosts expect a valid index; -1 = user preset
     void setCurrentProgram (int index) override;
     const juce::String getProgramName (int index) override;
     void changeProgramName (int, const juce::String&) override {}
@@ -39,12 +40,23 @@ public:
 
     juce::AudioProcessorValueTreeState state;
 
-    // lock-free meters for a future editor
-    std::atomic<float> meterPeakL { 0 }, meterPeakR { 0 };
-    std::atomic<int> activeVoices { 0 }, currentNote { -1 };
+    AnalysisTap tap;   // audio -> editor, lock-free
+
+    // ---- preset API for the editor (message thread only)
+    const std::vector<xe::FactoryPreset>& factoryPresets() const noexcept { return presets; }
+    void loadFactoryPreset (int index) { applyPreset (index); }
+    bool loadUserPreset (const juce::File&);
+    bool saveUserPreset (const juce::String& name);
+    static juce::File userPresetDirectory();
+    juce::String currentPresetName() const { return state.state.getProperty ("presetName", "INIT").toString(); }
+    int currentFactoryIndex() const noexcept { return currentProgram; }   // -1 when a user preset is loaded
+    std::array<xe::MacroMap, 3> macroMaps();
+    float macroDefault (int macro) const;                                 // preset's own macro position, in %
+    std::atomic<int> presetEpoch { 0 };                                   // bumps on every preset change
 
 private:
     void applyPreset (int index);
+    void applyStateTree (juce::ValueTree tree);
     void publishMacros (const std::array<xe::MacroMap, 3>&);
     void handleMidi (const juce::MidiMessage&);
 
