@@ -108,6 +108,16 @@ Bugs found by the installer test and fixed:
   - Validator 47/47 + 537/537.
   - (The first attempt, run 46855131484, failed to compile on MSVC: implicit lambda capture. Fixed.)
 
+## Run 2026-12-03 — user report "X does not appear in FL Studio"
+- **Evidence:** the previous Windows `X.vst3` imported `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll`. It was built by MSVC 19.52, which requires an equally new runtime on the PC or in the host.
+- **Fix:** static CRT (D-019).
+- **Windows CI run 46980599312:**
+  - The dumpbin guard passes for `X.vst3` and `X Setup.exe`.
+  - The installer's new host-style load test passes on Windows.
+  - Validator 47/47 + 537/537.
+- **Independent check of the downloaded artifact** (`llvm-readobj`): no MSVCP/VCRUNTIME/api-ms-win-crt imports; exports `GetPluginFactory`, `InitDll`, `ExitDll`.
+- **Status:** the fix is *likely* but **not yet confirmed on the user's PC / FL Studio**.
+
 ## NOT yet tested — required before any release claim
 | Item | Why not yet | Plan |
 |---|---|---|
