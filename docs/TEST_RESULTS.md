@@ -101,6 +101,12 @@ Bugs found by the installer test and fixed:
 - **Change (user request):** the install is paced to about 4 s, with staged steps and a running log.
   - `--timed-install` drives the real wizard flow: **4372 ms, PASS** (CI requires 3–6 s).
 - Linux: `--test-install` 8 / 8, `--check-paths` OK, `--timed-install` PASS.
+- **Windows CI run 46856972024: all pass.**
+  - Install test passes.
+  - `--check-paths` reports `system=C:\Program Files\Common Files\VST3`.
+  - The timed install falls in 3–6 s.
+  - Validator 47/47 + 537/537.
+  - (The first attempt, run 46855131484, failed to compile on MSVC: implicit lambda capture. Fixed.)
 
 ## NOT yet tested — required before any release claim
 | Item | Why not yet | Plan |
