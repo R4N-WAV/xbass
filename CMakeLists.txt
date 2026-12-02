@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(X VERSION 0.1.0 LANGUAGES C CXX)
+project(X VERSION 0.2.0 LANGUAGES C CXX)
 
 # Windows: link the C/C++ runtime statically (/MT). A plugin must not depend on the host's MSVCP140/VCRUNTIME140:
 # a host (or the PC) with an older runtime than our compiler makes X fail to load or crash during the host's scan.
@@ -109,7 +109,7 @@ if(X_BUILD_PLUGIN AND X_BUILD_UI_TEST)
     juce_add_console_app(xuitest PRODUCT_NAME "xuitest")
     target_sources(xuitest PRIVATE tools/xuitest.cpp Source/Plugin/PluginProcessor.cpp Source/Plugin/Parameters.cpp ${X_UI_SOURCES})
     target_include_directories(xuitest PRIVATE Source/Plugin Source/UI)
-    target_compile_definitions(xuitest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_VersionString="0.1.0"
+    target_compile_definitions(xuitest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_VersionString="${PROJECT_VERSION}"
         JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_MODAL_LOOPS_PERMITTED=1)
     target_link_libraries(xuitest PRIVATE xengine XAssets juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)
     if(X_SANITIZE AND NOT MSVC)

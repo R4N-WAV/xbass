@@ -94,7 +94,9 @@ juce::String licenceText()
            "Alfa Slab One (JM Sole) and IBM Plex Mono (IBM) - SIL Open Font Licence 1.1.\n\n"
            "WHAT SETUP DOES\n\n"
            "Copies X.vst3 (and optionally the X Standalone application) to the folder you choose. "
-           "An existing X.vst3 is moved to a _X_backups folder first (the newest three backups are kept). "
+           "An existing X.vst3 is replaced. The previous build is kept as a backup outside the VST3 folders "
+           "(newest three kept), so your DAW can only find the new X. Older copies of X in the other standard VST3 "
+           "folder are retired the same way. "
            "On Windows, X is listed in Apps & Features so it can be removed later. Nothing else on your system is changed.";
 }
 } // namespace
@@ -160,6 +162,8 @@ public:
     {
         opts.allUsers = false; opts.standalone = true;
         opts.vst3Dir = root.getChildFile ("VST3"); opts.appDir = root.getChildFile ("App");
+        opts.backupDir = root.getChildFile ("Backups");
+        opts.otherVst3Dirs.clear();   // a self-test must never touch the real VST3 folders
         startInstall();
     }
     bool isOnDonePage() const { return page == done; }
@@ -326,7 +330,7 @@ private:
         const auto o = opts;
         worker = std::thread ([this, o]
         {
-            auto r = xs::InstallEngine::uninstall (o.vst3Dir, o.appDir);
+            auto r = xs::InstallEngine::uninstall (o.vst3Dir, o.appDir, o.backupDir);
             const juce::ScopedLock sl (itemLock);
             result = r;
             finished = true;
@@ -459,7 +463,7 @@ private:
                 g.setColour (col::counterTxt); g.setFont (look.mono (11.5f, 1));
                 g.drawText (opts.vst3Dir.getChildFile ("X.vst3").getFullPathName(), juce::Rectangle<float> (358, 342, 488, 30), juce::Justification::centredLeft, true);
                 if (existing.isNotEmpty())
-                    body (g, "Existing build " + existing + " will be backed up to _X_backups.", { 348, 384, 504, 30 }, 10.5f, col::ink);
+                    body (g, "X " + existing + " will be replaced by X " + xs::InstallEngine::payloadVersion() + ". A backup is kept outside the VST3 folders.", { 348, 384, 504, 30 }, 10.5f, col::ink);
                 break;
             }
             case components:
@@ -654,10 +658,11 @@ private:
     {
         int fails = 0;
         auto check = [&] (bool ok, const juce::String& what) { std::printf ("[%s] %s\n", ok ? "PASS" : "FAIL", what.toRawUTF8()); fails += ok ? 0 : 1; };
+        auto backupsIn = [] (const juce::File& d) { return d.findChildFiles (juce::File::findDirectories, false, "X.vst3.*").size(); };
         root.deleteRecursively();
         xs::Options o;
         o.allUsers = false; o.standalone = true;
-        o.vst3Dir = root.getChildFile ("VST3"); o.appDir = root.getChildFile ("App");
+        o.vst3Dir = root.getChildFile ("VST3"); o.appDir = root.getChildFile ("App"); o.backupDir = root.getChildFile ("Backups");
         int callbacks = 0;
         auto r = xs::InstallEngine::install (o, [&] (float, const juce::String&) { ++callbacks; });
         check (r.ok, "fresh install: " + r.message);
@@ -665,17 +670,52 @@ private:
         check (o.appDir.getChildFile (xs::InstallEngine::standaloneName()).existsAsFile(), "standalone installed");
         check (callbacks > 3, "progress reported (" + juce::String (callbacks) + " updates)");
         r = xs::InstallEngine::install (o, {});
-        check (r.ok && o.vst3Dir.getChildFile ("_X_backups").findChildFiles (juce::File::findDirectories, false, "X.vst3.*").size() == 1, "reinstall backs up the previous build");
+        check (r.ok && backupsIn (o.backupDir) == 1 && ! o.vst3Dir.getChildFile ("_X_backups").exists(),
+               "reinstall backs up the previous build OUTSIDE the VST3 folder");
         r = xs::InstallEngine::install (o, {});
-        check (r.ok && o.vst3Dir.getChildFile ("_X_backups").findChildFiles (juce::File::findDirectories, false, "X.vst3.*").size() == 2,
-               "two installs in the same second get distinct backups");
+        check (r.ok && backupsIn (o.backupDir) == 2, "two installs in the same second get distinct backups");
         std::atomic<bool> cancel { true };
         r = xs::InstallEngine::install (o, {}, &cancel);
         check (! r.ok && xs::InstallEngine::installedVersion (o.vst3Dir) == xs::InstallEngine::payloadVersion(),
                "cancel rolls back: previous build restored, host keeps a working X");
         r = xs::InstallEngine::install (o, {});
-        r = xs::InstallEngine::uninstall (o.vst3Dir, o.appDir);
-        check (r.ok && ! o.vst3Dir.getChildFile ("X.vst3").exists() && ! o.appDir.getChildFile (xs::InstallEngine::standaloneName()).exists(), "uninstall removes plugin and app");
+        r = xs::InstallEngine::uninstall (o.vst3Dir, o.appDir, o.backupDir);
+        check (r.ok && ! o.vst3Dir.getChildFile ("X.vst3").exists() && ! o.appDir.getChildFile (xs::InstallEngine::standaloneName()).exists()
+                    && ! o.backupDir.exists(), "uninstall removes plugin, app and backups");
+
+        // ---- replacing an OLD X (what a user upgrading from 0.1.x has on disk):
+        //  - an old X.vst3 in the target folder, with an old-style VST3\_X_backups\X.vst3.<date> next to it
+        //  - an old X.vst3 in the other scope's folder (e.g. a per-user copy when installing for all users)
+        // After install, the only X a recursive host scan can find must be the new one.
+        root.deleteRecursively();
+        const auto other = root.getChildFile ("OtherVST3");
+        o.otherVst3Dirs = { other };
+        auto plantOld = [] (const juce::File& vst3Dir)
+        {
+            const auto info = vst3Dir.getChildFile ("X.vst3/Contents/Resources/moduleinfo.json");
+            info.getParentDirectory().createDirectory();
+            info.replaceWithText ("{ \"Name\": \"X\", \"Version\": \"0.1.0\" }");
+            vst3Dir.getChildFile ("X.vst3/Contents/x86_64-win/X.vst3").replaceWithText ("old binary");
+        };
+        plantOld (o.vst3Dir);
+        plantOld (other);
+        const auto oldBackup = o.vst3Dir.getChildFile ("_X_backups/X.vst3.20261201-120000/Contents/x86_64-win/X.vst3");
+        oldBackup.getParentDirectory().createDirectory();
+        oldBackup.replaceWithText ("older binary");
+        check (xs::InstallEngine::installedVersion (o.vst3Dir) == "0.1.0", "old X 0.1.0 planted in target and other folder");
+        r = xs::InstallEngine::install (o, {});
+        check (r.ok && r.warnings.isEmpty(), "install over old X: " + r.message);
+        check (xs::InstallEngine::installedVersion (o.vst3Dir) == xs::InstallEngine::payloadVersion(), "target folder now holds the new X " + xs::InstallEngine::payloadVersion());
+        check (! other.getChildFile ("X.vst3").exists(), "old X in the other VST3 folder retired");
+        check (! o.vst3Dir.getChildFile ("_X_backups").exists(), "old in-folder _X_backups moved out of the VST3 folder");
+        // what a host scan sees: every *.vst3 bundle/file under both VST3 folders that is not part of the new bundle
+        const auto newBundle = o.vst3Dir.getChildFile ("X.vst3");
+        int stray = 0;
+        for (const auto& dir : { o.vst3Dir, other })
+            for (const auto& f : dir.findChildFiles (juce::File::findFilesAndDirectories, true, "*.vst3"))
+                if (f != newBundle && ! f.isAChildOf (newBundle)) { ++stray; std::printf ("   stray: %s\n", f.getFullPathName().toRawUTF8()); }
+        check (stray == 0, "a recursive host scan finds exactly one X (" + juce::String (stray) + " stray copies)");
+        check (backupsIn (o.backupDir) >= 1 && backupsIn (o.backupDir) <= xs::InstallEngine::keepBackups, "old builds kept as backups (" + juce::String (backupsIn (o.backupDir)) + ", max 3)");
         root.deleteRecursively();
         std::printf ("%d failed\n", fails);
         return fails;
