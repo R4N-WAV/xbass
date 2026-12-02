@@ -71,6 +71,21 @@ This is still **not** an FL Studio test. The open items below remain open.
 - **Artifact:** `X-vst3-windows-x64`.
 - **Build issue found and fixed:** MSVC rejected a `SafePointer` created inside a nested lambda that GCC accepted. Commit "Fix MSVC build".
 
+## Run 2026-12-02 — X Setup (themed installer wizard), Linux container
+| Check | Result |
+|---|---|
+| `X Setup --test-install` | **8 / 8 pass**: fresh install, version check against payload, Standalone installed, progress reported, reinstall backs up, two installs in one second get distinct backups, **cancel rolls back to the previous build**, uninstall removes plugin and app |
+| `X Setup --snap` | all 8 pages rendered (welcome, licence, destination, components, installing, complete, failed, remove) |
+
+Bugs found by the installer test and fixed:
+1. Backup-name collision for two installs within one second.
+2. Cancel used to leave no plugin at all. It now restores the previous build.
+
+**Not yet tested:**
+- the real UAC elevation prompt on Windows
+- the Apps & Features uninstall entry
+- installing into FL Studio's scanned folder on your machine
+
 ## NOT yet tested — required before any release claim
 | Item | Why not yet | Plan |
 |---|---|---|

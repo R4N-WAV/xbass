@@ -18,7 +18,7 @@ jobs:
         run: cmake -S . -B build -A x64
 
       - name: Build (Release)
-        run: cmake --build build --config Release --target X_VST3 xtests xrender --parallel
+        run: cmake --build build --config Release --target X_VST3 X_Standalone XSetup xtests xrender --parallel
 
       - name: Engine tests
         run: build\Release\xtests.exe
@@ -39,6 +39,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $v.FullName -e "build\X_artefacts\Release\VST3\X.vst3"
           exit $LASTEXITCODE
+
+      - name: Installer test (install, same-second reinstall, cancel rollback, uninstall into a temp folder)
+        shell: pwsh
+        run: |
+          $exe = "build\XSetup_artefacts\Release\X Setup.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList "--test-install", "$env:RUNNER_TEMP\xsetup_test" -Wait -PassThru -NoNewWindow
+          exit $p.ExitCode
+
+      - name: Upload X Setup.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: X-Setup-windows-x64
+          path: build/XSetup_artefacts/Release/X Setup.exe
 
       - name: Upload X.vst3
         uses: actions/upload-artifact@v4

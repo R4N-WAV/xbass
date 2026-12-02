@@ -12,3 +12,6 @@ design/concepts/*_preview.png
 design/concepts/**/*.blend1
 audio_tests/renders/44100/
 Resources/UI/*.png
+Resources/Installer/bg_*.png
+Resources/Installer/*_preview.png
+design/installer/*.blend1

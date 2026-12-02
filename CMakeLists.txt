@@ -10,6 +10,7 @@ option(X_BUILD_TOOLS  "Build the offline render harness and tests" ON)
 option(X_SANITIZE     "Build tools with ASan/UBSan (Linux/macOS)" OFF)
 option(X_BUILD_UI_TEST "Build the headless editor snapshot/soak harness" OFF)
 option(X_TSAN "Build xuitest with ThreadSanitizer (data-race check of audio/UI threads)" OFF)
+option(X_BUILD_INSTALLER "Build the PROJECT X setup wizard (embeds the freshly built plugin)" ON)
 
 # ---------------------------------------------------------------- engine (UI-independent, no JUCE)
 add_library(xengine STATIC Source/Engine/Engine.cpp)
@@ -111,5 +112,48 @@ if(X_BUILD_PLUGIN AND X_BUILD_UI_TEST)
         target_compile_options(xuitest PRIVATE -fsanitize=thread -fno-omit-frame-pointer)
         target_link_options(xuitest PRIVATE -fsanitize=thread)
         target_compile_options(xengine PRIVATE -fsanitize=thread)
+    endif()
+endif()
+
+# ---------------------------------------------------------------- X Setup (themed installer wizard)
+# The payload zip is generated from the freshly built X_VST3 + X_Standalone, so setup can never ship a stale plugin.
+if(X_BUILD_PLUGIN AND X_BUILD_INSTALLER)
+    get_target_property(X_VST3_BUNDLE X_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+    set(X_PAYLOAD_DIR ${CMAKE_BINARY_DIR}/payload)
+    set(X_PAYLOAD ${X_PAYLOAD_DIR}/x_payload.zip)
+    add_custom_command(OUTPUT ${X_PAYLOAD}
+        COMMAND ${CMAKE_COMMAND} -E rm -rf ${X_PAYLOAD_DIR}/stage
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${X_PAYLOAD_DIR}/stage
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${X_VST3_BUNDLE}" ${X_PAYLOAD_DIR}/stage/X.vst3
+        COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:X_Standalone>" ${X_PAYLOAD_DIR}/stage/
+        COMMAND ${CMAKE_COMMAND} -E chdir ${X_PAYLOAD_DIR}/stage ${CMAKE_COMMAND} -E tar cf ${X_PAYLOAD} --format=zip X.vst3 "$<TARGET_FILE_NAME:X_Standalone>"
+        DEPENDS X_VST3 X_Standalone
+        COMMENT "Packing X.vst3 + Standalone into the setup payload"
+        VERBATIM)
+    add_custom_target(XPayload DEPENDS ${X_PAYLOAD})
+
+    juce_add_binary_data(XInstallerData HEADER_NAME InstallerData.h NAMESPACE InstallerData SOURCES
+        ${X_PAYLOAD}
+        Resources/Installer/bg_up.jpg
+        Resources/Installer/bg_down.jpg
+        Resources/Fonts/AlfaSlabOne-Regular.ttf
+        Resources/Fonts/IBMPlexMono-Medium.ttf
+        Resources/Fonts/IBMPlexMono-SemiBold.ttf
+        Resources/Fonts/IBMPlexMono-Bold.ttf)
+    add_dependencies(XInstallerData XPayload)
+
+    juce_add_gui_app(XSetup
+        PRODUCT_NAME "X Setup"
+        COMPANY_NAME "X Audio"
+        VERSION ${PROJECT_VERSION}
+        ICON_BIG ${CMAKE_CURRENT_SOURCE_DIR}/Resources/Installer/icon.png)
+    target_sources(XSetup PRIVATE Source/Installer/SetupApp.cpp Source/Installer/InstallEngine.cpp Source/Installer/WinElevate.cpp)
+    target_compile_definitions(XSetup PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0
+        JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:XSetup,JUCE_PRODUCT_NAME>"
+        JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:XSetup,JUCE_VERSION>")
+    target_link_libraries(XSetup PRIVATE XInstallerData juce::juce_gui_extra
+        PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    if(WIN32)
+        target_link_libraries(XSetup PRIVATE shell32)
     endif()
 endif()
