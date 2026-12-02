@@ -16,7 +16,7 @@ Status words: **PASS**, **FAILED**, **NOT TESTED**, **PARTIALLY IMPLEMENTED**. E
 | Steinberg validator, standard / extensive (Linux X.vst3) | **47 / 47**, **537 / 537** |
 | `X Setup --test-install` | **15 / 15 PASS** incl. upgrade over an old 0.1.0 in both VST3 folders + old in-folder backups → a recursive scan finds exactly one X |
 | `X Setup --timed-install` | **PASS**, 4362 ms (3000–6000 required) |
-| Windows CI | see the run linked in CHANGELOG / README |
+| Windows CI (MSVC) | **PASS** — run 46993930301: build, `xtests` + `xscme_tests`, validator 47/47 + 537/537, static-CRT check, X Setup install/upgrade test, path check, timed install |
 
 ### `xscme_tests` 12–41 (criteria and reasons in the test source)
 
