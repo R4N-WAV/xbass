@@ -81,6 +81,10 @@ Bugs found by the installer test and fixed:
 1. Backup-name collision for two installs within one second.
 2. Cancel used to leave no plugin at all. It now restores the previous build.
 
+**Windows CI (run 46845281479):** `X Setup.exe` builds with MSVC.
+- `--test-install` exited 0 on Windows, meaning all 8 checks passed. A Windows GUI-subsystem exe has no console, so the per-check lines aren't printed there; the exit code is the result.
+- Artifact: `X-Setup-windows-x64`.
+
 **Not yet tested:**
 - the real UAC elevation prompt on Windows
 - the Apps & Features uninstall entry
