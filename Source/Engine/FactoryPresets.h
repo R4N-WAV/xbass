@@ -147,57 +147,57 @@ inline std::vector<FactoryPreset> makeFactoryPresets()
     { // S1 finger-style: mid-string pluck, neck-ish pickup, rounded attack
         Patch p = scme();
         auto& c = p.sc;
-        c.modes = 24; c.pluck = 0.24f; c.pickup = 0.16f; c.attackTiltDb = 9; c.bodyTiltDb = 0; c.transientMs = 30;
-        c.t60Base = 3.0f; c.t60Min = 0.12f; c.damping = 0.8f; c.dampingCurve = 1.3f; c.driveDb = 4;
+        c.modes = 24; c.pluck = 0.22f; c.pickup = 0.16f; c.attackTiltDb = 12; c.bodyTiltDb = 7; c.transientMs = 40;
+        c.t60Base = 3.0f; c.t60Min = 0.25f; c.damping = 0.25f; c.dampingCurve = 1.2f; c.driveDb = 4;
         c.cutoffHz = 6000; c.releaseMs = 160;
-        p.outputDb = -0.80f;
+        p.outputDb = -4.10f;
         out.push_back ({ "Modal Finger", "MODAL", "Finger-plucked modal string: soft attack, round body", p });
     }
     { // S2 pick near the bridge: bright, slightly stiff string, harder drive
         Patch p = scme();
         auto& c = p.sc;
-        c.modes = 32; c.pluck = 0.08f; c.pickup = 0.08f; c.attackTiltDb = 15; c.bodyTiltDb = 3; c.transientMs = 15;
-        c.inharmonicity = 0.00025f; c.t60Base = 2.5f; c.t60Min = 0.08f; c.damping = 1.5f; c.dampingCurve = 1.2f;
+        c.modes = 32; c.pluck = 0.08f; c.pickup = 0.08f; c.attackTiltDb = 16; c.bodyTiltDb = 9; c.transientMs = 20;
+        c.inharmonicity = 0.00025f; c.t60Base = 2.5f; c.t60Min = 0.08f; c.damping = 0.5f; c.dampingCurve = 1.2f;
         c.driveDb = 10; c.cutoffHz = 9000; c.releaseMs = 120;
-        p.outputDb = -0.45f;
+        p.outputDb = -2.82f;
         out.push_back ({ "Steel Pick", "MODAL", "Bridge pick, stiff string, driven attack", p });
     }
     { // S3 short thumb-pop articulation: very fast bright transient into a dark body
         Patch p = scme();
         auto& c = p.sc;
-        c.modes = 28; c.pluck = 0.12f; c.pickup = 0.10f; c.attackTiltDb = 18; c.bodyTiltDb = -3; c.transientMs = 8;
-        c.t60Base = 1.8f; c.t60Min = 0.06f; c.damping = 2.0f; c.dampingCurve = 1.0f; c.driveDb = 14;
+        c.modes = 28; c.pluck = 0.12f; c.pickup = 0.10f; c.attackTiltDb = 18; c.bodyTiltDb = 4; c.transientMs = 10;
+        c.t60Base = 1.8f; c.t60Min = 0.06f; c.damping = 0.8f; c.dampingCurve = 1.0f; c.driveDb = 14;
         c.cutoffHz = 11000; c.releaseMs = 90; c.velBright = 0.8f;
-        p.outputDb = 0.50f;
+        p.outputDb = -0.08f;
         out.push_back ({ "Thumb Pop", "MODAL", "Percussive bright strike, quick decay to a dark body", p });
     }
     { // S4 fretless: legato glide, long ring, hollow (even modes lowered)
         Patch p = scme();
         auto& c = p.sc;
-        c.modes = 24; c.pluck = 0.30f; c.pickup = 0.20f; c.attackTiltDb = 5; c.bodyTiltDb = -2; c.transientMs = 80;
-        c.oddEvenDb = 4; c.t60Base = 6.0f; c.t60Min = 0.3f; c.damping = 0.35f; c.dampingCurve = 1.5f; c.driveDb = 3;
+        c.modes = 24; c.pluck = 0.30f; c.pickup = 0.20f; c.attackTiltDb = 9; c.bodyTiltDb = 6; c.transientMs = 80;
+        c.oddEvenDb = 4; c.t60Base = 6.0f; c.t60Min = 0.3f; c.damping = 0.12f; c.dampingCurve = 1.5f; c.driveDb = 3;
         c.cutoffHz = 5000; c.releaseMs = 220;
         p.legato = true; p.glideMs = 110;
-        p.outputDb = -2.20f;
+        p.outputDb = -3.14f;
         out.push_back ({ "Fretless Line", "MODAL", "Legato glide, long hollow ring", p });
     }
     { // S5 palm-muted dub: heavy upper damping, dark body, short release
         Patch p = scme();
         auto& c = p.sc;
-        c.modes = 20; c.pluck = 0.22f; c.pickup = 0.18f; c.attackTiltDb = 6; c.bodyTiltDb = -9; c.transientMs = 20;
-        c.t60Base = 0.9f; c.t60Min = 0.05f; c.damping = 3.0f; c.dampingCurve = 1.0f; c.driveDb = 6;
+        c.modes = 20; c.pluck = 0.22f; c.pickup = 0.18f; c.attackTiltDb = 8; c.bodyTiltDb = 2; c.transientMs = 20;
+        c.t60Base = 0.9f; c.t60Min = 0.05f; c.damping = 0.5f; c.dampingCurve = 1.0f; c.driveDb = 6;
         c.cutoffHz = 1800; c.releaseMs = 80;
-        p.outputDb = 1.80f;
+        p.outputDb = 0.31f;
         out.push_back ({ "Muted Dub", "MODAL", "Palm-muted, deep and short", p });
     }
     { // S6 polyphonic: stretched partials, bright long body (chords, octaves)
         Patch p = scme();
         auto& c = p.sc;
-        c.modes = 24; c.pluck = 0.18f; c.pickup = 0.12f; c.attackTiltDb = 12; c.bodyTiltDb = 2; c.transientMs = 40;
-        c.inharmonicity = 0.0004f; c.t60Base = 4.0f; c.t60Min = 0.2f; c.damping = 0.6f; c.dampingCurve = 1.4f;
+        c.modes = 24; c.pluck = 0.18f; c.pickup = 0.12f; c.attackTiltDb = 15; c.bodyTiltDb = 8; c.transientMs = 40;
+        c.inharmonicity = 0.0004f; c.t60Base = 4.0f; c.t60Min = 0.2f; c.damping = 0.3f; c.dampingCurve = 1.4f;
         c.driveDb = 2; c.cutoffHz = 12000; c.releaseMs = 300;
         p.poly = true; p.polyVoices = 6;
-        p.outputDb = -2.70f;
+        p.outputDb = -5.65f;
         out.push_back ({ "Iron Strings", "MODAL", "Polyphonic stretched-string body", p });
     }
     return out;

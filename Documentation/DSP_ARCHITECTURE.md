@@ -1,17 +1,67 @@
 # DSP Architecture — as implemented
 
-This file describes **what exists in code**, not the proposal. The proposal is `spec/X_DSP_Engine_Research_Paper_and_Architecture.md` (R§). Deviations and interpretations are numbered P1–P11 in `IMPLEMENTATION_PLAN.md`.
+This file describes **what exists in code**, not the proposal. The proposal is `spec/X_DSP_Engine_Research_Paper_and_Architecture.md` (R§). Deviations and interpretations are numbered P1–P16 in `IMPLEMENTATION_PLAN.md`.
 
 | SCME subsystem | Status |
 |---|---|
-| Modal bank | **Implemented (Stage 1), unit-tested** — `Source/Engine/ModalBank.{h,cpp}` |
-| Excitation (pluck, pickup, velocity) | not started (Stage 2) |
-| Harmonic-state controller | not started (Stage 3) |
-| Shared nonlinearity + ADAA on the modal sum | not started (Stage 4); `Adaa1` exists from the VA engine |
-| TPT filter, envelope, output (SCME voice) | not started (Stage 5); `Svf`, `Adsr`, output chain exist from the VA engine |
-| Plugin integration | not started; awaiting the integration decision (plan §1) |
+| Modal bank | **Implemented, tested** — `Source/Engine/ModalBank.{h,cpp}` |
+| Excitation (pluck, pickup, velocity) | **Implemented, tested** — `ModalExcitation.h` |
+| Harmonic-state controller | **Implemented, tested** — `HarmonicState.h` |
+| Shared nonlinearity + ADAA on the modal sum | **Implemented, tested** — `ScmeVoice.cpp` (reuses `Adaa1`) |
+| TPT filter, envelope, output (SCME voice) | **Implemented, tested** — `ScmeVoice.{h,cpp}` (reuses `Svf`, `Adsr`) |
+| Voice management (both engines) | **Implemented, tested** — `Engine.{h,cpp}` |
+| Plugin integration | **Implemented (Option A), validated** — `g_engine` + `sc_*` parameters |
+| SIMD backends | **NOT STARTED** (Stage 7) |
 
-The plugin currently ships the earlier VA engine (`docs/ARCHITECTURE.md`), unchanged.
+X 0.2.0 has two engines. **Classic** is the earlier VA engine (`docs/ARCHITECTURE.md`), unchanged and bit-identical. **SCME** is described below. New instances start on SCME; projects saved before 0.2.0 load on Classic.
+
+## Signal flow (SCME, per voice)
+
+```
+note-on ─► ModalExcitation: A_k = unit-energy(E_k(p) · P_k(q)) · velocity^γ, phase −π/2, ADDED to the state
+             │
+             ▼
+        ModalBank: z_k ← z_k + a_k z_k   (f_k stiff-string law, T60_k damping law, Nyquist fade)
+             ▲                                  │  Σ_k min(g_k, cap_k) · Re z_k
+HarmonicState: h ← h·e^{−N/(fs τ)} each control block (N = 16)
+  tilt = body + h · (attack_eff − body)  [dB/oct];  attack_eff = body + (attack − body)(1 − vb(1 − vel))
+  G_k = 10^((tilt · log2 k + parity_k)/20)  ─► bank, geometric ramp over the block, +24 dB cap per sample
+                                                │
+                                                ▼
+             × 0.35 × level ─► tanh(drive · x) with 1st-order ADAA (Quality ≥ Standard) × 1/√drive
+                                                ▼
+             TPT SVF (LP / BP / HP; cutoff + key track, smoothed; g interpolated per sample)
+                                                ▼
+             × amp envelope (attack, sustain = 1, release) × steal fade ─► voice sum (mono to L and R)
+                                                ▼
+     shared with Classic: 2× halfband (High) or 16-sample delay ─► 8 Hz DC blocker ─► output gain ─► soft ceiling
+```
+
+**Control rate.** Every 16 samples *counted from note-on* (so independent of host block size — tested bit-identical for blocks 1…1024) the voice updates glide/bend pitch, the modal configuration (only if changed), 20 ms one-pole smoothing of tilts, odd/even, drive, cutoff and level, and the harmonic-state weights. Drive, make-up gain, level and filter `g` are linearly interpolated per sample.
+
+**Decay vs release.** Modal damping alone shapes a held note (sustain is 1). Note-off starts the release envelope (−40 dB at the release time). One-shot mode ignores note-off and lets the modes ring out. When the release ends or the bank falls below −150 dBFS, the voice is free.
+
+**Voice management (shared code, templated over the voice type).** Mono last-note priority with a 16-note stack, legato glide (no re-excitation: the modes slide), poly 1–8 with oldest-voice steal and a 4 ms fade, CC64 sustain pedal. SCME only: poly portamento (glide mode Always) and the held note's own velocity when mono returns to it. Switching engine releases the old engine's notes; new notes go to the selected engine.
+
+## SCME host parameters (state version 2; IDs permanent)
+
+| ID | Name | Range | Default | Maps to |
+|---|---|---|---|---|
+| `g_engine` | Engine | Classic / SCME | SCME | engine selection |
+| `sc_modes` | Modal Modes | 8–32 | 24 | `numModes` |
+| `sc_inharm` | Inharmonicity | 0–5 ×10⁻⁴ | 0 | B |
+| `sc_t60`, `sc_t60min` | Ring Time, Min Ring Time | 0.08–8 s, 0.04–4 s | 2.5, 0.15 | T60 base, floor |
+| `sc_damp`, `sc_dcurve` | Damping Spread, Curve | 0–4, 0.5–3 | 0.6, 1.2 | d, p |
+| `sc_pluck`, `sc_pickup` | Pluck, Pickup Position | 5–50 %, 2–35 % | 20, 12 | p, q |
+| `sc_vcurve`, `sc_vbright` | Velocity Curve, Brightness | 0.5–3, 0–100 % | 1.4, 50 | γ, vb |
+| `sc_atilt`, `sc_btilt` | Attack Tilt, Body Tilt | −12…+18, −18…+12 dB/oct | +6, −6 | harmonic state |
+| `sc_oddeven` | Odd/Even Balance | ±12 dB | 0 | parity (P13) |
+| `sc_trans` | Transient Time | 2–250 ms | 40 | τ_h |
+| `sc_sat`, `sc_drive` | Saturation, Modal Drive | on/off, 0–24 dB | on, 6 | nonlinearity |
+| `sc_ftype`, `sc_cutoff`, `sc_res`, `sc_key` | Modal Filter | LP/BP/HP, 20 Hz–20 kHz, 0–100 %, 0–100 % | LP, 12 kHz, 0, 0 | SVF |
+| `sc_attack`, `sc_release`, `sc_level` | Modal Attack, Release, Level | 0.5–100 ms, 5–5000 ms, −24…+12 dB | 1, 250, 0 | envelope, level |
+
+Shared with Classic: voice mode/poly/legato/glide/bend/one-shot, output, quality, macros. SCME macro targets: attack tilt, body tilt, ring-time scale, drive, pluck, cutoff.
 
 ## ModalBank
 

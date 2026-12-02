@@ -18,7 +18,7 @@
 Details: `docs/TEST_RESULTS.md`.
 
 ## SCME engine work (from 2026-12-02)
-The new sound engine, **State-Coupled Modal Excitation**, is specified in `Documentation/spec/` and tracked in `Documentation/`: `REPOSITORY_AUDIT.md`, `GAP_ANALYSIS.md`, `IMPLEMENTATION_PLAN.md`, `DSP_ARCHITECTURE.md`, `VALIDATION.md`, `PERFORMANCE.md`, `CHANGELOG.md`. Stage 1 (scalar modal bank, `Source/Engine/ModalBank.*`, tests `xscme_tests`) is done; it is not yet wired into the plugin.
+The new sound engine, **State-Coupled Modal Excitation**, is specified in `Documentation/spec/` and tracked in `Documentation/`: `REPOSITORY_AUDIT.md`, `GAP_ANALYSIS.md`, `IMPLEMENTATION_PLAN.md`, `DSP_ARCHITECTURE.md`, `VALIDATION.md`, `PERFORMANCE.md`, `CHANGELOG.md`. **X 0.2.0** ships two engines: **SCME** (new, default for new instances) and **Classic** (the earlier engine, bit-identical; projects saved before 0.2.0 load on it). Install with **X Setup**, which replaces any older X so your DAW sees exactly one. Old-vs-new listening files: `xrender --compare audio_tests/scme_compare` (see `audio_tests/scme_compare/COMPARE.md`). FL Studio / Cubase / Reaper: **not tested yet**.
 
 ## Build
 - **Windows:** `git submodule update --init --recursive`, then `.\scripts\build.ps1`, then `.\scripts\install_vst3.ps1 -Source build\X_artefacts\Release\VST3\X.vst3`

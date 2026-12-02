@@ -94,7 +94,9 @@ jobs:
           ./build/xtests
           ./build/xscme_tests
       - name: Render pack
-        run: ./build/xrender audio_tests_ci
+        run: |
+          ./build/xrender audio_tests_ci
+          ./build/xrender --compare audio_tests_ci/scme_compare
       - uses: actions/upload-artifact@v4
         with:
           name: X-render-pack
