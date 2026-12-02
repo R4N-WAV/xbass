@@ -20,6 +20,17 @@ jobs:
       - name: Build (Release)
         run: cmake --build build --config Release --target X_VST3 X_Standalone XSetup xtests xrender --parallel
 
+      - name: No MSVC runtime DLL dependency (static CRT; hosts may carry an older runtime)
+        shell: pwsh
+        run: |
+          $dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
+                     Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1
+          foreach ($f in @("build\X_artefacts\Release\VST3\X.vst3\Contents\x86_64-win\X.vst3", "build\XSetup_artefacts\Release\X Setup.exe")) {
+            $deps = & $dumpbin.FullName /dependents $f
+            $deps | Select-String "\.dll" | ForEach-Object { $_.Line.Trim() }
+            if ($deps -match "MSVCP140|VCRUNTIME140") { Write-Error "$f depends on the MSVC runtime DLLs"; exit 1 }
+          }
+
       - name: Engine tests
         run: build\Release\xtests.exe
 

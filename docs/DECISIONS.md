@@ -103,3 +103,11 @@ Format: problem → options → choice → consequences → **what would falsify
   - OpenGL hero: the IH1 risk; not needed at measured cost.
   - Per-knob filmstrips: rotating highlights look wrong under fixed lighting, and a native pointer over a static body is cheaper and crisper.
 - **Falsified if:** the software membrane costs too much CPU on the user's machine at 30 fps, or FL Studio's DPI scaling blurs the chassis. Mitigation is ready: a reduced-motion flag exists, and the chassis is cached at physical pixel size.
+
+### D-019 Static C/C++ runtime on Windows (/MT) — *Accepted after a user report*
+- **Problem:** the user reported X did not appear in FL Studio.
+  - The Windows `X.vst3` imported `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll` (checked with `llvm-readobj`).
+  - It was built with MSVC 19.52 (VS 2026). Microsoft requires the runtime to be at least as new as the toolset.
+  - A PC or host process with an older runtime then fails to load X, or crashes in it during the scan, and the host silently drops it. CI's validator passed only because the runner has the newest runtime.
+- **Choice:** `CMAKE_MSVC_RUNTIME_LIBRARY = MultiThreaded` for every target. CI fails if `X.vst3` or `X Setup.exe` lists either runtime DLL.
+- **Also added:** X Setup load-tests the installed `X.vst3` (`LoadLibraryEx` + `GetPluginFactory`, as a host scan does) and reports the Windows error instead of claiming success.

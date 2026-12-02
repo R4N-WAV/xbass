@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 project(X VERSION 0.1.0 LANGUAGES C CXX)
 
+# Windows: link the C/C++ runtime statically (/MT). A plugin must not depend on the host's MSVCP140/VCRUNTIME140:
+# a host (or the PC) with an older runtime than our compiler makes X fail to load or crash during the host's scan.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)

@@ -24,4 +24,19 @@ int xsRunElevatedAndWait (const wchar_t* exe, const wchar_t* args)
     CloseHandle (info.hProcess);
     return (int) code;
 }
+
+long xsProbePluginDll (const wchar_t* path)
+{
+    const UINT oldMode = SetErrorMode (SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);   // no system error popups
+    HMODULE h = LoadLibraryExW (path, nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    long result = 0;
+    if (h == nullptr) result = (long) GetLastError();
+    else
+    {
+        if (GetProcAddress (h, "GetPluginFactory") == nullptr) result = -1;
+        FreeLibrary (h);
+    }
+    SetErrorMode (oldMode);
+    return result;
+}
 #endif

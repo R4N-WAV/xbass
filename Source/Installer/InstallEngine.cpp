@@ -1,5 +1,8 @@
 #include "InstallEngine.h"
 #include "InstallerData.h"
+#if JUCE_WINDOWS
+ #include "WinElevate.h"
+#endif
 
 namespace xs
 {
@@ -209,6 +212,24 @@ Result InstallEngine::install (const Options& o, const Progress& progress, const
     const auto info = bundle.getChildFile ("Contents/Resources/moduleinfo.json");
     if (! info.existsAsFile() || installedVersion (o.vst3Dir) != payloadVersion())
         return rollback ("Verification failed: the installed bundle does not match the installer.");
+   #if JUCE_WINDOWS
+    // load X exactly as a host's scan does; if Windows refuses, FL Studio would silently skip it
+    report (0.92f, "LOAD TEST  (as FL Studio's scan does)");
+    const auto dll = bundle.getChildFile ("Contents\\x86_64-win\\X.vst3");
+    const long err = xsProbePluginDll (dll.getFullPathName().toWideCharPointer());
+    if (err != 0)
+    {
+        const juce::String why = err == 126 ? "a DLL it depends on is missing"
+                               : err == 127 ? "a function it needs is missing (outdated system runtime)"
+                               : err == 193 ? "wrong processor architecture"
+                               : err == -1 ? "it has no VST3 factory export"
+                               : "Windows error " + juce::String (err);
+        r.log.add ("load test FAILED: " + why);
+        r.message = "X was copied, but Windows could not load it (" + why + "). FL Studio will not list it. Please send this message to the developer.";
+        return r;
+    }
+    r.log.add ("load test passed: Windows loads X.vst3 and finds its VST3 factory");
+   #endif
     r.log.add ("installed X.vst3 " + payloadVersion() + " -> " + o.vst3Dir.getFullPathName());
     if (o.standalone) r.log.add ("installed Standalone -> " + o.appDir.getChildFile (standaloneName()).getFullPathName());
 
