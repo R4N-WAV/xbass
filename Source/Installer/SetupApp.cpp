@@ -263,8 +263,7 @@ private:
         {
             // Paced so every stage is visible: progress fraction f is shown no earlier than f * minDuration.
             const auto t0 = juce::Time::getMillisecondCounterHiRes();
-            constexpr double minDurationMs = 4000.0;
-            auto paceTo = [t0] (double fraction)
+            auto paceTo = [t0, minDurationMs = 4000.0] (double fraction)
             {
                 const double target = t0 + fraction * minDurationMs;
                 for (double now = juce::Time::getMillisecondCounterHiRes(); now < target; now = juce::Time::getMillisecondCounterHiRes())
