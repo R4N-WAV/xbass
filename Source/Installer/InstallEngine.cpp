@@ -12,11 +12,27 @@ static std::unique_ptr<juce::ZipFile> openPayload()
 juce::File InstallEngine::systemVst3Dir()
 {
    #if JUCE_WINDOWS
-    return juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory).getSiblingFile ("Common Files").getChildFile ("VST3");
+    // Steinberg's system location: %CommonProgramFiles%\VST3 = C:\Program Files\Common Files\VST3 for a 64-bit host.
+    // CommonProgramW6432 always names the 64-bit folder; CommonProgramFiles is the fallback.
+    for (auto* var : { "CommonProgramW6432", "CommonProgramFiles" })
+    {
+        const auto v = juce::SystemStats::getEnvironmentVariable (var, {});
+        if (v.isNotEmpty()) return juce::File (v).getChildFile ("VST3");
+    }
+    return juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory).getChildFile ("Common Files").getChildFile ("VST3");
    #elif JUCE_MAC
     return juce::File ("/Library/Audio/Plug-Ins/VST3");
    #else
     return juce::File ("/usr/lib/vst3");
+   #endif
+}
+
+juce::File InstallEngine::legacyMisplacedDir()
+{
+   #if JUCE_WINDOWS
+    return juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory).getSiblingFile ("Common Files").getChildFile ("VST3");
+   #else
+    return {};
    #endif
 }
 
@@ -138,6 +154,7 @@ Result InstallEngine::install (const Options& o, const Progress& progress, const
     auto zip = openPayload();
     if (zip->getNumEntries() == 0) { r.message = "The installer payload is empty or damaged."; return r; }
 
+    report (0.02f, "CHECKING DESTINATION  " + o.vst3Dir.getFullPathName());
     if (! o.vst3Dir.createDirectory()) { r.message = "Cannot create " + o.vst3Dir.getFullPathName(); return r; }
     const auto bundle = o.vst3Dir.getChildFile ("X.vst3");
 
@@ -145,6 +162,7 @@ Result InstallEngine::install (const Options& o, const Progress& progress, const
     juce::File backup;
     if (bundle.exists())
     {
+        report (0.06f, "BACKING UP PREVIOUS BUILD");
         const auto backups = o.vst3Dir.getChildFile ("_X_backups");
         backups.createDirectory();
         const auto dest = backups.getNonexistentChildFile ("X.vst3." + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S"), {}, false);
@@ -177,7 +195,7 @@ Result InstallEngine::install (const Options& o, const Progress& progress, const
         const auto* e = zip->getEntry (todo[k]);
         const auto target = e->filename == standaloneName() ? o.appDir : o.vst3Dir;
         if (e->filename == standaloneName() && ! o.appDir.createDirectory()) { r.message = "Cannot create " + o.appDir.getFullPathName(); return r; }
-        report ((float) k / (float) todo.size(), e->filename);
+        report (0.10f + 0.78f * (float) k / (float) todo.size(), "WRITING  " + e->filename);
         const auto res = zip->uncompressEntry (todo[k], target, true);
         if (res.failed()) return rollback ("Failed writing " + e->filename + ": " + res.getErrorMessage());
     }
@@ -187,20 +205,37 @@ Result InstallEngine::install (const Options& o, const Progress& progress, const
    #endif
 
     // 3. verify
-    report (0.98f, "verifying");
+    report (0.90f, "VERIFYING BUNDLE AGAINST PAYLOAD");
     const auto info = bundle.getChildFile ("Contents/Resources/moduleinfo.json");
     if (! info.existsAsFile() || installedVersion (o.vst3Dir) != payloadVersion())
         return rollback ("Verification failed: the installed bundle does not match the installer.");
     r.log.add ("installed X.vst3 " + payloadVersion() + " -> " + o.vst3Dir.getFullPathName());
     if (o.standalone) r.log.add ("installed Standalone -> " + o.appDir.getChildFile (standaloneName()).getFullPathName());
 
+    // remove a copy misplaced by an earlier setup build (C:\Common Files\VST3), so hosts see exactly one X
+    const auto legacy = legacyMisplacedDir();
+    if (o.allUsers && legacy != juce::File() && legacy != o.vst3Dir && legacy.getChildFile ("X.vst3").exists())
+    {
+        report (0.94f, "REMOVING MISPLACED COPY  " + legacy.getFullPathName());
+        if (legacy.getChildFile ("X.vst3").deleteRecursively())
+        {
+            r.log.add ("removed misplaced copy from " + legacy.getFullPathName());
+            legacy.getChildFile ("_X_backups").deleteRecursively();
+            if (legacy.findChildFiles (juce::File::findFilesAndDirectories, false).isEmpty()) legacy.deleteFile();
+            if (legacy.getParentDirectory().findChildFiles (juce::File::findFilesAndDirectories, false).isEmpty())
+                legacy.getParentDirectory().deleteFile();
+        }
+        else r.log.add ("could not remove misplaced copy in " + legacy.getFullPathName());
+    }
+
    #if JUCE_WINDOWS
+    report (0.97f, "REGISTERING UNINSTALLER");
     o.appDir.createDirectory();
     registerUninstaller (o, uninstallerSource, r.log);
    #else
     juce::ignoreUnused (uninstallerSource);
    #endif
-    report (1.0f, "done");
+    report (1.0f, "COMPLETE");
     r.ok = true;
     r.message = "X " + payloadVersion() + " is installed.";
     return r;
@@ -214,6 +249,9 @@ Result InstallEngine::uninstall (const juce::File& vst3Dir, const juce::File& ap
     r.log.add ("removed " + bundle.getFullPathName());
     const auto exe = appDirectory.getChildFile (standaloneName());
     if (exe.existsAsFile()) { exe.deleteFile(); r.log.add ("removed " + exe.getFullPathName()); }
+    const auto legacy = legacyMisplacedDir();
+    if (legacy != juce::File() && legacy.getChildFile ("X.vst3").exists() && legacy.getChildFile ("X.vst3").deleteRecursively())
+        r.log.add ("removed misplaced copy from " + legacy.getFullPathName());
    #if JUCE_WINDOWS
     for (auto* hive : { "HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER" })
         juce::WindowsRegistry::deleteKey (juce::String (hive) + "\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\X");

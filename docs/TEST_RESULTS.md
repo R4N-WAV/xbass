@@ -90,6 +90,18 @@ Bugs found by the installer test and fixed:
 - the Apps & Features uninstall entry
 - installing into FL Studio's scanned folder on your machine
 
+## Run 2026-12-02 (b) — installer fixes after user report
+- **Bug (user-reported): ALL USERS installed to `C:\Common Files\VST3`** instead of `C:\Program Files\Common Files\VST3`.
+  - **Cause:** the path used `getSiblingFile("Common Files")` on `C:\Program Files`, which yields `C:\Common Files`.
+  - **Why tests missed it:** they only installed into scratch folders, and no test asserted the real system path.
+  - **Fix:**
+    - the path is now taken from `%CommonProgramW6432%` / `%CommonProgramFiles%` + `\VST3`
+    - setup removes the misplaced copy on the next ALL USERS install (and on uninstall)
+    - Windows CI now asserts the path with `--check-paths "C:\Program Files\Common Files\VST3"`
+- **Change (user request):** the install is paced to about 4 s, with staged steps and a running log.
+  - `--timed-install` drives the real wizard flow: **4372 ms, PASS** (CI requires 3–6 s).
+- Linux: `--test-install` 8 / 8, `--check-paths` OK, `--timed-install` PASS.
+
 ## NOT yet tested — required before any release claim
 | Item | Why not yet | Plan |
 |---|---|---|

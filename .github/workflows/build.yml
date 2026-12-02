@@ -45,6 +45,13 @@ jobs:
         run: |
           $exe = "build\XSetup_artefacts\Release\X Setup.exe"
           $p = Start-Process -FilePath $exe -ArgumentList "--test-install", "$env:RUNNER_TEMP\xsetup_test" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          # ALL USERS destination must be Steinberg's system folder (regression: early builds used C:\Common Files\VST3)
+          $p = Start-Process -FilePath $exe -ArgumentList "--check-paths", "`"C:\Program Files\Common Files\VST3`"" -Wait -PassThru -NoNewWindow
+          Get-Content "$env:TEMP\x_setup_paths.txt"
+          if ($p.ExitCode -ne 0) { Write-Error "wrong system VST3 path"; exit $p.ExitCode }
+          # the paced wizard install must take 3-6 s
+          $p = Start-Process -FilePath $exe -ArgumentList "--timed-install", "$env:RUNNER_TEMP\xsetup_timed" -Wait -PassThru -NoNewWindow
           exit $p.ExitCode
 
       - name: Upload X Setup.exe

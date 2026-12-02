@@ -142,12 +142,28 @@ public:
     void forcePage (Page p, float fakeProgress = 0.0f, bool fakeOk = true)
     {
         setPage (p);
-        if (p == installing || p == removing) { progress = fakeProgress; currentItem = "X.vst3/Contents/x86_64-win/X.vst3"; }
+        if (p == installing || p == removing)
+        {
+            progress = fakeProgress;
+            currentItem = "WRITING  X.vst3/Contents/x86_64-win/X.vst3";
+            doneItems = { "CHECKING DESTINATION  " + opts.vst3Dir.getFullPathName(), "BACKING UP PREVIOUS BUILD",
+                          "WRITING  X.vst3/Contents/Resources/moduleinfo.json", "WRITING  X.vst3/desktop.ini" };
+        }
         if (p == done) { result.ok = fakeOk; result.message = fakeOk ? "X " + payloadVersion + " is installed." : "Cannot back up the existing X.vst3."; }
         if (p == licence) accepted = true;
         repaint();
     }
     std::function<void()> onQuit;
+
+    // test hook: run the real (paced) wizard install flow into a scratch root
+    void startTestInstall (const juce::File& root)
+    {
+        opts.allUsers = false; opts.standalone = true;
+        opts.vst3Dir = root.getChildFile ("VST3"); opts.appDir = root.getChildFile ("App");
+        startInstall();
+    }
+    bool isOnDonePage() const { return page == done; }
+    bool lastResultOk() const { return result.ok; }
 
     void paint (juce::Graphics& g) override
     {
@@ -240,10 +256,20 @@ private:
     {
         setPage (installing);
         progress = 0.0f; cancelFlag = false; finished = false;
+        { const juce::ScopedLock sl (itemLock); doneItems.clear(); currentItem = {}; }
         const auto o = opts;
         const auto self = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
         worker = std::thread ([this, o, self]
         {
+            // Paced so every stage is visible: progress fraction f is shown no earlier than f * minDuration.
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            constexpr double minDurationMs = 4000.0;
+            auto paceTo = [t0] (double fraction)
+            {
+                const double target = t0 + fraction * minDurationMs;
+                for (double now = juce::Time::getMillisecondCounterHiRes(); now < target; now = juce::Time::getMillisecondCounterHiRes())
+                    juce::Thread::sleep ((int) juce::jmin (25.0, target - now + 1.0));
+            };
             xs::Result r;
            #if JUCE_WINDOWS
             if (o.allUsers && ! xs::InstallEngine::canWrite (o.vst3Dir))
@@ -251,6 +277,7 @@ private:
                 elevated = true;   // copy step runs in a UAC-elevated child; it writes its result to a log file
                 const auto log = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("x_setup", ".log");
                 const juce::String args = "--elevated-install allusers" + juce::String (o.standalone ? " standalone" : "") + " --log \"" + log.getFullPathName() + "\"";
+                { const juce::ScopedLock sl (itemLock); currentItem = "WAITING FOR ADMINISTRATOR APPROVAL"; }
                 const int code = xsRunElevatedAndWait (self.getFullPathName().toWideCharPointer(), args.toWideCharPointer());
                 const auto lines = juce::StringArray::fromLines (log.loadFileAsString());
                 log.deleteFile();
@@ -258,16 +285,36 @@ private:
                 r.message = code == -2 ? juce::String ("Administrator permission was declined. Choose ONLY ME to install without it.")
                                        : lines.size() > 1 ? lines[1] : juce::String ("The elevated installer did not report a result.");
                 for (int i = 2; i < lines.size(); ++i) r.log.add (lines[i]);
+                // replay the stages for the user (the real copy already happened in the elevated child)
+                elevated = false;
+                if (r.ok)
+                {
+                    const auto t1 = juce::Time::getMillisecondCounterHiRes();
+                    const juce::StringArray stages { "CHECKING DESTINATION  " + o.vst3Dir.getFullPathName(), "WRITING  X.vst3", "VERIFYING BUNDLE AGAINST PAYLOAD", "REGISTERING UNINSTALLER" };
+                    for (int i = 0; i < stages.size(); ++i)
+                    {
+                        progress = (float) (i + 1) / (float) stages.size();
+                        { const juce::ScopedLock sl (itemLock); if (currentItem.isNotEmpty()) doneItems.add (currentItem); currentItem = stages[i]; }
+                        const double target = t1 + 3200.0 * (i + 1) / stages.size();
+                        for (double now = juce::Time::getMillisecondCounterHiRes(); now < target; now = juce::Time::getMillisecondCounterHiRes())
+                            juce::Thread::sleep (20);
+                    }
+                }
             }
             else
            #endif
-                r = xs::InstallEngine::install (o, [this] (float f, const juce::String& s)
+                r = xs::InstallEngine::install (o, [this, &paceTo] (float f, const juce::String& s)
                 {
+                    paceTo (f);
                     progress = f;
                     const juce::ScopedLock sl (itemLock);
+                    if (currentItem.isNotEmpty()) doneItems.add (currentItem);
                     currentItem = s;
                 }, &cancelFlag, self);
+            paceTo (1.0);
+            juce::Thread::sleep (350);   // let the user see 100 %
             const juce::ScopedLock sl (itemLock);
+            if (currentItem.isNotEmpty()) doneItems.add (currentItem);
             result = r;
             finished = true;
         });
@@ -381,6 +428,10 @@ private:
                           : "An existing X.vst3 was found. It will be moved to a backup folder before the new build is copied.",
                       { 348, 252, 504, 40 }, 11.0f, col::ink);
                 body (g, "Close FL Studio (or any host that has X loaded) before continuing.", { 348, 300, 504, 40 }, 11.0f, col::red);
+                const auto legacy = xs::InstallEngine::legacyMisplacedDir();
+                if (legacy != juce::File() && legacy.getChildFile ("X.vst3").exists())
+                    body (g, "A copy of X was put in the wrong folder by an earlier setup (" + legacy.getFullPathName()
+                             + "). Installing for ALL USERS removes it.", { 348, 326, 504, 32 }, 10.5f, col::inkDark);
                 if (existing.isNotEmpty())
                     optionKey (g, { 348, 360, 504, 60 }, false, col::red, "REMOVE X INSTEAD", "uninstall the existing build from " + opts.vst3Dir.getFileName(),
                                [this] { removeMode = true; setPage (removeConfirm); });
@@ -444,8 +495,19 @@ private:
                 label (g, look, elevated.load() ? "AUTHORISED PROCESS RUNNING (ADMINISTRATOR)" : "CURRENT ITEM", { 348, 228, 504, 14 });
                 g.setColour (col::ink); g.setFont (look.mono (10.5f, 0));
                 g.drawText (item, juce::Rectangle<float> (348, 246, 504, 18), juce::Justification::centredLeft, true);
-                for (int k = 0; k < 8; ++k)
-                    trefoil (g, { 360.0f + (float) k * 24.0f, 300.0f }, 12.0f, k <= (frame / 6) % 8 ? col::ink : col::rule);
+                // running log: completed stages tick off with a trefoil, newest at the bottom
+                juce::StringArray dl;
+                { const juce::ScopedLock sl (itemLock); dl = doneItems; }
+                label (g, look, "LOG", { 348, 278, 120, 14 });
+                g.setColour (col::ink); g.fillRect (348.0f, 296.0f, 504.0f, 1.0f);
+                const int first = juce::jmax (0, dl.size() - 6);
+                for (int i = first; i < dl.size(); ++i)
+                {
+                    const float y = 304.0f + (float) (i - first) * 22.0f;
+                    trefoil (g, { 356.0f, y + 9.0f }, 11.0f, col::ink);
+                    g.setColour (col::inkDark); g.setFont (look.mono (10.0f, 0));
+                    g.drawText (dl[i], juce::Rectangle<float> (372, y, 480, 18), juce::Justification::centredLeft, true);
+                }
                 break;
             }
             case done:
@@ -518,6 +580,7 @@ private:
     std::atomic<float> progress { 0.0f };
     juce::CriticalSection itemLock;   // worker <-> UI (not an audio thread: a short lock is fine)
     juce::String currentItem;
+    juce::StringArray doneItems;
     xs::Result result;
 };
 
@@ -536,6 +599,23 @@ public:
         for (auto& a : args) a = a.unquoted();
 
         if (args.contains ("--test-install")) { setApplicationReturnValue (testInstall (juce::File (args[args.indexOf ("--test-install") + 1]))); quit(); return; }
+        if (args.contains ("--check-paths"))
+        {
+            // CI guard: the ALL USERS destination must be Steinberg's system folder
+            const auto sys = xs::InstallEngine::systemVst3Dir().getFullPathName();
+            const juce::String expected = args.size() > args.indexOf ("--check-paths") + 1 ? args[args.indexOf ("--check-paths") + 1] : juce::String();
+            juce::File (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("x_setup_paths.txt"))
+                .replaceWithText ("system=" + sys + "\nuser=" + xs::InstallEngine::userVst3Dir().getFullPathName() + "\n");
+            std::printf ("system VST3: %s\n", sys.toRawUTF8());
+            setApplicationReturnValue (expected.isEmpty() || sys.equalsIgnoreCase (expected) ? 0 : 3);
+            quit();
+            return;
+        }
+        if (args.contains ("--timed-install"))
+        {
+            timed = std::make_unique<TimedRun> (juce::File (args[args.indexOf ("--timed-install") + 1]), *this);
+            return;   // the message loop runs; TimedRun quits when the wizard reaches COMPLETE
+        }
         if (args.contains ("--snap")) { setApplicationReturnValue (snap (juce::File (args[args.indexOf ("--snap") + 1]))); quit(); return; }
         if (args.contains ("--elevated-install"))
         {
@@ -552,7 +632,7 @@ public:
         window = std::make_unique<Window> (uninstall, ! args.contains ("user"));
     }
 
-    void shutdown() override { window.reset(); }
+    void shutdown() override { timed.reset(); window.reset(); }
     void systemRequestedQuit() override { quit(); }
 
 private:
@@ -623,7 +703,49 @@ private:
         return 0;
     }
 
+    // drives the real (paced) wizard install flow headlessly and measures it
+    struct TimedRun final : juce::Timer
+    {
+        TimedRun (const juce::File& r, SetupApplication& a) : root (r), app (a)
+        {
+            root.deleteRecursively();
+            wizard = std::make_unique<Wizard>();
+            t0 = juce::Time::getMillisecondCounterHiRes();
+            wizard->startTestInstall (root);
+            startTimer (20);
+        }
+        void timerCallback() override
+        {
+            const double el = juce::Time::getMillisecondCounterHiRes() - t0;
+            if (! shot && el > 2300.0)
+            {
+                shot = true;
+                const auto img = wizard->createComponentSnapshot (wizard->getLocalBounds(), true, 1.0f);
+                juce::FileOutputStream os (root.getSiblingFile ("installing_live.png"));
+                os.setPosition (0); os.truncate();
+                juce::PNGImageFormat().writeImageToStream (img, os);
+            }
+            if (wizard->isOnDonePage() || el > 30000.0)
+            {
+                stopTimer();
+                const bool ok = wizard->isOnDonePage() && wizard->lastResultOk() && el >= 3000.0 && el <= 6000.0;
+                std::printf ("[%s] wizard install took %.0f ms (target 3000-6000), result %s\n", ok ? "PASS" : "FAIL", el,
+                             wizard->lastResultOk() ? "ok" : "failed");
+                wizard.reset();
+                root.deleteRecursively();
+                app.setApplicationReturnValue (ok ? 0 : 1);
+                app.quit();
+            }
+        }
+        juce::File root;
+        SetupApplication& app;
+        std::unique_ptr<Wizard> wizard;
+        double t0 = 0;
+        bool shot = false;
+    };
+
     std::unique_ptr<Window> window;
+    std::unique_ptr<TimedRun> timed;
 };
 
 START_JUCE_APPLICATION (SetupApplication)

@@ -26,6 +26,7 @@ class InstallEngine
 public:
     static juce::File systemVst3Dir();
     static juce::File userVst3Dir();
+    static juce::File legacyMisplacedDir();   // wrong folder used by early setup builds (Windows: C:\Common Files\VST3)
     static juce::File appDir (bool allUsers);
     static juce::String standaloneName();
     static Options defaults (bool allUsers);
