@@ -32,7 +32,7 @@ void UiSettings::setFavourite (const juce::String& name, bool on)
 // ----------------------------------------------------------------
 PresetBrowser::PresetBrowser (const Assets& a, XAudioProcessor& p) : assets (a), proc (p)
 {
-    chipRects = L::chips ({ "ALL", "SUB", "808", "ANALOG", "REESE", "PLUCK", "GROWL", "FM", "EXP" });
+    chipRects = L::chips ({ "ALL", "SUB", "808", "ANALOG", "REESE", "PLUCK", "GROWL", "FM", "MODAL" });
 
     search.setTextToShowWhenEmpty ("SEARCH", col::searchHint);
     search.setFont (assets.mono (11.0f, 1).withExtraKerningFactor (0.12f));

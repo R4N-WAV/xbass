@@ -129,6 +129,85 @@ inline std::vector<FactoryPreset> makeFactoryPresets()
         p.outputDb = -5.0f;
         out.push_back ({ "Alloy", "FM", "Phase-modulated metallic bass", p });
     }
+
+    //==========================================================================================================
+    // SCME presets (engine = scme). Appended after the classic set so existing program numbers never move.
+    // Macro convention: WEIGHT moves the body tilt (darker <-> brighter body, 0 offset at 50 %), BITE moves the
+    // attack tilt and drive (0 offset at 30 %), MOTION lengthens the ring and moves the pluck (0 offset at 0 %).
+    auto scme = []
+    {
+        Patch p;
+        p.engine = EngineType::scme;
+        p.legato = false; p.glideMs = 0;
+        p.macros[0] = {{ { Target::scBodyTilt, -5, 5 } }};
+        p.macros[1] = {{ { Target::scAttackTilt, -3, 7 }, { Target::scDriveDb, -3, 7 } }};
+        p.macros[2] = {{ { Target::scDecayScale, 0, 1.0f }, { Target::scPluck, 0, 0.12f } }};
+        return p;
+    };
+    { // S1 finger-style: mid-string pluck, neck-ish pickup, rounded attack
+        Patch p = scme();
+        auto& c = p.sc;
+        c.modes = 24; c.pluck = 0.24f; c.pickup = 0.16f; c.attackTiltDb = 9; c.bodyTiltDb = 0; c.transientMs = 30;
+        c.t60Base = 3.0f; c.t60Min = 0.12f; c.damping = 0.8f; c.dampingCurve = 1.3f; c.driveDb = 4;
+        c.cutoffHz = 6000; c.releaseMs = 160;
+        p.outputDb = -0.80f;
+        out.push_back ({ "Modal Finger", "MODAL", "Finger-plucked modal string: soft attack, round body", p });
+    }
+    { // S2 pick near the bridge: bright, slightly stiff string, harder drive
+        Patch p = scme();
+        auto& c = p.sc;
+        c.modes = 32; c.pluck = 0.08f; c.pickup = 0.08f; c.attackTiltDb = 15; c.bodyTiltDb = 3; c.transientMs = 15;
+        c.inharmonicity = 0.00025f; c.t60Base = 2.5f; c.t60Min = 0.08f; c.damping = 1.5f; c.dampingCurve = 1.2f;
+        c.driveDb = 10; c.cutoffHz = 9000; c.releaseMs = 120;
+        p.outputDb = -0.45f;
+        out.push_back ({ "Steel Pick", "MODAL", "Bridge pick, stiff string, driven attack", p });
+    }
+    { // S3 short thumb-pop articulation: very fast bright transient into a dark body
+        Patch p = scme();
+        auto& c = p.sc;
+        c.modes = 28; c.pluck = 0.12f; c.pickup = 0.10f; c.attackTiltDb = 18; c.bodyTiltDb = -3; c.transientMs = 8;
+        c.t60Base = 1.8f; c.t60Min = 0.06f; c.damping = 2.0f; c.dampingCurve = 1.0f; c.driveDb = 14;
+        c.cutoffHz = 11000; c.releaseMs = 90; c.velBright = 0.8f;
+        p.outputDb = 0.50f;
+        out.push_back ({ "Thumb Pop", "MODAL", "Percussive bright strike, quick decay to a dark body", p });
+    }
+    { // S4 fretless: legato glide, long ring, hollow (even modes lowered)
+        Patch p = scme();
+        auto& c = p.sc;
+        c.modes = 24; c.pluck = 0.30f; c.pickup = 0.20f; c.attackTiltDb = 5; c.bodyTiltDb = -2; c.transientMs = 80;
+        c.oddEvenDb = 4; c.t60Base = 6.0f; c.t60Min = 0.3f; c.damping = 0.35f; c.dampingCurve = 1.5f; c.driveDb = 3;
+        c.cutoffHz = 5000; c.releaseMs = 220;
+        p.legato = true; p.glideMs = 110;
+        p.outputDb = -2.20f;
+        out.push_back ({ "Fretless Line", "MODAL", "Legato glide, long hollow ring", p });
+    }
+    { // S5 palm-muted dub: heavy upper damping, dark body, short release
+        Patch p = scme();
+        auto& c = p.sc;
+        c.modes = 20; c.pluck = 0.22f; c.pickup = 0.18f; c.attackTiltDb = 6; c.bodyTiltDb = -9; c.transientMs = 20;
+        c.t60Base = 0.9f; c.t60Min = 0.05f; c.damping = 3.0f; c.dampingCurve = 1.0f; c.driveDb = 6;
+        c.cutoffHz = 1800; c.releaseMs = 80;
+        p.outputDb = 1.80f;
+        out.push_back ({ "Muted Dub", "MODAL", "Palm-muted, deep and short", p });
+    }
+    { // S6 polyphonic: stretched partials, bright long body (chords, octaves)
+        Patch p = scme();
+        auto& c = p.sc;
+        c.modes = 24; c.pluck = 0.18f; c.pickup = 0.12f; c.attackTiltDb = 12; c.bodyTiltDb = 2; c.transientMs = 40;
+        c.inharmonicity = 0.0004f; c.t60Base = 4.0f; c.t60Min = 0.2f; c.damping = 0.6f; c.dampingCurve = 1.4f;
+        c.driveDb = 2; c.cutoffHz = 12000; c.releaseMs = 300;
+        p.poly = true; p.polyVoices = 6;
+        p.outputDb = -2.70f;
+        out.push_back ({ "Iron Strings", "MODAL", "Polyphonic stretched-string body", p });
+    }
     return out;
+}
+
+// Index of the first SCME preset (new plugin instances start here).
+inline int firstScmePreset (const std::vector<FactoryPreset>& presets)
+{
+    for (size_t i = 0; i < presets.size(); ++i)
+        if (presets[i].patch.engine == EngineType::scme) return (int) i;
+    return 0;
 }
 } // namespace xe

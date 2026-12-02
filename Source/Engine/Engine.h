@@ -1,21 +1,13 @@
 // X engine - voice + engine. Real-time safe after prepare(): no allocation, locks or I/O in render().
 #pragma once
+#include "Effective.h"
 #include "Modules.h"
 #include "Params.h"
+#include "ScmeVoice.h"
 #include <array>
 
 namespace xe
 {
-// Effective (macro-applied) values the voices read; computed once per parameter update.
-struct Effective
-{
-    float subGain = 1, aGain = 0.5f, bGain = 0, transientGain = 0, driveGain = 1, driveComp = 1;
-    float cutoffSemis = 0;           // cutoff as semitones relative to 440 Hz, smoothed per sample
-    float resonance = 0.1f, texAmount = 0, lfoAmount = 0, pitchEnvSemis = 0, detuneCents = 0, width = 0;
-    float ampDecayScale = 1, subHarm = 0;
-    double ratioA = 1, ratioB = 1, detuneRatio = 1, subRatio = 0.5, texRatio = 2;
-};
-
 class Voice
 {
 public:
@@ -67,21 +59,31 @@ public:
     void allNotesOff (bool hard) noexcept;
     void setPitchBend (float normalized) noexcept { bendNorm = normalized; }   // -1..1
     void setModWheel (float v) noexcept { modWheel = v; }                       // 0..1 adds to MOTION
+    void setSustainPedal (bool down) noexcept;                                  // CC64 (both engines)
     void render (float* left, float* right, int numSamples) noexcept;
 
     int activeVoices() const noexcept;
+    const ScmeVoice& scmeVoice (int i) const noexcept { return scme[(size_t) i]; }   // inspection (tests, UI)
     int currentNote() const noexcept { return lastNote; }
     const Patch& patch() const noexcept { return p; }
     static Effective computeEffective (const Patch&, float modWheel) noexcept;
 
 private:
-    void renderInternal (float& l, float& r) noexcept;
-    Voice* findVoiceFor (int note) noexcept;
+    void renderChunk (float* left, float* right, int numSamples) noexcept;
+    template <class V> V* findVoiceIn (std::array<V, 8>&) noexcept;
+    template <class V> void noteOnIn (std::array<V, 8>&, int note, float velocity) noexcept;
+    template <class V> void noteOffIn (std::array<V, 8>&, int note) noexcept;
+    template <class V> void pedalUpIn (std::array<V, 8>&) noexcept;
+    bool isScme() const noexcept { return p.engine == EngineType::scme; }
+    static constexpr int kChunk = 64;   // host samples per internal render chunk
 
     Patch p; Effective eff;
     double hostFs = 48000; int os = 1;
     std::array<Voice, maxVoices> voices;
-    std::array<int, 16> stack {}; int stackSize = 0;
+    std::array<ScmeVoice, maxVoices> scme;
+    std::array<int, 16> stack {}; std::array<float, 16> stackVel {}; int stackSize = 0;
+    std::array<bool, 128> keyDown {}; bool sustainDown = false;
+    int lastPolyNote = -1;
     uint64_t ageCounter = 0;
     float bendNorm = 0, modWheel = 0;
     double lfoPhase = 0;

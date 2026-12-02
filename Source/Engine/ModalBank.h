@@ -64,12 +64,17 @@ public:
     // Modes with f_k >= 0.45 fs or k >= numModes are skipped.
     void excite (const float* amp, const float* phase, int count) noexcept;
 
-    // Per-mode weights from the harmonic-state controller (default 1). Applied as a linear ramp over the
-    // next render() call, so callers update them once per control block.
-    void setWeights (const float* w, int count) noexcept;
+    // Per-mode weights from the harmonic-state controller (default 1). The effective gain
+    // (nyquistGain x weight) moves to its new value over rampSamples samples: geometrically when both ends
+    // are positive (exact for the exponential gain laws of the harmonic state), linearly otherwise
+    // (e.g. a mode fading to 0 at the Nyquist limit). rampSamples <= 0 jumps immediately.
+    void setWeights (const float* w, int count, int rampSamples) noexcept;
 
-    // Adds n samples of the weighted modal sum into out. Gains ramp linearly from their current value to
-    // (nyquistGain x weight) across these n samples.
+    // Upper bound on every weight, applied per sample AFTER the ramp (plan P2 bound, P3 accuracy): ramping the
+    // uncapped weight and capping each sample keeps the gain exact where the cap engages inside a control block.
+    void setWeightCapDb (float db) noexcept;
+
+    // Adds n samples (any n >= 0) of the weighted modal sum into out.
     void render (float* out, int n) noexcept;
 
     // ---- inspection (tests, UI)
@@ -88,13 +93,17 @@ public:
 
 private:
     void updateCoefficients() noexcept;
+    void scheduleRamp (int samples) noexcept;
+    static constexpr int kFundamentalRamp = 16;   // Nyquist-gain change after setFundamental (0.33 ms at 48 kHz)
 
     double fs = 48000.0, f0 = 110.0;
     ModalConfig cfg {};
     int active = 0;   // modes [0, active) are computed
 
-    // structure-of-arrays (R 9.6): the per-sample loop reads ar, ai, re, im, g, gInc contiguously
-    alignas (32) std::array<float, kMaxModes> re {}, im {}, ar {}, ai {}, g {}, gInc {}, weight {}, nyq {};
+    // structure-of-arrays (R 9.6): the per-sample loop reads ar, ai, re, im, g, gMul, gAdd contiguously
+    alignas (32) std::array<float, kMaxModes> re {}, im {}, ar {}, ai {}, g {}, gMul {}, gAdd {}, gTarget {}, gCap {}, weight {}, nyq {};
+    float capLinear = 1.0e30f;
+    int rampLeft = 0;
     std::array<double, kMaxModes> freq {}, t60s {}, decay {};
 };
 } // namespace xe

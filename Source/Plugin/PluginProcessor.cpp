@@ -7,7 +7,7 @@ XAudioProcessor::XAudioProcessor()
       reader (state),
       presets (xe::makeFactoryPresets())
 {
-    applyPreset (0);
+    applyPreset (xe::firstScmePreset (presets));   // new instances start on the SCME engine (Option A)
 }
 
 bool XAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -34,6 +34,7 @@ void XAudioProcessor::handleMidi (const juce::MidiMessage& m)
     else if (m.isNoteOff())           engine.noteOff (m.getNoteNumber());
     else if (m.isPitchWheel())        engine.setPitchBend ((float) (m.getPitchWheelValue() - 8192) / 8192.0f);
     else if (m.isControllerOfType (1)) engine.setModWheel ((float) m.getControllerValue() / 127.0f);
+    else if (m.isControllerOfType (64)) engine.setSustainPedal (m.getControllerValue() >= 64);
     else if (m.isAllNotesOff() || m.isAllSoundOff()) engine.allNotesOff (m.isAllSoundOff());
 }
 
@@ -145,7 +146,7 @@ static std::array<xe::MacroMap, 3> macrosFromTree (const juce::ValueTree& t)
     {
         const int i = slot["macro"], j = slot["slot"], target = slot["target"];
         if (! juce::isPositiveAndBelow (i, 3) || ! juce::isPositiveAndBelow (j, 4)) continue;
-        if (target <= 0 || target > (int) xe::Target::width) continue;   // unknown target from a newer version: ignore
+        if (target <= 0 || target >= (int) xe::Target::count) continue;   // unknown target from a newer version: ignore
         m[(size_t) i][(size_t) j] = { (xe::Target) target, (float) slot["min"], (float) slot["max"] };
     }
     return m;
@@ -173,6 +174,14 @@ void XAudioProcessor::setStateInformation (const void* data, int size)
 
 void XAudioProcessor::applyStateTree (juce::ValueTree tree)
 {
+    // State version 1 (every project saved before SCME) has no g_engine: it must keep sounding as it did, so it
+    // loads with the Classic engine. Newer states carry g_engine and are left alone.
+    if ((int) tree.getProperty ("stateVersion", 1) < 2)
+    {
+        auto engineParam = tree.getChildWithProperty ("id", "g_engine");
+        if (! engineParam.isValid()) { engineParam = juce::ValueTree ("PARAM"); engineParam.setProperty ("id", "g_engine", nullptr); tree.appendChild (engineParam, nullptr); }
+        engineParam.setProperty ("value", 0.0f, nullptr);   // plain value 0 = Classic
+    }
     const auto macros = macrosFromTree (tree.getChildWithName ("MACROS"));
     currentProgram = juce::jlimit (-1, (int) presets.size() - 1, (int) tree.getProperty ("program", 0));
     tree.removeChild (tree.getChildWithName ("MACROS"), nullptr);

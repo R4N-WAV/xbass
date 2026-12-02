@@ -55,13 +55,15 @@ void ModalBank::prepare (double sampleRate) noexcept
 {
     fs = sampleRate > 0.0 && std::isfinite (sampleRate) ? sampleRate : 48000.0;
     weight.fill (1.0f);
+    gCap.fill (1.0e30f);
     reset();
     setConfig (cfg);
 }
 
 void ModalBank::reset() noexcept
 {
-    re.fill (0.0f); im.fill (0.0f); g.fill (0.0f); gInc.fill (0.0f);
+    re.fill (0.0f); im.fill (0.0f); g.fill (0.0f); gTarget.fill (0.0f); gMul.fill (1.0f); gAdd.fill (0.0f);
+    rampLeft = 0;
     active = 0;
 }
 
@@ -79,8 +81,37 @@ void ModalBank::setConfig (const ModalConfig& config) noexcept
 
 void ModalBank::setFundamental (double fundamental) noexcept
 {
-    f0 = std::clamp (finiteOr (fundamental, 110.0), 1.0, 0.5 * fs);
+    const double nf = std::clamp (finiteOr (fundamental, 110.0), 1.0, 0.5 * fs);
+    if (nf == f0) return;
+    f0 = nf;
     updateCoefficients();
+    scheduleRamp (kFundamentalRamp);   // Nyquist gains follow the new pitch without a step
+}
+
+void ModalBank::scheduleRamp (int samples) noexcept
+{
+    for (int k = 0; k < kMaxModes; ++k)
+    {
+        const float target = nyq[(size_t) k] * weight[(size_t) k];
+        gTarget[(size_t) k] = target;
+        gCap[(size_t) k] = capLinear * std::max (nyq[(size_t) k], 1.0e-30f);
+        const float from = g[(size_t) k];
+        if (samples <= 0 || k >= active)
+        {
+            g[(size_t) k] = target; gMul[(size_t) k] = 1.0f; gAdd[(size_t) k] = 0.0f;
+        }
+        else if (from > 0.0f && target > 0.0f)
+        {
+            gMul[(size_t) k] = (float) std::exp (std::log ((double) target / (double) from) / samples);
+            gAdd[(size_t) k] = 0.0f;
+        }
+        else
+        {
+            gMul[(size_t) k] = 1.0f;
+            gAdd[(size_t) k] = (target - from) / (float) samples;
+        }
+    }
+    rampLeft = samples > 0 ? samples : 0;
 }
 
 void ModalBank::updateCoefficients() noexcept
@@ -114,52 +145,57 @@ void ModalBank::excite (const float* amp, const float* phase, int count) noexcep
     // newly started modes begin at their target gain: a ramp from 0 would reshape the attack
     for (int k = before; k < active; ++k)
     {
-        g[(size_t) k] = nyq[(size_t) k] * weight[(size_t) k];
-        gInc[(size_t) k] = 0.0f;
+        g[(size_t) k] = gTarget[(size_t) k] = nyq[(size_t) k] * weight[(size_t) k];
+        gMul[(size_t) k] = 1.0f; gAdd[(size_t) k] = 0.0f;
     }
 }
 
-void ModalBank::setWeights (const float* w, int count) noexcept
+void ModalBank::setWeightCapDb (float db) noexcept
+{
+    capLinear = std::isfinite (db) ? std::pow (10.0f, std::min (db, 300.0f) * 0.05f) : 1.0e30f;
+    for (int k = 0; k < kMaxModes; ++k) gCap[(size_t) k] = capLinear * std::max (nyq[(size_t) k], 1.0e-30f);
+}
+
+void ModalBank::setWeights (const float* w, int count, int rampSamples) noexcept
 {
     const int n = std::min (count, kMaxModes);
     for (int k = 0; k < n; ++k)
-        weight[(size_t) k] = std::isfinite (w[k]) ? w[k] : 0.0f;
+        weight[(size_t) k] = std::isfinite (w[k]) ? std::max (0.0f, w[k]) : 0.0f;
+    scheduleRamp (rampSamples);
 }
 
 void ModalBank::render (float* out, int n) noexcept
 {
     if (active == 0 || n <= 0) return;
     const int m = active;
-    const float invN = 1.0f / (float) n;
-    float target[kMaxModes];
-    for (int k = 0; k < m; ++k)
+    int i = 0;
+    while (i < n)
     {
-        target[k] = nyq[(size_t) k] * weight[(size_t) k];
-        gInc[(size_t) k] = (target[k] - g[(size_t) k]) * invN;
-    }
-
-    for (int i = 0; i < n; ++i)
-    {
-        float acc = 0.0f;
-        for (int k = 0; k < m; ++k)
+        const bool ramping = rampLeft > 0;
+        const int len = ramping ? std::min (n - i, rampLeft) : n - i;
+        for (int j = 0; j < len; ++j)
         {
-            const float r0 = re[(size_t) k], i0 = im[(size_t) k];
-            const float r1 = r0 + (ar[(size_t) k] * r0 - ai[(size_t) k] * i0);   // real_next = Re(r e^{jw} z) (R 6.4, P11)
-            const float i1 = i0 + (ai[(size_t) k] * r0 + ar[(size_t) k] * i0);   // imag_next
-            re[(size_t) k] = r1;
-            im[(size_t) k] = i1;
-            g[(size_t) k] += gInc[(size_t) k];
-            acc += g[(size_t) k] * r1;                                  // mode output = real_next
+            float acc = 0.0f;
+            for (int k = 0; k < m; ++k)
+            {
+                const float r0 = re[(size_t) k], i0 = im[(size_t) k];
+                const float r1 = r0 + (ar[(size_t) k] * r0 - ai[(size_t) k] * i0);   // real_next = Re(r e^{jw} z) (R 6.4, P11)
+                const float i1 = i0 + (ai[(size_t) k] * r0 + ar[(size_t) k] * i0);   // imag_next
+                re[(size_t) k] = r1;
+                im[(size_t) k] = i1;
+                if (ramping) g[(size_t) k] = g[(size_t) k] * gMul[(size_t) k] + gAdd[(size_t) k];
+                acc += std::min (g[(size_t) k], gCap[(size_t) k]) * r1;              // mode output = real_next
+            }
+            out[i + j] += acc;
         }
-        out[i] += acc;
+        i += len;
+        if (ramping && (rampLeft -= len) == 0)
+            for (int k = 0; k < kMaxModes; ++k) g[(size_t) k] = gTarget[(size_t) k];   // land exactly
     }
 
     float maxE = 0.0f;
     for (int k = 0; k < m; ++k)
-    {
-        g[(size_t) k] = target[k];   // land exactly: no float drift of the ramp across blocks
         maxE = std::max (maxE, re[(size_t) k] * re[(size_t) k] + im[(size_t) k] * im[(size_t) k]);
-    }
     if (maxE < kSilenceEnergy) reset();
 }
 
