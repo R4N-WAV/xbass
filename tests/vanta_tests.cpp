@@ -361,7 +361,7 @@ int main()
         double worst = 0;
         const auto& Z = v.layerModes (0);
         const size_t a = (size_t) (0.1 * fs), N = 8192; const double tc = (double) (a + N / 2) / fs;
-        const double cal = std::pow (10.0, p.outputDb / 20.0);   // preset output trim
+        const double cal = std::pow (10.0, (p.outputDb + p.vt.levelDb) / 20.0);   // preset output trim and level
         for (int k = 0; k < 8; ++k)
         {
             const double pred = std::abs (cplx (v.sensingRe()[k], v.sensingIm()[k]) * cplx (Z.re[k], Z.im[k])) * std::exp (-v.modeSigma (k) * tc) * v.layerCal (0) * cal;
@@ -699,7 +699,7 @@ int main()
                         for (float v : x) ok = ok && std::isfinite (v);
                         worst = std::max (worst, peakAbs (x));
                     }
-        check (ok && worst <= 1.0, "finite & bounded: 8 presets x macros 0/1 x 4 rates x 3 qualities", fmt ("max |x| %.3f", worst));
+        check (ok && worst <= 1.0, "finite & bounded: all presets x macros 0/1 x 4 rates x 3 qualities", fmt ("%zu presets, max |x| %.3f", makeFactoryPresets().size(), worst));
     }
     {   // presets at default macro positions never reach the safety ceiling (no hidden limiting)
         double worst = 0; std::string who;

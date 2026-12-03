@@ -1,7 +1,7 @@
 // xrender - VANTA render and measurement harness (spec 18: repeatable test set with reproducible metadata).
 //
 // usage: xrender <outdir>            render pack (WAV) + RENDER_REPORT.md (matrix metrics, every setting recorded)
-//        xrender --level             measure each factory preset's loudness on the riff, print the kPresetLevel table
+//        xrender --level             measure each factory preset's loudness on the riff (tools/apply_levels.py writes the trims)
 //        xrender --crossover         evaluate crossover candidates (spec 10.2) for sub preservation and density
 //        xrender --sensing           compare displacement / velocity / magnetic sensing (spec 5.1)
 #include "RenderUtil.h"
@@ -103,7 +103,7 @@ static int level()
     std::string table = "{ ";
     for (size_t i = 0; i < all.size(); ++i)
     {
-        Patch p = all[i].patch; p.outputDb = 0.0f;
+        Patch p = all[i].patch; p.outputDb = 0.0f; p.vt.levelDb = 0.0f;   // measure untrimmed
         const auto s = xt::renderPhrase (p, riff(), 48000, kRiffSeconds);
         const double st = shortTermMaxDb (s), trim = target - st;
         std::printf ("  %-16s %6.2f dBFS -> %+.2f dB (peak after trim %.2f dBFS)\n", all[i].name.c_str(), st, trim, peakDb (s.l) + trim);
