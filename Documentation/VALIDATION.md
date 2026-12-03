@@ -15,7 +15,7 @@ was produced by a run in this session; nothing is carried over from the removed 
 | `xuitest state` (state round trip, presets, pre-VANTA states) | **11 / 11 PASS** (30 parameters restored, macro maps, bit-identical audio after restore, user preset, garbage state, no VA/SCME parameters exist, version-2 state rejected cleanly) |
 | `xuitest soak` (editor open/close/page cycling while audio renders + automation) | **PASS** (20 and 30 cycles × 6 pages, 5 000–8 000 audio blocks concurrently, Xvfb) |
 | `xuitest soak` under ThreadSanitizer | **PASS, 0 ThreadSanitizer warnings** (10 cycles, 15 658 audio blocks) |
-| Windows / MSVC | **not run in this session** — CI is configured (`.github/workflows/build.yml`) and runs on push |
+| Windows x64 / MSVC (GitHub Actions run 47126776146) | **PASS**: build, static-CRT check, `xtests` **44 / 44**, validator **47 / 47 + 537 / 537**, X Setup install tests. MSVC engine CPU: Normal 0.86 % (1 voice) / 5.52 % (8 voices) of one core |
 | DAW hosts (FL Studio, Reaper, Cubase, …) | **not tested** — not available in this container |
 | Listening review | **not done** — I cannot hear audio; files and measurements are in `audio_tests/` |
 
@@ -113,6 +113,7 @@ the test source.
 | sensing test / spectra | default string far too dark (> 2.5 kHz at −115 dB): f² settle loss and steep default damping; Hann release spectrum | settle ∝ f, default T60(1 kHz) ≈ 1 s, 2nd-order release law |
 | `xuitest soak` | harness automated a removed parameter (`f_cutoff`) → null pointer in the test | harness automates `vt_pickup` |
 | ASan | test allocation counter lacked array/nothrow overloads | full overload set |
+| Windows CI | `xtests.exe` stack overflow (0xC00000FD): MSVC gives each 125 kB `Engine` in `main`'s sibling scopes its own stack slot | engines in tests/tools are heap-allocated (the plugin was never affected) |
 
 Test-metric corrections (not weakened criteria): pitch search window was clipped at ±8.6 cents; 10 ms RMS windows on
 55 Hz notes measured waveform ripple, replaced by 60 ms windows compared against a held-note reference; spectral
@@ -125,6 +126,6 @@ by its fundamental); High-quality latency checked by alignment because linear-ph
    is ready for review; voicing constants (settle, contact, tension, presets) are measurement-calibrated, not
    ear-calibrated.
 2. **DAW hosts** — FL Studio, Reaper, Cubase, Ableton, Bitwig: automation, latency compensation, state recall, CPU.
-3. **Windows/MSVC** in this session (CI will run on push).
+3. Windows was validated in CI only (no interactive Windows host session).
 4. **Real instrument reference:** no comparison against a recorded bass; physical constants are not measured.
 5. Mode coupling and the 2f term of tension modulation are not modelled (documented simplification).

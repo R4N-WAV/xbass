@@ -56,6 +56,6 @@ because contraction is disabled (`-ffp-contract=off`, MSVC `/fp:precise`) and th
 
 ## 4. Not measured
 
-- Windows/MSVC timings (CI builds and tests there, but does not benchmark).
+- Windows/MSVC timings beyond one informational CI run (shared runner: Normal 0.86 % for 1 voice, 5.52 % for 8 voices at 48 kHz).
 - CPU inside a DAW (FL Studio, Reaper, Cubase), including at small host buffers.
 - ARM/Apple Silicon.
