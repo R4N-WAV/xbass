@@ -67,7 +67,8 @@ static std::vector<float> renderEv (const Patch& p, std::vector<Ev> ev, double f
     return l;
 }
 
-static Patch defaultPatch() { return makeFactoryPresets().front().patch; }
+static Patch presetPatch (const char* name) { const auto all = makeFactoryPresets(); return all[(size_t) presetIndex (all, name)].patch; }
+static Patch defaultPatch() { return presetPatch ("Foundation"); }
 static Patch linearPatch()   // tension, drive, noise off: the voice is a linear system
 {
     Patch p = defaultPatch();
@@ -623,15 +624,15 @@ int main()
     // =========================================================== engine behaviour, real-time, voices
     {   // determinism + block-size invariance
         bool same = true; std::string where;
-        for (int pi : { 0, 2, 7 })
+        for (const char* pn : { "Foundation", "Thumb Strike", "Six Strings" })
             for (int q = 0; q < 3; ++q)
             {
-                Patch p = makeFactoryPresets()[(size_t) pi].patch; p.quality = (Quality) q;
+                Patch p = presetPatch (pn); p.quality = (Quality) q;
                 std::vector<Ev> ev { { 0.0, 0, 33, 0.9f }, { 0.2, 0, 40, 0.7f }, { 0.25, 2, 0, 0.5f }, { 0.31, 0, 33, 1.0f }, { 0.5, 1, 33, 0 },
                                      { 0.52, 3, 0, 1 }, { 0.6, 1, 40, 0 }, { 0.7, 3, 0, 0 }, { 0.75, 0, 45, 0.5f }, { 0.9, 1, 45, 0 } };
                 const auto ref = renderEv (p, ev, 48000, 1.2, 1024);
                 for (int b : { 1, 17, 64, 256 })
-                    if (renderEv (p, ev, 48000, 1.2, b) != ref) { same = false; where = fmt ("preset %d q %d block %d", pi, q, b); }
+                    if (renderEv (p, ev, 48000, 1.2, b) != ref) { same = false; where = fmt ("preset %s q %d block %d", pn, q, b); }
             }
         check (same, "deterministic + block-size invariant (blocks 1/17/64/256/1024)", same ? "3 presets x 3 qualities, bit-identical" : where);
     }
@@ -670,7 +671,7 @@ int main()
                fmt ("idle silent %s, zero 3.2 s after release %s, subnormal samples %s", silent ? "yes" : "no", tailZero ? "yes" : "no", sub ? "yes" : "none"));
     }
     {   // no allocation on the audio path (spec 13.5)
-        Patch p = makeFactoryPresets()[7].patch;
+        Patch p = presetPatch ("Six Strings");
         // the engine is ~125 kB: heap, never the stack (MSVC does not overlap sibling scopes in main)
         auto eHeap = std::make_unique<Engine>(); Engine& e = *eHeap; e.setPatch (p); e.prepare (48000);
         std::vector<float> l (512), r (512);

@@ -8,7 +8,7 @@ XAudioProcessor::XAudioProcessor()
       presets (xe::makeFactoryPresets())
 {
     octaveParam = state.getRawParameterValue ("g_octave");
-    applyPreset (0);
+    applyPreset (xe::presetIndex (presets, xe::kStartupPreset));
 }
 
 bool XAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -193,7 +193,7 @@ void XAudioProcessor::applyStateTree (juce::ValueTree tree)
     // numbers mean something else. They are not reinterpreted; the instrument loads its first factory preset instead.
     if ((int) tree.getProperty ("stateVersion", 1) < xp::kStateVersion)
     {
-        applyPreset (0);
+        applyPreset (xe::presetIndex (presets, xe::kStartupPreset));
         return;
     }
     const auto macros = macrosFromTree (tree.getChildWithName ("MACROS"));

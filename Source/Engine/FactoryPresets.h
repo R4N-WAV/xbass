@@ -28,6 +28,7 @@ struct Spec
 };
 //  name                 cat         description                                                   sust  damp  stif  tens  setl  stMs   plk   cont  strk  noise  pu     wid   tone  drv  rel   vTone fl glide  out
 inline const Spec kSpecs[] = {
+    { "Init",            "INIT",     "Neutral starting point: plain string, no drive, settle, tension or noise", 4.5f, 0.30f, 1.0f, 0.00f, 0.00f, 60, 0.23f, 0.50f, 0.00f, -60, 0.155f, 0.40f, 3500, 0, 180, 0.50f, 0, 0, 1.23f },
     { "Foundation",      "FINGER",   "Fingerstyle over the neck pickup: round, even, defined",     4.5f, 0.30f, 1.0f, 0.30f, 0.40f, 60,  0.23f, 0.35f, 0.15f, -40, 0.155f, 0.40f, 3500,  6, 180, 0.50f, 0, 0, 1.38f },
     { "Bridge Pick",     "PICK",     "Pick near the bridge, bridge pickup, driven upper band",      3.5f, 0.20f, 1.8f, 0.35f, 0.50f, 40,  0.07f, 0.90f, 0.20f, -32, 0.08f,  0.30f, 4200, 10, 140, 0.50f, 0, 0, 2.20f },
     { "Thumb Strike",    "SLAP",     "Struck string: hard attack that settles fast into the body", 2.5f, 0.25f, 1.5f, 0.50f, 0.80f, 25,  0.12f, 0.65f, 0.85f, -28, 0.12f,  0.35f, 4500,  9, 110, 0.80f, 0, 0, 1.89f },
@@ -111,4 +112,11 @@ inline std::vector<FactoryPreset> makeFactoryPresets()
     }
     return out;
 }
+// Index of a factory preset by name (-1 if absent). Startup and tests refer to presets by name, never by position.
+inline int presetIndex (const std::vector<FactoryPreset>& all, const std::string& name)
+{
+    for (size_t i = 0; i < all.size(); ++i) if (all[i].name == name) return (int) i;
+    return -1;
+}
+inline constexpr const char* kStartupPreset = "Foundation";   // new instances; "Init" is the neutral starting point
 } // namespace xe

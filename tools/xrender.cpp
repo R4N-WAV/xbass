@@ -126,7 +126,7 @@ static int crossover()
             double f[2], d[2];
             for (int i = 0; i < 2; ++i)
             {
-                Patch p = makeFactoryPresets().front().patch;
+                const auto allp = makeFactoryPresets(); Patch p = allp[(size_t) presetIndex (allp, "Foundation")].patch;
                 p.internal.crossoverHz = fc; p.internal.tension = false; p.internal.noise = false; p.vt.driveDb = i == 0 ? 0.0f : 36.0f;
                 const auto s = xt::renderPhrase (p, { { 0.0, 1.0, note, 1.0f } }, 48000, 1.0);
                 f[i] = toneDb (s.l, 4800, 32768, 48000, noteToHz (note)); d[i] = bandShareDb (s.l, 4800, 32768, 48000, 1500);
@@ -145,7 +145,7 @@ static int sensing()
     std::printf ("sensing      | RMS 0.6 s (dB) | centroid (Hz) | share > 2 kHz (dB) | note 40, v 0.9, default preset, drive/tension/noise off\n");
     for (int s = 0; s < 3; ++s)
     {
-        Patch p = makeFactoryPresets().front().patch;
+        const auto allp = makeFactoryPresets(); Patch p = allp[(size_t) presetIndex (allp, "Foundation")].patch;
         p.internal.sensing = (vanta::Sensing) s; p.internal.drive = false; p.internal.tension = false; p.internal.noise = false;
         const auto x = xt::renderPhrase (p, { { 0.0, 1.0, 40, 0.9f } }, 48000, 0.6);
         std::printf ("%-12s | %14.2f | %13.0f | %18.1f\n", s == 0 ? "displacement" : s == 1 ? "velocity" : "magnetic", rmsDb (x.l, 0, x.l.size()),
@@ -175,7 +175,7 @@ int main (int argc, char** argv)
     for (const auto& pr : presets)
         for (auto q : { Quality::eco, Quality::normal, Quality::high })
         {
-            if (q != pr.patch.quality && &pr != &presets.front()) continue;
+            if (q != pr.patch.quality && pr.name != "Foundation") continue;
             Patch p = pr.patch; p.quality = q;
             const auto s = xt::renderPhrase (p, riff(), 48000, kRiffSeconds);
             const std::string file = "riff_" + slug (pr.name) + "_" + slug (qName (q)) + ".wav";
@@ -197,7 +197,7 @@ int main (int argc, char** argv)
             for (float v : { 0.3f, 0.65f, 1.0f })
             {
                 if (fs != 48000.0 && v != 0.65f) continue;
-                const auto s = xt::renderPhrase (presets.front().patch, { { 0.0, 1.0, note, v } }, fs, 1.0);
+                const auto s = xt::renderPhrase (presets[(size_t) presetIndex (presets, "Foundation")].patch, { { 0.0, 1.0, note, v } }, fs, 1.0);
                 const double pk = peakDb (s.l), r = rmsDb (s.l, 0, s.l.size());
                 md << "| " << note << " | " << v << " | " << pk << " | " << r << " | " << pk - r << " | " << toneDb (s.l, (size_t) (0.1 * fs), (size_t) (4096.0 * fs / 48000.0), fs, noteToHz (note))
                    << " | " << std::setprecision (0) << centroidHz (s.l, 0, fs > 50000 ? 16384 : 8192, fs) << std::setprecision (2) << " | " << bandShareDb (s.l, 0, fs > 50000 ? 16384 : 8192, fs, 1000)
@@ -214,12 +214,12 @@ int main (int argc, char** argv)
         xt::writeWav24 ((out / "renders" / file).string(), s);
         md << "| `" << file << "` | " << what << " | " << meas (s) << " |\n";
     };
-    const Patch base = presets.front().patch;
+    const Patch base = presets[(size_t) presetIndex (presets, "Foundation")].patch;
     write ("repeat_overlap_a1.wav", base, { { 0.0, 0.2, 33, 1.0f }, { 0.25, 0.45, 33, 0.7f }, { 0.5, 0.7, 33, 0.85f }, { 0.75, 2.5, 33, 0.6f } }, 3.0,
            "repeated A1, each strike a new layer, old tails ring on", [] (const xt::Stereo& s) { return "peak " + std::to_string (peakDb (s.l)).substr (0, 6) + " dBFS"; });
     write ("fast_sequence.wav", base, { { 0.0, 0.1, 28, 0.9f }, { 0.1, 0.2, 31, 0.7f }, { 0.2, 0.3, 33, 0.8f }, { 0.3, 0.4, 35, 0.6f }, { 0.4, 0.5, 40, 1.0f }, { 0.5, 0.6, 35, 0.6f }, { 0.6, 1.4, 28, 0.9f } }, 2.0,
            "16th notes at 150 BPM, mono fret changes", [] (const xt::Stereo& s) { return "peak " + std::to_string (peakDb (s.l)).substr (0, 6) + " dBFS"; });
-    { Patch p = presets[4].patch; write ("slide_fretless.wav", p, { { 0.0, 0.8, 28, 0.9f }, { 0.6, 1.6, 40, 0.9f }, { 1.4, 2.6, 35, 0.9f } }, 3.2, "legato slides (Fretless Glide)", [] (const xt::Stereo&) { return std::string ("-"); }); }
+    { Patch p = presets[(size_t) presetIndex (presets, "Fretless Glide")].patch; write ("slide_fretless.wav", p, { { 0.0, 0.8, 28, 0.9f }, { 0.6, 1.6, 40, 0.9f }, { 1.4, 2.6, 35, 0.9f } }, 3.2, "legato slides (Fretless Glide)", [] (const xt::Stereo&) { return std::string ("-"); }); }
     for (float pl : { 0.06f, 0.15f, 0.23f, 0.35f, 0.5f })
     {
         Patch p = base; p.vt.pluck = pl;

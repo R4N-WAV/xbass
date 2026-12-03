@@ -116,7 +116,7 @@ static int stateTest()
     auto check = [&] (bool ok, const char* what) { std::printf ("[%s] %s\n", ok ? "PASS" : "FAIL", what); fails += ok ? 0 : 1; };
     XAudioProcessor a;
     a.prepareToPlay (48000.0, 256);
-    a.loadFactoryPreset (4);                                            // Fretless Glide
+    a.loadFactoryPreset (xe::presetIndex (a.factoryPresets(), "Fretless Glide"));
     a.state.getParameter ("vt_pickup")->setValueNotifyingHost (0.37f);   // a user tweak on top
     a.state.getParameter ("m_motion")->setValueNotifyingHost (0.81f);
     juce::MemoryBlock mb;
@@ -175,7 +175,7 @@ static int stateTest()
         t.prepareToPlay (48000.0, 256);
         auto* tune = t.state.getParameter ("g_tune");
         tune->setValueNotifyingHost (tune->convertTo0to1 (432.0f));
-        t.loadFactoryPreset (3);
+        t.loadFactoryPreset (xe::presetIndex (t.factoryPresets(), "Low Authority"));
         check (std::abs (tune->convertFrom0to1 (tune->getValue()) - 432.0f) < 0.01f && t.state.getParameter ("g_quality") == nullptr,
                "presets never change Tune (A4 432 Hz kept); no quality parameter exists");
         juce::AudioBuffer<float> buf (2, 256);
