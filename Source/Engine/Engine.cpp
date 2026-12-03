@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include <type_traits>
 
 namespace xe
 {
@@ -263,18 +264,19 @@ void Engine::prepare (double hostSampleRate) noexcept
     os = p.quality == Quality::high ? 2 : 1;
     for (size_t i = 0; i < voices.size(); ++i)
         voices[i].prepare (hostFs * os, 0x1234567u + (uint32_t) i * 7919u);
+    for (auto& v : scme) v.prepare (hostFs * os);
     decL.reset(); decR.reset();
     delayL.fill (0.0f); delayR.fill (0.0f); delayPos = 0;
     dcxL = dcyL = dcxR = dcyR = 0.0f;
     outSm.setTime (0.02f, hostFs);
     outSm.reset (dbToGain (p.outputDb));
-    stackSize = 0; lfoPhase = 0.0;
+    stackSize = 0; lfoPhase = 0.0; keyDown.fill (false); lastPolyNote = -1;
     eff = computeEffective (p, modWheel);
 }
 
 Effective Engine::computeEffective (const Patch& p, float modWheel) noexcept
 {
-    std::array<float, 15> off {};
+    std::array<float, (size_t) Target::count> off {};
     const float m[3] = { p.weight, p.bite, std::clamp (p.motion + modWheel, 0.0f, 1.0f) };
     for (int i = 0; i < 3; ++i)
         for (const auto& s : p.macros[(size_t) i])
@@ -302,13 +304,29 @@ Effective Engine::computeEffective (const Patch& p, float modWheel) noexcept
     e.detuneRatio = std::pow (2.0, e.detuneCents / 2400.0);
     e.subRatio = std::pow (2.0, (double) std::clamp (p.subOctave, -2, 0));
     e.texRatio = std::max (0.25f, p.texRatio);
+    // SCME
+    e.scAttackTilt = std::clamp (p.sc.attackTiltDb + o (Target::scAttackTilt), -24.0f, 24.0f);
+    e.scBodyTilt = std::clamp (p.sc.bodyTiltDb + o (Target::scBodyTilt), -24.0f, 24.0f);
+    e.scT60Scale = std::max (0.05f, 1.0f + o (Target::scDecayScale));
+    e.scDriveGain = dbToGain (std::clamp (p.sc.driveDb + o (Target::scDriveDb), 0.0f, 36.0f));
+    e.scPluck = std::clamp (p.sc.pluck + o (Target::scPluck), 0.02f, 0.5f);
+    e.scCutoffSemis = 12.0f * std::log2 (std::max (16.0f, p.sc.cutoffHz) / 440.0f) + o (Target::scCutoffSemis);
+    e.scLevel = dbToGain (std::clamp (p.sc.levelDb, -60.0f, 24.0f));
     return e;
 }
 
 void Engine::setPatch (const Patch& np) noexcept
 {
     const bool qualityChanged = np.quality != p.quality;
+    const bool engineChanged = np.engine != p.engine;
     p = np;
+    if (engineChanged)
+    {
+        // notes of the previous engine release naturally; new notes go to the selected engine
+        for (auto& v : voices) if (v.isGated()) v.release();
+        for (auto& v : scme) if (v.isGated()) v.release();
+        stackSize = 0;
+    }
     eff = computeEffective (p, modWheel);
     if (qualityChanged)
     {
@@ -316,18 +334,19 @@ void Engine::setPatch (const Patch& np) noexcept
         os = p.quality == Quality::high ? 2 : 1;
         for (size_t i = 0; i < voices.size(); ++i)
             voices[i].prepare (hostFs * os, 0x1234567u + (uint32_t) i * 7919u);
+        for (auto& v : scme) v.prepare (hostFs * os);
         decL.reset(); decR.reset();
     }
     for (auto& v : voices)
         if (v.isActive()) v.updateEnvelopes (p, eff);
 }
 
-Voice* Engine::findVoiceFor (int) noexcept
+template <class V> V* Engine::findVoiceIn (std::array<V, 8>& pool) noexcept
 {
-    Voice* oldest = nullptr;
-    for (auto& v : voices)
+    V* oldest = nullptr;
+    for (auto& v : pool)
     {
-        if (&v - voices.data() >= std::clamp (p.polyVoices, 1, maxVoices)) break;
+        if (&v - pool.data() >= std::clamp (p.polyVoices, 1, maxVoices)) break;
         if (! v.isActive() && v.pendingNote < 0) return &v;
         if (v.pendingNote < 0 && (oldest == nullptr || v.age < oldest->age)) oldest = &v;
     }
@@ -337,15 +356,30 @@ Voice* Engine::findVoiceFor (int) noexcept
 void Engine::noteOn (int note, float velocity) noexcept
 {
     lastNote = note;
-    // note stack (mono priority: last note)
+    if (note >= 0 && note < 128) keyDown[(size_t) note] = true;
+    // note stack (mono priority: last note); velocities kept alongside
     for (int i = 0; i < stackSize; ++i)
-        if (stack[(size_t) i] == note) { for (int j = i; j < stackSize - 1; ++j) stack[(size_t) j] = stack[(size_t) j + 1]; --stackSize; break; }
-    if (stackSize == (int) stack.size()) { for (int j = 0; j < stackSize - 1; ++j) stack[(size_t) j] = stack[(size_t) j + 1]; --stackSize; }
-    stack[(size_t) stackSize++] = note;
+        if (stack[(size_t) i] == note)
+        {
+            for (int j = i; j < stackSize - 1; ++j) { stack[(size_t) j] = stack[(size_t) j + 1]; stackVel[(size_t) j] = stackVel[(size_t) j + 1]; }
+            --stackSize; break;
+        }
+    if (stackSize == (int) stack.size())
+    {
+        for (int j = 0; j < stackSize - 1; ++j) { stack[(size_t) j] = stack[(size_t) j + 1]; stackVel[(size_t) j] = stackVel[(size_t) j + 1]; }
+        --stackSize;
+    }
+    stack[(size_t) stackSize] = note; stackVel[(size_t) stackSize] = velocity; ++stackSize;
 
+    if (isScme()) noteOnIn (scme, note, velocity);
+    else          noteOnIn (voices, note, velocity);
+}
+
+template <class V> void Engine::noteOnIn (std::array<V, 8>& pool, int note, float velocity) noexcept
+{
     if (! p.poly)
     {
-        Voice& v = voices[0];
+        V& v = pool[0];
         if (p.legato && v.isActive() && v.isGated())
             v.glideTo (note, p.glideMs);                              // legato: pitch moves, envelopes continue
         else
@@ -353,57 +387,109 @@ void Engine::noteOn (int note, float velocity) noexcept
         v.age = ++ageCounter;
         return;
     }
-    Voice* v = findVoiceFor (note);
+    V* v = findVoiceIn (pool);
     if (v == nullptr) return;
     if (v->isActive()) { v->beginStealFade(); v->pendingNote = note; v->pendingVel = velocity; }
+    else if constexpr (std::is_same_v<V, ScmeVoice>)
+    {
+        // poly portamento (SCME only, so the classic engine is unchanged): glide mode "Always" glides each new
+        // voice from the previous note
+        const bool porta = p.glideAlways && p.glideMs > 0.0f && lastPolyNote >= 0;
+        v->start (note, velocity, false, porta ? p.glideMs : 0.0f, p, eff, porta ? lastPolyNote : -1);
+    }
     else { v->start (note, velocity, false, 0.0f, p, eff); }
     v->age = ++ageCounter;
+    lastPolyNote = note;
 }
 
 void Engine::noteOff (int note) noexcept
 {
+    if (note >= 0 && note < 128) keyDown[(size_t) note] = false;
+    if (isScme()) noteOffIn (scme, note);
+    else          noteOffIn (voices, note);
+}
+
+template <class V> void Engine::noteOffIn (std::array<V, 8>& pool, int note) noexcept
+{
     for (int i = 0; i < stackSize; ++i)
-        if (stack[(size_t) i] == note) { for (int j = i; j < stackSize - 1; ++j) stack[(size_t) j] = stack[(size_t) j + 1]; --stackSize; break; }
+        if (stack[(size_t) i] == note)
+        {
+            for (int j = i; j < stackSize - 1; ++j) { stack[(size_t) j] = stack[(size_t) j + 1]; stackVel[(size_t) j] = stackVel[(size_t) j + 1]; }
+            --stackSize; break;
+        }
 
     if (! p.poly)
     {
-        Voice& v = voices[0];
+        V& v = pool[0];
         if (v.note() != note || ! v.isGated()) return;
         if (stackSize > 0)
         {
             const int back = stack[(size_t) stackSize - 1];
             lastNote = back;
+            // classic keeps its historical fixed 0.8; SCME re-strikes with the held note's own velocity
+            const float backVel = isScme() ? stackVel[(size_t) stackSize - 1] : 0.8f;
             if (p.legato) v.glideTo (back, p.glideMs);
-            else v.start (back, 0.8f, p.glideAlways, p.glideMs, p, eff);
+            else v.start (back, backVel, p.glideAlways, p.glideMs, p, eff);
         }
-        else if (p.oneShot)
-            v.ungate();
-        else
-            v.release();
+        else if (sustainDown) {}                     // held by the pedal; released on pedal up
+        else if (p.oneShot) v.ungate();
+        else v.release();
         return;
     }
-    for (auto& v : voices)
+    for (auto& v : pool)
     {
-        if (v.pendingNote == note) v.pendingNote = -1;
-        if (v.isGated() && v.note() == note) { if (p.oneShot) v.ungate(); else v.release(); }
+        if (v.pendingNote == note && ! sustainDown) v.pendingNote = -1;
+        if (v.isGated() && v.note() == note && ! sustainDown) { if (p.oneShot) v.ungate(); else v.release(); }
+    }
+}
+
+void Engine::setSustainPedal (bool down) noexcept
+{
+    if (down == sustainDown) return;
+    sustainDown = down;
+    if (! down) { pedalUpIn (voices); pedalUpIn (scme); }
+}
+
+template <class V> void Engine::pedalUpIn (std::array<V, 8>& pool) noexcept
+{
+    for (auto& v : pool)
+    {
+        const int n = v.note();
+        const bool held = n >= 0 && n < 128 && keyDown[(size_t) n];
+        if (v.pendingNote >= 0 && ! keyDown[(size_t) std::clamp (v.pendingNote, 0, 127)]) v.pendingNote = -1;
+        if (v.isGated() && ! held) { if (p.oneShot) v.ungate(); else v.release(); }
     }
 }
 
 void Engine::allNotesOff (bool hard) noexcept
 {
-    stackSize = 0;
+    stackSize = 0; keyDown.fill (false); sustainDown = false;
     for (auto& v : voices) { v.pendingNote = -1; if (hard) v.hardReset(); else v.release(); }
+    for (auto& v : scme)   { v.pendingNote = -1; if (hard) v.hardReset(); else v.release(); }
 }
 
 int Engine::activeVoices() const noexcept
 {
     int n = 0;
     for (const auto& v : voices) n += v.isActive() ? 1 : 0;
+    for (const auto& v : scme) n += v.isActive() ? 1 : 0;
     return n;
 }
 
 void Engine::render (float* left, float* right, int numSamples) noexcept
 {
+    for (int done = 0; done < numSamples; done += kChunk)
+        renderChunk (left + done, right + done, std::min (kChunk, numSamples - done));
+}
+
+void Engine::renderChunk (float* left, float* right, int numSamples) noexcept
+{
+    // SCME voices render a whole chunk at the internal rate (mono); added below in the same place as the
+    // classic voices. With no SCME voice sounding this adds 0.0f, leaving the classic output unchanged.
+    float sc[2 * kChunk] {};
+    const float bendSemis = bendNorm * p.bendRange;
+    for (auto& v : scme) if (v.isActive()) v.render (sc, numSamples * os, p, eff, bendSemis);
+
     const float bend = bendNorm * p.bendRange;
     const double lfoInc = std::max (0.0f, p.lfoRateHz) / hostFs;
     const float outTarget = dbToGain (p.outputDb);
@@ -429,6 +515,7 @@ void Engine::render (float* left, float* right, int numSamples) noexcept
             float l0 = 0, r0 = 0, l1 = 0, r1 = 0;
             for (auto& v : voices) if (v.isActive()) v.tick (p, eff, bend, lfo, l0, r0);
             for (auto& v : voices) if (v.isActive()) v.tick (p, eff, bend, lfo, l1, r1);
+            l0 += sc[2 * n]; r0 += sc[2 * n]; l1 += sc[2 * n + 1]; r1 += sc[2 * n + 1];
             l = decL.process (l0, l1);
             r = decR.process (r0, r1);
         }
@@ -436,6 +523,7 @@ void Engine::render (float* left, float* right, int numSamples) noexcept
         {
             float l0 = 0, r0 = 0;
             for (auto& v : voices) if (v.isActive()) v.tick (p, eff, bend, lfo, l0, r0);
+            l0 += sc[n]; r0 += sc[n];
             // match the 2x path's latency so reported latency is constant
             delayL[(size_t) delayPos] = l0; delayR[(size_t) delayPos] = r0;
             const int rd = (delayPos - latency + (int) delayL.size()) % (int) delayL.size();

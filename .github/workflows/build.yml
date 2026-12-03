@@ -18,7 +18,7 @@ jobs:
         run: cmake -S . -B build -A x64
 
       - name: Build (Release)
-        run: cmake --build build --config Release --target X_VST3 X_Standalone XSetup xtests xrender --parallel
+        run: cmake --build build --config Release --target X_VST3 X_Standalone XSetup xtests xscme_tests xrender --parallel
 
       - name: No MSVC runtime DLL dependency (static CRT; hosts may carry an older runtime)
         shell: pwsh
@@ -32,7 +32,10 @@ jobs:
           }
 
       - name: Engine tests
-        run: build\Release\xtests.exe
+        run: |
+          build\Release\xtests.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build\Release\xscme_tests.exe
 
       - name: Fetch VST3 SDK (validator)
         run: git clone --depth 1 --branch v3.8.1_build_84 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git ..\vst3sdk
@@ -87,9 +90,13 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DX_BUILD_PLUGIN=OFF -DX_SANITIZE=ON
           cmake --build build --parallel
       - name: Tests
-        run: ./build/xtests
+        run: |
+          ./build/xtests
+          ./build/xscme_tests
       - name: Render pack
-        run: ./build/xrender audio_tests_ci
+        run: |
+          ./build/xrender audio_tests_ci
+          ./build/xrender --compare audio_tests_ci/scme_compare
       - uses: actions/upload-artifact@v4
         with:
           name: X-render-pack

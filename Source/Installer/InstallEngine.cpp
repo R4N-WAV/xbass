@@ -64,6 +64,17 @@ juce::File InstallEngine::appDir (bool allUsers)
    #endif
 }
 
+juce::File InstallEngine::backupRoot (bool allUsers)
+{
+   #if JUCE_WINDOWS
+    return juce::File::getSpecialLocation (allUsers ? juce::File::commonApplicationDataDirectory : juce::File::userApplicationDataDirectory)
+               .getChildFile ("X").getChildFile ("Backups");
+   #else
+    juce::ignoreUnused (allUsers);
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("X").getChildFile ("Backups");
+   #endif
+}
+
 juce::String InstallEngine::standaloneName()
 {
    #if JUCE_WINDOWS
@@ -79,7 +90,30 @@ Options InstallEngine::defaults (bool allUsers)
     o.allUsers = allUsers;
     o.vst3Dir = allUsers ? systemVst3Dir() : userVst3Dir();
     o.appDir = appDir (allUsers);
+    o.backupDir = backupRoot (allUsers);
+    o.otherVst3Dirs.add (allUsers ? userVst3Dir() : systemVst3Dir());
+    if (legacyMisplacedDir() != juce::File()) o.otherVst3Dirs.add (legacyMisplacedDir());
     return o;
+}
+
+// rename when possible; otherwise copy + delete (e.g. a different volume)
+static bool moveDirectory (const juce::File& from, const juce::File& to)
+{
+    if (from.moveFileTo (to)) return true;
+    if (from.isDirectory() && from.copyDirectoryTo (to)) { if (from.deleteRecursively()) return true; to.deleteRecursively(); }
+    return false;
+}
+
+static juce::File newBackupSlot (const juce::File& backupDir, const juce::String& tag)
+{
+    return backupDir.getNonexistentChildFile ("X.vst3." + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S") + tag, {}, false);
+}
+
+static void pruneBackups (const juce::File& backupDir, const juce::File& keep)
+{
+    auto all = backupDir.findChildFiles (juce::File::findDirectories, false, "X.vst3.*");
+    all.sort();   // names carry the timestamp: oldest first
+    while (all.size() > InstallEngine::keepBackups) { if (all.getFirst() != keep) all.getFirst().deleteRecursively(); all.remove (0); }
 }
 
 static juce::String versionFromModuleInfo (const juce::String& json)
@@ -161,26 +195,25 @@ Result InstallEngine::install (const Options& o, const Progress& progress, const
     if (! o.vst3Dir.createDirectory()) { r.message = "Cannot create " + o.vst3Dir.getFullPathName(); return r; }
     const auto bundle = o.vst3Dir.getChildFile ("X.vst3");
 
-    // 1. back up a previous install (kept: newest 3 backups). Unique name even for two installs in one second.
+    // 1. back up a previous install OUTSIDE the VST3 folder (newest 3 kept). Unique name even within one second.
+    const auto backupDir = o.backupDir != juce::File() ? o.backupDir : backupRoot (o.allUsers);
     juce::File backup;
     if (bundle.exists())
     {
-        report (0.06f, "BACKING UP PREVIOUS BUILD");
-        const auto backups = o.vst3Dir.getChildFile ("_X_backups");
-        backups.createDirectory();
-        const auto dest = backups.getNonexistentChildFile ("X.vst3." + juce::Time::getCurrentTime().formatted ("%Y%m%d-%H%M%S"), {}, false);
-        if (! bundle.moveFileTo (dest)) { r.message = "Cannot back up the existing X.vst3 (is a DAW using it? Close FL Studio and retry)."; return r; }
+        report (0.06f, "BACKING UP PREVIOUS BUILD  " + installedVersion (o.vst3Dir));
+        if (! backupDir.createDirectory()) { r.message = "Cannot create the backup folder " + backupDir.getFullPathName(); return r; }
+        const auto dest = newBackupSlot (backupDir, {});
+        const auto previousVersion = installedVersion (o.vst3Dir);
+        if (! moveDirectory (bundle, dest)) { r.message = "Cannot back up the existing X.vst3 (is a DAW using it? Close FL Studio and retry)."; return r; }
         backup = dest;
-        r.log.add ("backed up previous build -> " + dest.getFullPathName());
-        auto old = backups.findChildFiles (juce::File::findDirectories, false, "X.vst3.*");
-        old.sort();
-        while (old.size() > 3) { if (old.getFirst() != backup) old.getFirst().deleteRecursively(); old.remove (0); }
+        r.log.add ("backed up previous build " + previousVersion + " -> " + dest.getFullPathName());
+        pruneBackups (backupDir, backup);
     }
     // on cancel/failure: remove the partial bundle and put the previous build back, so the host keeps a working X
     auto rollback = [&] (const juce::String& why)
     {
         bundle.deleteRecursively();
-        if (backup.exists() && backup.moveFileTo (bundle)) r.log.add ("restored the previous build");
+        if (backup.exists() && moveDirectory (backup, bundle)) r.log.add ("restored the previous build");
         r.message = why;
         return r;
     };
@@ -233,20 +266,40 @@ Result InstallEngine::install (const Options& o, const Progress& progress, const
     r.log.add ("installed X.vst3 " + payloadVersion() + " -> " + o.vst3Dir.getFullPathName());
     if (o.standalone) r.log.add ("installed Standalone -> " + o.appDir.getChildFile (standaloneName()).getFullPathName());
 
-    // remove a copy misplaced by an earlier setup build (C:\Common Files\VST3), so hosts see exactly one X
-    const auto legacy = legacyMisplacedDir();
-    if (o.allUsers && legacy != juce::File() && legacy != o.vst3Dir && legacy.getChildFile ("X.vst3").exists())
+    // 4. make this the only X a host can see
+    report (0.94f, "RETIRING OLDER COPIES OF X");
+    for (const auto& dir : o.otherVst3Dirs)
     {
-        report (0.94f, "REMOVING MISPLACED COPY  " + legacy.getFullPathName());
-        if (legacy.getChildFile ("X.vst3").deleteRecursively())
-        {
-            r.log.add ("removed misplaced copy from " + legacy.getFullPathName());
-            legacy.getChildFile ("_X_backups").deleteRecursively();
-            if (legacy.findChildFiles (juce::File::findFilesAndDirectories, false).isEmpty()) legacy.deleteFile();
-            if (legacy.getParentDirectory().findChildFiles (juce::File::findFilesAndDirectories, false).isEmpty())
-                legacy.getParentDirectory().deleteFile();
-        }
-        else r.log.add ("could not remove misplaced copy in " + legacy.getFullPathName());
+        if (dir == juce::File() || dir == o.vst3Dir) continue;
+        const auto old = dir.getChildFile ("X.vst3");
+        if (! old.exists()) continue;
+        const auto oldVersion = installedVersion (dir);
+        backupDir.createDirectory();
+        if (moveDirectory (old, newBackupSlot (backupDir, "-retired")))
+            r.log.add ("retired older X " + oldVersion + " from " + dir.getFullPathName());
+        else
+            r.warnings.add ("An older X (" + oldVersion + ") is still in " + dir.getFullPathName()
+                            + " and could not be removed. Your DAW may list X twice; delete that X.vst3 or run X Setup for that folder.");
+    }
+    juce::Array<juce::File> scanned { o.vst3Dir };
+    scanned.addArray (o.otherVst3Dirs);
+    for (const auto& dir : scanned)
+    {
+        if (dir == juce::File()) continue;
+        const auto legacyBackups = dir.getChildFile ("_X_backups");   // used by setup builds before 0.2.0
+        if (! legacyBackups.isDirectory()) continue;
+        backupDir.createDirectory();
+        for (const auto& old : legacyBackups.findChildFiles (juce::File::findDirectories, false))
+            moveDirectory (old, backupDir.getNonexistentChildFile (old.getFileName(), {}, false));
+        if (legacyBackups.deleteRecursively()) r.log.add ("moved old backups out of " + dir.getFullPathName());
+        else r.warnings.add ("Old X backups remain in " + legacyBackups.getFullPathName() + ". Delete that folder so your DAW cannot load an old X from it.");
+    }
+    pruneBackups (backupDir, backup);
+    const auto legacy = legacyMisplacedDir();   // tidy the folder early builds created by mistake, if now empty
+    if (legacy != juce::File() && legacy != o.vst3Dir && legacy.isDirectory() && legacy.findChildFiles (juce::File::findFilesAndDirectories, false).isEmpty())
+    {
+        legacy.deleteFile();
+        if (legacy.getParentDirectory().findChildFiles (juce::File::findFilesAndDirectories, false).isEmpty()) legacy.getParentDirectory().deleteFile();
     }
 
    #if JUCE_WINDOWS
@@ -258,13 +311,15 @@ Result InstallEngine::install (const Options& o, const Progress& progress, const
    #endif
     report (1.0f, "COMPLETE");
     r.ok = true;
-    r.message = "X " + payloadVersion() + " is installed.";
+    r.message = "X " + payloadVersion() + " is installed." + (r.warnings.isEmpty() ? juce::String() : "\n" + r.warnings.joinIntoString ("\n"));
     return r;
 }
 
-Result InstallEngine::uninstall (const juce::File& vst3Dir, const juce::File& appDirectory)
+Result InstallEngine::uninstall (const juce::File& vst3Dir, const juce::File& appDirectory, const juce::File& backupDir)
 {
     Result r;
+    if (vst3Dir.getChildFile ("_X_backups").deleteRecursively()) {}
+    if (backupDir != juce::File() && backupDir.isDirectory() && backupDir.deleteRecursively()) r.log.add ("removed backups " + backupDir.getFullPathName());
     const auto bundle = vst3Dir.getChildFile ("X.vst3");
     if (bundle.exists() && ! bundle.deleteRecursively()) { r.message = "Cannot remove " + bundle.getFullPathName() + " (close your DAW and retry)."; return r; }
     r.log.add ("removed " + bundle.getFullPathName());

@@ -12,6 +12,8 @@ enum class FilterType : int { lp12 = 0, lp24, bp12, hp12 };
 enum class DriveRoute : int { split = 0, fullBand };   // split = sub-protected: only harmonics above ~100 Hz are driven
 enum class LfoDest : int { filter = 0, pitch, texture, pulseWidth };
 enum class Quality : int { eco = 0, standard, high };   // eco: plain shaper, standard: ADAA, high: ADAA + 2x internal rate
+enum class EngineType : int { classic = 0, scme };      // classic = the original VA voice; scme = State-Coupled Modal Excitation
+enum class ScmeFilter : int { lp = 0, bp, hp };
 
 struct Env { float attackMs = 2, decayMs = 300, sustain = 0.8f, releaseMs = 150; };
 
@@ -26,12 +28,43 @@ struct Osc
 // Macro mapping: a macro offsets up to four targets, in each target's own unit.
 // effective = base + lerp(min, max, macro). Mappings live in the preset; they never write host parameters.
 enum class Target : int { none = 0, subLevelDb, subHarm, ampDecayScale, driveDb, cutoffSemis, oscALevelDb, oscBLevelDb,
-                          textureAmount, lfoAmount, pitchEnvSemis, detuneCents, resonance, transientDb, width };
+                          textureAmount, lfoAmount, pitchEnvSemis, detuneCents, resonance, transientDb, width,
+                          // SCME targets (appended: stored target numbers of older presets stay valid)
+                          scAttackTilt, scBodyTilt, scDecayScale, scDriveDb, scPluck, scCutoffSemis,
+                          count };
 struct MacroSlot { Target target = Target::none; float min = 0, max = 0; };
 using MacroMap = std::array<MacroSlot, 4>;
 
+// SCME voice parameters, plain units (Documentation/DSP_ARCHITECTURE.md; research ranges R 7).
+struct ScmeParams
+{
+    int   modes = 24;                       // 8..32
+    float inharmonicity = 0.0f;             // B, 0..0.0005
+    float t60Base = 2.5f, t60Min = 0.15f;   // s
+    float damping = 0.6f, dampingCurve = 1.2f;   // d 0..4, p 0.5..3
+    float pluck = 0.20f, pickup = 0.12f;    // normalised positions, 0.05..0.50 / 0.02..0.35
+    float velCurve = 1.4f;                  // gamma: velocity_gain = velocity^gamma, 0.5..3
+    float velBright = 0.5f;                 // 0..1: how much a soft note pulls the attack tilt toward the body tilt
+    float attackTiltDb = 6.0f;              // dB/octave, -12..+18
+    float bodyTiltDb = -6.0f;               // dB/octave, -18..+12
+    float oddEvenDb = 0.0f;                 // -12..+12: + = even modes cut (hollow), - = odd modes above 1 cut
+    float transientMs = 40.0f;              // tau_h, 2..250 ms
+    bool  saturation = true;                // shared nonlinearity on/off
+    float driveDb = 6.0f;                   // 0..24
+    ScmeFilter filter = ScmeFilter::lp;
+    float cutoffHz = 12000.0f, resonance = 0.0f, keyTrack = 0.0f;
+    float attackMs = 1.0f, releaseMs = 250.0f;
+    float levelDb = 0.0f;                   // -24..+12
+};
+
+// Test/ablation switches (R 13.7). Not host parameters; always "all on" in the plugin.
+struct ScmeAblation { bool excitation = true, harmonicState = true, nonlinear = true, inharmonicity = true; };
+
 struct Patch
 {
+    EngineType engine = EngineType::classic;
+    ScmeParams sc;
+    ScmeAblation ablate;
     // macros 0..1 and output
     float weight = 0.5f, bite = 0.3f, motion = 0.0f, outputDb = 0.0f;
     // voice

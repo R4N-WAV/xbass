@@ -6,7 +6,7 @@
 
 namespace xp
 {
-constexpr int kStateVersion = 1;
+constexpr int kStateVersion = 2;   // 2: adds g_engine + sc_* (SCME). A state < 2 loads with g_engine = Classic.
 
 enum Id : int
 {
@@ -23,6 +23,13 @@ enum Id : int
     lRate, lShape, lAmt, lDest,
     dType, dAmount, dTone, dMix, dRoute,
     gQuality,
+    // ---- version 2 (SCME). Appended: existing IDs and their meaning never change.
+    gEngine,
+    scModes, scInharm, scT60, scT60Min, scDamp, scDampCurve,
+    scPluck, scPickup, scVelCurve, scVelBright,
+    scAttackTilt, scBodyTilt, scOddEven, scTransient,
+    scSat, scDrive, scFType, scCutoff, scRes, scKey,
+    scAttack, scRelease, scLevel,
     numParams
 };
 

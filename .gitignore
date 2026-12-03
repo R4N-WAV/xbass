@@ -15,3 +15,5 @@ Resources/UI/*.png
 Resources/Installer/bg_*.png
 Resources/Installer/*_preview.png
 design/installer/*.blend1
+# old-vs-new listening renders: regenerate with `xrender --compare audio_tests/scme_compare` (CI uploads them)
+audio_tests/scme_compare/*.wav

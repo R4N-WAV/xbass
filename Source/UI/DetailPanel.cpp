@@ -15,10 +15,61 @@ DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& s
 {
     using G = Group;
     auto g = [this] (const char* t) -> Group& { groups.push_back (G { t, {}, {}, {} }); return groups.back(); };
+    if (auto* e = st.getRawParameterValue ("g_engine")) scme = e->load() > 0.5f;
+    if (scme)
+    {
+        // SCME pages (Documentation/DSP_ARCHITECTURE.md). Shared voice/output parameters appear here too.
+        switch (section)
+        {
+            case 0:
+            {
+                auto& E = g ("ENGINE");
+                add (E, "g_engine", "ENGINE");
+                auto& M = g ("MODAL STRING");
+                add (M, "sc_modes", "MODES"); add (M, "sc_inharm", "STIFFNESS"); add (M, "sc_t60", "RING");
+                add (M, "sc_t60min", "MIN RING"); add (M, "sc_damp", "DAMP SPREAD"); add (M, "sc_dcurve", "DAMP CURVE");
+                auto& X = g ("EXCITATION");
+                add (X, "sc_pluck", "PLUCK POS"); add (X, "sc_pickup", "PICKUP POS"); add (X, "sc_vcurve", "VEL CURVE"); add (X, "sc_vbright", "VEL BRIGHT");
+                break;
+            }
+            case 1:
+            {
+                auto& H = g ("HARMONIC STATE");
+                add (H, "sc_atilt", "ATTACK TILT"); add (H, "sc_btilt", "BODY TILT"); add (H, "sc_trans", "TRANSIENT"); add (H, "sc_oddeven", "ODD/EVEN");
+                break;
+            }
+            case 2:
+            {
+                auto& F = g ("FILTER");
+                add (F, "sc_ftype", "TYPE"); add (F, "sc_cutoff", "CUTOFF"); add (F, "sc_res", "RES"); add (F, "sc_key", "KEY");
+                auto& Am = g ("ENVELOPE");
+                add (Am, "sc_attack", "ATTACK"); add (Am, "sc_release", "RELEASE"); add (Am, "sc_level", "LEVEL");
+                break;
+            }
+            case 3:
+            {
+                auto& V = g ("VOICE");
+                add (V, "v_glide", "GLIDE"); add (V, "v_bend", "BEND"); add (V, "v_poly", "VOICES"); add (V, "v_glide_mode", "GLIDE MODE");
+                add (V, "v_legato", "LEGATO"); add (V, "v_oneshot", "ONE-SHOT");
+                break;
+            }
+            default:
+            {
+                auto& D = g ("SATURATION");
+                add (D, "sc_sat", "SATURATE"); add (D, "sc_drive", "DRIVE");
+                auto& O = g ("OUTPUT");
+                add (O, "out_gain", "OUTPUT"); add (O, "g_quality", "QUALITY"); add (O, "v_mode", "VOICE MODE");
+                break;
+            }
+        }
+        return;
+    }
     switch (section)
     {
         case 0:
         {
+            auto& E = g ("ENGINE");
+            add (E, "g_engine", "ENGINE");
             auto& A = g ("OSC A");
             add (A, "a_wave", "WAVE"); add (A, "a_oct", "OCT"); add (A, "a_semi", "SEMI"); add (A, "a_fine", "FINE");
             add (A, "a_level", "LEVEL"); add (A, "a_pw", "PW");
@@ -152,7 +203,7 @@ void DetailPanel::paint (juce::Graphics& g)
     // header: FILE number + section name in heavy slab, like the poster
     g.setColour (col::inkDark);
     g.setFont (assets.slab (30.0f));
-    g.drawText (sectionNames()[section], juce::Rectangle<float> (28, 14, 500, 44), juce::Justification::centredLeft, false);
+    g.drawText (sectionNames (scme)[section], juce::Rectangle<float> (28, 14, 500, 44), juce::Justification::centredLeft, false);
     drawLabel (g, assets, "FILE 0" + juce::String (section + 1) + "  /  PROJECT X", { 300, 26, 300, 20 }, col::ink, 10.0f);
     for (int k = 0; k < 6; ++k)
         drawTrefoil (g, { b.getRight() - 120.0f - (float) k * 20.0f, 36.0f }, 11.0f, col::ink);

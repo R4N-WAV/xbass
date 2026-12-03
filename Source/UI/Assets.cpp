@@ -4,7 +4,7 @@
 
 namespace ui
 {
-static juce::StringArray categoryNames() { return { "ALL", "SUB", "808", "ANALOG", "REESE", "PLUCK", "GROWL", "FM", "EXP" }; }
+static juce::StringArray categoryNames() { return { "ALL", "SUB", "808", "ANALOG", "REESE", "PLUCK", "GROWL", "FM", "MODAL" }; }
 
 Assets::Assets()
 {

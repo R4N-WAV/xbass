@@ -26,7 +26,13 @@ static juce::String targetName (xe::Target t)
         case xe::Target::resonance:     return "RESONANCE";
         case xe::Target::transientDb:   return "TRANSIENT";
         case xe::Target::width:         return "WIDTH";
-        case xe::Target::none:          break;
+        case xe::Target::scAttackTilt:  return "ATTACK TILT";
+        case xe::Target::scBodyTilt:    return "BODY TILT";
+        case xe::Target::scDecayScale:  return "RING TIME";
+        case xe::Target::scDriveDb:     return "MODAL DRIVE";
+        case xe::Target::scPluck:       return "PLUCK POS";
+        case xe::Target::scCutoffSemis: return "MODAL CUTOFF";
+        case xe::Target::none: case xe::Target::count: break;
     }
     return {};
 }
@@ -38,15 +44,20 @@ static juce::String targetRange (const xe::MacroSlot& s)
         switch (s.target)
         {
             case xe::Target::subLevelDb: case xe::Target::driveDb: case xe::Target::oscALevelDb:
-            case xe::Target::oscBLevelDb: case xe::Target::transientDb:
+            case xe::Target::oscBLevelDb: case xe::Target::transientDb: case xe::Target::scDriveDb:
                 return (v > 0 ? "+" : "") + juce::String (v, 0) + " dB";
-            case xe::Target::cutoffSemis: case xe::Target::pitchEnvSemis:
+            case xe::Target::scAttackTilt: case xe::Target::scBodyTilt:
+                return (v > 0 ? "+" : "") + juce::String (v, 0) + " dB/oct";
+            case xe::Target::cutoffSemis: case xe::Target::pitchEnvSemis: case xe::Target::scCutoffSemis:
                 return (v > 0 ? "+" : "") + juce::String (v, 0) + " st";
             case xe::Target::detuneCents:
                 return (v > 0 ? "+" : "") + juce::String (v, 0) + " ct";
-            default:
-                return (v > 0 ? "+" : "") + juce::String (juce::roundToInt (v * 100)) + " %";
+            case xe::Target::none: case xe::Target::subHarm: case xe::Target::ampDecayScale: case xe::Target::textureAmount:
+            case xe::Target::lfoAmount: case xe::Target::resonance: case xe::Target::width: case xe::Target::scDecayScale:
+            case xe::Target::scPluck: case xe::Target::count:
+                break;
         }
+        return (v > 0 ? "+" : "") + juce::String (juce::roundToInt (v * 100)) + " %";
     };
     return fmt (s.min) + " > " + fmt (s.max);
 }
@@ -112,6 +123,14 @@ public:
         repaint (meterRect().expanded (2));
         const int note = proc.tap.note.load();
         if (note != shownNote) { shownNote = note; repaint (noteRect()); }
+        // engine switched (key on the SOURCE page, preset, automation): key captions change and an open page is
+        // rebuilt for the new engine. Runs from the timer, never inside the clicked control's own callback.
+        if (isScme() != shownScme)
+        {
+            shownScme = isScme();
+            if (detail != nullptr && detail->isScmePage() != shownScme) openSection (activeSection);
+            repaint();
+        }
         const int epoch = proc.presetEpoch.load();
         if (epoch != lastEpoch)
         {
@@ -191,7 +210,7 @@ public:
             if (on && assets.keyDown (i).isValid()) g.drawImage (assets.keyDown (i), r.toFloat());
             g.setColour (darkText[i] ? col::inkDark : col::white);
             g.setFont (assets.mono (11.0f, 2).withExtraKerningFactor (0.15f));
-            g.drawText (DetailPanel::sectionNames()[i], r.toFloat().translated (8.0f, on ? 1.0f : -1.0f), juce::Justification::centred, false);
+            g.drawText (DetailPanel::sectionNames (isScme())[i], r.toFloat().translated (8.0f, on ? 1.0f : -1.0f), juce::Justification::centred, false);
         }
         // macros
         drawLabel (g, assets, "MACROS", { (float) L::controls.getX() + 22, 24, 120, 14 }, col::inkDark);
@@ -326,8 +345,12 @@ private:
         g.drawImage (cache, juce::Rectangle<float> (0, 0, (float) L::W, (float) L::H));
     }
 
+    bool isScme() const { return engineParam != nullptr && engineParam->load() > 0.5f; }
+
     XAudioProcessor& proc;
     const Assets& assets;
+    std::atomic<float>* engineParam = proc.state.getRawParameterValue ("g_engine");
+    bool shownScme = isScme();
     PresetBrowser browser;
     MembraneView membrane;
     ScopeView scope;

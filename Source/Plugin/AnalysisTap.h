@@ -38,7 +38,7 @@ struct AnalysisTap
     {
         if (! editorOpen.load (std::memory_order_relaxed)) return;
         int w = writePos.load (std::memory_order_relaxed);
-        float lp, bp, hp, d1, d2, d3;
+        float lp, bp, hp, d1, d2;
         for (int i = 0; i < n; ++i)
         {
             const float m = r != nullptr ? 0.5f * (l[i] + r[i]) : l[i];

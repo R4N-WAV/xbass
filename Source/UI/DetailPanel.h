@@ -14,13 +14,20 @@ public:
     std::function<void()> onClose;
     void mouseDown (const juce::MouseEvent&) override;
 
-    static juce::StringArray sectionNames() { return { "SOURCE", "SUB", "SHAPE", "MOVE", "DRIVE" }; }
+    // key captions and page titles follow the engine (the chassis keys are the same five physical keys)
+    static juce::StringArray sectionNames (bool scme = false)
+    {
+        return scme ? juce::StringArray { "SOURCE", "STATE", "SHAPE", "MOVE", "DRIVE" }
+                    : juce::StringArray { "SOURCE", "SUB", "SHAPE", "MOVE", "DRIVE" };
+    }
+    bool isScmePage() const noexcept { return scme; }
 
 private:
     struct Group { juce::String title; std::vector<juce::Component*> items; std::vector<int> units; juce::Rectangle<int> area; };
     const Assets& assets;
     juce::AudioProcessorValueTreeState& state;
     int section;
+    bool scme = false;
     std::vector<Group> groups;
     std::vector<std::unique_ptr<juce::Component>> owned;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>> attachments;

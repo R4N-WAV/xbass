@@ -76,6 +76,31 @@ const std::array<Spec, numParams>& specs()
         { dMix,    "d_mix",    "Drive Mix",    K::real, 0, 100, 100, 0, nullptr, "%" },
         { dRoute,  "d_route",  "Drive Routing", K::choice, 0, 1, 0, 0, "Split|Full-band", "" },
         { gQuality, "g_quality", "Quality", K::choice, 0, 2, 1, 0, "Eco|Standard|High 2x", "" },
+        // ---- SCME (state version 2)
+        { gEngine,      "g_engine",   "Engine",             K::choice, 0, 1, 1, 0, "Classic|SCME", "" },
+        { scModes,      "sc_modes",   "Modal Modes",        K::integer, 8, 32, 24, 0, nullptr, "" },
+        { scInharm,     "sc_inharm",  "Inharmonicity",      K::real, 0, 5, 0, 1, nullptr, "e-4" },
+        { scT60,        "sc_t60",     "Ring Time",          K::real, 0.08f, 8, 2.5f, 1.5f, nullptr, "s" },
+        { scT60Min,     "sc_t60min",  "Min Ring Time",      K::real, 0.04f, 4, 0.15f, 0.4f, nullptr, "s" },
+        { scDamp,       "sc_damp",    "Damping Spread",     K::real, 0, 4, 0.6f, 0.8f, nullptr, "" },
+        { scDampCurve,  "sc_dcurve",  "Damping Curve",      K::real, 0.5f, 3, 1.2f, 0, nullptr, "" },
+        { scPluck,      "sc_pluck",   "Pluck Position",     K::real, 5, 50, 20, 0, nullptr, "%" },
+        { scPickup,     "sc_pickup",  "Pickup Position",    K::real, 2, 35, 12, 0, nullptr, "%" },
+        { scVelCurve,   "sc_vcurve",  "Velocity Curve",     K::real, 0.5f, 3, 1.4f, 0, nullptr, "" },
+        { scVelBright,  "sc_vbright", "Velocity Brightness", K::real, 0, 100, 50, 0, nullptr, "%" },
+        { scAttackTilt, "sc_atilt",   "Attack Tilt",        K::real, -12, 18, 6, 0, nullptr, "dB/oct" },
+        { scBodyTilt,   "sc_btilt",   "Body Tilt",          K::real, -18, 12, -6, 0, nullptr, "dB/oct" },
+        { scOddEven,    "sc_oddeven", "Odd/Even Balance",   K::real, -12, 12, 0, 0, nullptr, "dB" },
+        { scTransient,  "sc_trans",   "Transient Time",     K::real, 2, 250, 40, 40, nullptr, "ms" },
+        { scSat,        "sc_sat",     "Saturation",         K::toggle, 0, 1, 1, 0, nullptr, "" },
+        { scDrive,      "sc_drive",   "Modal Drive",        K::real, 0, 24, 6, 0, nullptr, "dB" },
+        { scFType,      "sc_ftype",   "Modal Filter Type",  K::choice, 0, 2, 0, 0, "LP|BP|HP", "" },
+        { scCutoff,     "sc_cutoff",  "Modal Cutoff",       K::real, 20, 20000, 12000, 1000, nullptr, "Hz" },
+        { scRes,        "sc_res",     "Modal Resonance",    K::real, 0, 100, 0, 30, nullptr, "%" },
+        { scKey,        "sc_key",     "Modal Key Track",    K::real, 0, 100, 0, 0, nullptr, "%" },
+        { scAttack,     "sc_attack",  "Modal Attack",       K::real, 0.5f, 100, 1, 10, nullptr, "ms" },
+        { scRelease,    "sc_release", "Modal Release",      K::real, 5, 5000, 250, 300, nullptr, "ms" },
+        { scLevel,      "sc_level",   "Modal Level",        K::real, -24, 12, 0, 0, nullptr, "dB" },
     }};
     return s;
 }
@@ -149,6 +174,15 @@ void ParamReader::read (xe::Patch& p) const noexcept
     p.driveShape = (int) v (dType); p.driveDb = v (dAmount); p.driveTone = v (dTone) * 0.01f; p.driveMix = v (dMix) * 0.01f;
     p.route = (DriveRoute) (int) v (dRoute);
     p.quality = (Quality) (int) v (gQuality);
+    p.engine = v (gEngine) > 0.5f ? EngineType::scme : EngineType::classic;
+    auto& c = p.sc;
+    c.modes = (int) v (scModes); c.inharmonicity = v (scInharm) * 1.0e-4f;
+    c.t60Base = v (scT60); c.t60Min = v (scT60Min); c.damping = v (scDamp); c.dampingCurve = v (scDampCurve);
+    c.pluck = v (scPluck) * 0.01f; c.pickup = v (scPickup) * 0.01f; c.velCurve = v (scVelCurve); c.velBright = v (scVelBright) * 0.01f;
+    c.attackTiltDb = v (scAttackTilt); c.bodyTiltDb = v (scBodyTilt); c.oddEvenDb = v (scOddEven); c.transientMs = v (scTransient);
+    c.saturation = v (scSat) > 0.5f; c.driveDb = v (scDrive); c.filter = (ScmeFilter) (int) v (scFType);
+    c.cutoffHz = v (scCutoff); c.resonance = v (scRes) * 0.01f; c.keyTrack = v (scKey) * 0.01f;
+    c.attackMs = v (scAttack); c.releaseMs = v (scRelease); c.levelDb = v (scLevel);
 }
 
 std::array<float, numParams> ParamReader::fromPatch (const xe::Patch& p)
@@ -179,6 +213,15 @@ std::array<float, numParams> ParamReader::fromPatch (const xe::Patch& p)
     set (lRate, p.lfoRateHz); set (lShape, (float) p.lfoShape); set (lAmt, p.lfoAmount * 100); set (lDest, (float) (int) p.lfoDest);
     set (dType, (float) p.driveShape); set (dAmount, p.driveDb); set (dTone, p.driveTone * 100); set (dMix, p.driveMix * 100);
     set (dRoute, (float) (int) p.route); set (gQuality, (float) (int) p.quality);
+    set (gEngine, p.engine == xe::EngineType::scme ? 1.f : 0.f);
+    const auto& c = p.sc;
+    set (scModes, (float) c.modes); set (scInharm, c.inharmonicity * 1.0e4f);
+    set (scT60, c.t60Base); set (scT60Min, c.t60Min); set (scDamp, c.damping); set (scDampCurve, c.dampingCurve);
+    set (scPluck, c.pluck * 100); set (scPickup, c.pickup * 100); set (scVelCurve, c.velCurve); set (scVelBright, c.velBright * 100);
+    set (scAttackTilt, c.attackTiltDb); set (scBodyTilt, c.bodyTiltDb); set (scOddEven, c.oddEvenDb); set (scTransient, c.transientMs);
+    set (scSat, c.saturation ? 1.f : 0.f); set (scDrive, c.driveDb); set (scFType, (float) (int) c.filter);
+    set (scCutoff, c.cutoffHz); set (scRes, c.resonance * 100); set (scKey, c.keyTrack * 100);
+    set (scAttack, c.attackMs); set (scRelease, c.releaseMs); set (scLevel, c.levelDb);
     return a;
 }
 } // namespace xp
