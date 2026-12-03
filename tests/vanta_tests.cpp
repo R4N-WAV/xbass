@@ -349,7 +349,7 @@ int main()
         double worst = 0;
         const auto& Z = v.layerModes (0);
         const size_t a = (size_t) (0.1 * fs), N = 8192; const double tc = (double) (a + N / 2) / fs;
-        const double cal = std::pow (10.0, 0.0);
+        const double cal = std::pow (10.0, p.outputDb / 20.0);   // preset output trim
         for (int k = 0; k < 8; ++k)
         {
             const double pred = std::abs (cplx (v.sensingRe()[k], v.sensingIm()[k]) * cplx (Z.re[k], Z.im[k])) * std::exp (-v.modeSigma (k) * tc) * v.layerCal (0) * cal;

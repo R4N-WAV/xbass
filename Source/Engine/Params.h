@@ -59,7 +59,7 @@ struct VantaParams
 struct VantaInternal
 {
     vanta::Sensing sensing = vanta::Sensing::magnetic;
-    double crossoverHz = 110.0;
+    double crossoverHz = 130.0;   // chosen from `xrender --crossover` (70-160 Hz candidates; Documentation/VALIDATION.md)
     bool tension = true, settle = true, noise = true, drive = true;
 };
 

@@ -1,17 +1,22 @@
-// xrender - Phase 3 sound proof-of-concept harness.
-// Renders every factory patch over a deterministic bass phrase at 44.1 and 48 kHz, writes 24-bit WAVs,
-// A/B variants for open routing questions, and a metrics report (Markdown) with the exact settings used.
+// xrender - VANTA render and measurement harness (spec 18: repeatable test set with reproducible metadata).
 //
-// usage: xrender <outdir>
-//        xrender --compare <outdir>   old-vs-new engine pairs + SCME ablation set (level-matched WAVs + report)
+// usage: xrender <outdir>            render pack (WAV) + RENDER_REPORT.md (matrix metrics, every setting recorded)
+//        xrender --level             measure each factory preset's loudness on the riff, print the kPresetLevel table
+//        xrender --crossover         evaluate crossover candidates (spec 10.2) for sub preservation and density
+//        xrender --sensing           compare displacement / velocity / magnetic sensing (spec 5.1)
 #include "RenderUtil.h"
-#include <chrono>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
 
 namespace fs = std::filesystem;
+using namespace xe;
+
+#ifndef X_BUILD_ID
+#define X_BUILD_ID __DATE__ " " __TIME__
+#endif
 
 static std::string slug (std::string s)
 {
@@ -19,218 +24,248 @@ static std::string slug (std::string s)
     return s;
 }
 
-// ----------------------------------------------------------------------------------------------- --compare
-namespace cmp
-{
-// A short musical riff (100 BPM eighths): repeated notes at different velocities (velocity response), an octave
-// pop, a held note, an overlapping B1 -> D2 (legato/glide on presets that use it) and a long low E to hear decay.
-std::vector<xt::Note> riff()
+// A bass riff (100 BPM eighths): repeated notes at different velocities, an octave, a held note, an overlap, a long low E.
+static std::vector<xt::Note> riff()
 {
     return { { 0.00, 0.25, 28, 1.00f }, { 0.30, 0.55, 28, 0.55f }, { 0.60, 0.80, 40, 0.80f }, { 0.90, 1.15, 28, 0.60f },
              { 1.20, 1.70, 31, 0.90f }, { 1.80, 2.05, 33, 0.85f }, { 2.10, 2.35, 33, 0.50f }, { 2.40, 2.75, 35, 0.90f },
              { 2.65, 3.00, 38, 0.80f }, { 3.00, 4.00, 28, 1.00f } };
 }
-constexpr double kRiffSeconds = 4.8, kFs = 48000.0;
+constexpr double kRiffSeconds = 4.8;
 
-// highest 100 ms RMS (the measure the factory presets are levelled with), in dB
-double shortTermMaxDb (const xt::Stereo& s)
+static double shortTermMaxDb (const xt::Stereo& s)   // highest 100 ms RMS
 {
     double best = 0; const size_t w = (size_t) (0.1 * s.fs);
     for (size_t a = 0; a + w < s.l.size(); a += w / 10)
     {
-        double e = 0; for (size_t i = a; i < a + w; ++i) e += 0.5 * ((double) s.l[i] * s.l[i] + (double) s.r[i] * s.r[i]);
+        double e = 0; for (size_t i = a; i < a + w; ++i) e += (double) s.l[i] * s.l[i];
         best = std::max (best, e / (double) w);
     }
     return 10 * std::log10 (std::max (best, 1e-20));
 }
 
-xt::Stereo levelTo (xt::Stereo s, double targetDb)
+static double peakDb (const std::vector<float>& x) { double p = 0; for (float v : x) p = std::max (p, (double) std::abs (v)); return 20 * std::log10 (std::max (p, 1e-20)); }
+static double rmsDb (const std::vector<float>& x, size_t a, size_t b)
 {
-    const float g = (float) std::pow (10.0, (targetDb - shortTermMaxDb (s)) / 20.0);
-    for (auto* ch : { &s.l, &s.r }) for (auto& x : *ch) x *= g;
-    return s;
+    double s = 0; b = std::min (b, x.size()); for (size_t i = a; i < b; ++i) s += (double) x[i] * x[i];
+    return 10 * std::log10 (std::max (1e-30, s / (double) std::max<size_t> (1, b - a)));
+}
+static double toneDb (const std::vector<float>& x, size_t a, size_t N, double fs, double f)
+{
+    double re = 0, im = 0, ws = 0; const double w = kTwoPi * f / fs;
+    for (size_t i = 0; i < N && a + i < x.size(); ++i)
+    { const double h = 0.5 - 0.5 * std::cos (kTwoPi * (double) i / (double) (N - 1)); re += h * x[a + i] * std::cos (w * (double) i); im -= h * x[a + i] * std::sin (w * (double) i); ws += h; }
+    return 20 * std::log10 (std::max (1e-20, 2 * std::sqrt (re * re + im * im) / ws));
+}
+static double bandShareDb (const std::vector<float>& x, size_t a, size_t N, double fs, double fLo)
+{
+    std::vector<std::complex<double>> b (N);
+    for (size_t i = 0; i < N; ++i) b[i] = (a + i < x.size() ? x[a + i] : 0.0f) * (0.5 - 0.5 * std::cos (kTwoPi * (double) i / (double) (N - 1)));
+    xt::fft (b); double hi = 0, tot = 0;
+    for (size_t k = 1; k < N / 2; ++k) { tot += std::norm (b[k]); if ((double) k * fs / (double) N >= fLo) hi += std::norm (b[k]); }
+    return 10 * std::log10 (std::max (hi, 1e-30) / std::max (tot, 1e-30));
+}
+static double centroidHz (const std::vector<float>& x, size_t a, size_t N, double fs)
+{
+    std::vector<std::complex<double>> b (N);
+    for (size_t i = 0; i < N; ++i) b[i] = (a + i < x.size() ? x[a + i] : 0.0f) * (0.5 - 0.5 * std::cos (kTwoPi * (double) i / (double) (N - 1)));
+    xt::fft (b); double num = 0, den = 0;
+    for (size_t k = 1; k < N / 2; ++k) { const double p = std::norm (b[k]); num += p * (double) k * fs / (double) N; den += p; }
+    return num / std::max (den, 1e-30);
+}
+// T60 of the fundamental from its level at 0.25 s and 0.75 s (held note)
+static double fundT60 (const std::vector<float>& x, double fs, double f0)
+{
+    const size_t N = (size_t) (8192.0 * fs / 48000.0);   // same window length in seconds at every rate
+    const double a = toneDb (x, (size_t) (0.25 * fs), N, fs, f0), b = toneDb (x, (size_t) (0.75 * fs), N, fs, f0);
+    return a > b ? 60.0 * 0.5 / (a - b) : 99.0;
 }
 
-void append (xt::Stereo& dst, const xt::Stereo& src, double gapSeconds)
+static void patchLine (std::ostream& md, const Patch& p)
 {
-    dst.fs = src.fs;
-    dst.l.insert (dst.l.end(), src.l.begin(), src.l.end()); dst.r.insert (dst.r.end(), src.r.begin(), src.r.end());
-    dst.l.insert (dst.l.end(), (size_t) (gapSeconds * src.fs), 0.0f); dst.r.insert (dst.r.end(), (size_t) (gapSeconds * src.fs), 0.0f);
+    const auto& v = p.vt;
+    md << std::setprecision (3) << "sustain " << v.sustainS << " s, damping " << v.damping << ", stiffness " << v.stiffness << "e-4, tension " << v.tension
+       << ", settle " << v.settle << " / " << v.settleMs << " ms, pluck " << v.pluck << ", contact " << v.contact << ", strike " << v.strike
+       << ", dynamics " << v.dynamics << ", vel tone " << v.velTone << ", noise " << v.noiseDb << " dB, pickup " << v.pickup << " / width " << v.pickupWidth
+       << " / tone " << v.pickupToneHz << " Hz, drive " << v.driveDb << " dB, release " << v.releaseMs << " ms, level " << v.levelDb << " dB, output "
+       << p.outputDb << " dB, macros W/B/M " << p.weight << "/" << p.bite << "/" << p.motion << ", " << (p.poly ? "poly" : "mono")
+       << (p.legato ? " legato" : "") << ", glide " << p.glideMs << " ms";
 }
 
-const xe::FactoryPreset& find (const std::vector<xe::FactoryPreset>& all, const std::string& name)
+static const char* qName (Quality q) { return q == Quality::eco ? "Eco" : q == Quality::normal ? "Normal" : "High"; }
+
+// ------------------------------------------------------------------------------------------------ --level
+static int level()
 {
-    for (auto& p : all) if (p.name == name) return p;
-    return all.front();
-}
-
-double peakDb (const xt::Stereo& s)
-{
-    double pk = 0; for (size_t i = 0; i < s.l.size(); ++i) pk = std::max ({ pk, (double) std::abs (s.l[i]), (double) std::abs (s.r[i]) });
-    return 20 * std::log10 (std::max (pk, 1e-20));
-}
-
-int run (const fs::path& out)
-{
-    fs::create_directories (out);
-    const auto all = xe::makeFactoryPresets();
-    // One loudness target for every file (short-term max, the measure the presets are levelled with), chosen so
-    // that no file peaks above -1 dBFS after levelling: equal loudness everywhere and no clipping.
-    struct Item { std::string name; xe::Patch patch; };
-    std::vector<Item> items;
-    for (const auto* n : { "Warm Circuit", "Modal Finger", "Pick Attack", "Steel Pick", "Split Jaw", "Thumb Pop",
-                           "Low Signal", "Fretless Line", "Bedrock", "Muted Dub", "Alloy", "Iron Strings" })
-        items.push_back ({ n, find (all, n).patch });
-    for (int a = 0; a < 7; ++a)
+    const auto all = makeFactoryPresets();
+    const double target = -16.0;   // short-term max (100 ms RMS) on the riff, dBFS
+    std::printf ("preset short-term max (current trim) -> trim for %.1f dBFS\n", target);
+    std::string table = "{ ";
+    for (size_t i = 0; i < all.size(); ++i)
     {
-        auto p = find (all, "Steel Pick").patch;
-        const bool ex[7] = { false, true, false, false, true, true, true }, hs[7] = { false, false, true, false, true, true, false },
-                   nl[7] = { false, false, false, true, true, true, true }, ih[7] = { false, false, false, false, true, false, true };
-        p.ablate = { ex[a], hs[a], nl[a], ih[a] };
-        items.push_back ({ std::string ("ablation ") + (char) ('A' + a), p });
+        Patch p = all[i].patch; p.outputDb = 0.0f;
+        const auto s = xt::renderPhrase (p, riff(), 48000, kRiffSeconds);
+        const double st = shortTermMaxDb (s), trim = target - st;
+        std::printf ("  %-16s %6.2f dBFS -> %+.2f dB (peak after trim %.2f dBFS)\n", all[i].name.c_str(), st, trim, peakDb (s.l) + trim);
+        std::ostringstream o; o << std::fixed << std::setprecision (2) << trim << "f";
+        table += o.str() + (i + 1 < all.size() ? ", " : " }");
     }
-    double target = -12.0, worstCrest = 0;
-    for (const auto& it : items)
-    {
-        const auto s = xt::renderPhrase (it.patch, riff(), kFs, kRiffSeconds);
-        worstCrest = std::max (worstCrest, peakDb (s) - shortTermMaxDb (s));
-    }
-    target = std::min (target, -1.0 - worstCrest);
-    std::ofstream md (out / "COMPARE.md");
-    md << std::fixed << std::setprecision (1);
-    md << "# Old engine vs new engine — listening files (generated by `xrender --compare`)\n\n"
-          "Every file uses the same riff (E1 repeated at different velocities, octave pop, G1, A1 repeated soft, B1 sliding into D2, long E1), "
-          "48 kHz, rendered offline by the same engine code as the plugin, then level-matched to the same short-term loudness "
-          "(max 100 ms RMS = " << target << " dBFS) so louder never sounds 'better'.\n\n"
-          "## Pairs: first half = OLD (Classic engine), second half = NEW (SCME engine)\n\n"
-          "| file | old (Classic) | new (SCME) | what to listen for |\n|---|---|---|---|\n";
-
-    struct Pair { const char* file; const char* oldName; const char* newName; const char* listen; };
-    const Pair pairs[] = {
-        { "01_round_warm-circuit_vs_modal-finger", "Warm Circuit", "Modal Finger", "everyday round bass: attack that is brighter than the body and settles; softer notes are darker, not just quieter" },
-        { "02_picked_pick-attack_vs_steel-pick",   "Pick Attack",  "Steel Pick",   "picked articulation: a filter envelope vs a stiff, bridge-plucked string" },
-        { "03_hard_split-jaw_vs_thumb-pop",        "Split Jaw",    "Thumb Pop",    "aggression: drive on a static spectrum vs a hard, fast-settling strike" },
-        { "04_long_low-signal_vs_fretless-line",   "Low Signal",   "Fretless Line", "sustain and the B1 to D2 slide: the modes glide, they are not restarted" },
-        { "05_deep_bedrock_vs_muted-dub",          "Bedrock",      "Muted Dub",    "weight: a pure sine sub vs a palm-muted string" },
-        { "06_metal_alloy_vs_iron-strings",        "Alloy",        "Iron Strings", "metallic colour: FM sidebands vs stretched (inharmonic) string partials" },
-    };
-    xt::Stereo tour;
-    for (const auto& pr : pairs)
-    {
-        const auto o = levelTo (xt::renderPhrase (find (all, pr.oldName).patch, riff(), kFs, kRiffSeconds), target);
-        const auto n = levelTo (xt::renderPhrase (find (all, pr.newName).patch, riff(), kFs, kRiffSeconds), target);
-        xt::Stereo pair; append (pair, o, 0.8); append (pair, n, 0.0);
-        xt::writeWav24 ((out / (std::string (pr.file) + ".wav")).string(), pair);
-        append (tour, pair, 1.5);
-        md << "| `" << pr.file << "` | " << pr.oldName << " | " << pr.newName << " | " << pr.listen << " |\n";
-    }
-    xt::writeWav24 ((out / "00_tour_all_pairs.wav").string(), tour);
-    md << "\n`00_tour_all_pairs.wav` plays all six pairs in this order (1.5 s gap between pairs, 0.8 s between old and new).\n\n";
-
-    // ---- ablation (research paper 13.7): what each SCME subsystem contributes, on Steel Pick
-    md << "## Ablation: what each part of SCME adds (`07_ablation_A_to_G`)\n\n"
-          "Steel Pick, same riff, seven versions in a row (0.8 s gaps), each level-matched:\n\n";
-    struct Abl { char tag; const char* what; xe::ScmeAblation a; bool inh; };
-    const Abl abl[] = {
-        { 'A', "modal synthesis only (neutral 1/k spectrum, no tilt movement, no saturation)", { false, false, false, false }, false },
-        { 'B', "+ pluck/pickup excitation",                                                  { true,  false, false, false }, false },
-        { 'C', "+ harmonic-state controller (modal + controller, no excitation shaping)",    { false, true,  false, false }, false },
-        { 'D', "+ shared nonlinearity (modal + saturation only)",                            { false, false, true,  false }, false },
-        { 'E', "complete SCME",                                                              { true,  true,  true,  true  }, true  },
-        { 'F', "complete SCME without inharmonicity",                                        { true,  true,  true,  false }, false },
-        { 'G', "complete SCME without the dynamic tilt (harmonic state off)",                { true,  false, true,  true  }, true  },
-    };
-    xt::Stereo ablation;
-    md << "| part | version |\n|---|---|\n";
-    for (const auto& x : abl)
-    {
-        auto p = find (all, "Steel Pick").patch;
-        p.ablate = x.a; p.ablate.inharmonicity = x.inh;   // same switches as the levelling pass above
-        const auto s = levelTo (xt::renderPhrase (p, riff(), kFs, kRiffSeconds), target);
-        append (ablation, s, 0.8);
-        xt::writeWav24 ((out / (std::string ("ablation_") + x.tag + ".wav")).string(), s);
-        md << "| " << x.tag << " | " << x.what << " |\n";
-    }
-    xt::writeWav24 ((out / "07_ablation_A_to_G.wav").string(), ablation);
-    md << "\nThe plugin always runs version E. A, B, C, D, F and G exist only for this comparison (research paper 13.7).\n";
-    std::printf ("wrote %s\n", (out / "COMPARE.md").string().c_str());
+    std::printf ("kPresetLevel = %s\n", table.c_str());
     return 0;
 }
-} // namespace cmp
 
+// ------------------------------------------------------------------------------------------------ --crossover
+static int crossover()
+{
+    std::printf ("crossover | fundamental change 0->36 dB drive (notes 23/28/33/40/45, dB) | upper density gain (>1.5 kHz, dB, mean)\n");
+    for (double fc : { 70.0, 90.0, 110.0, 130.0, 160.0 })
+    {
+        double worst = 0, dens = 0; std::string row;
+        for (int note : { 23, 28, 33, 40, 45 })
+        {
+            double f[2], d[2];
+            for (int i = 0; i < 2; ++i)
+            {
+                Patch p = makeFactoryPresets().front().patch;
+                p.internal.crossoverHz = fc; p.internal.tension = false; p.internal.noise = false; p.vt.driveDb = i == 0 ? 0.0f : 36.0f;
+                const auto s = xt::renderPhrase (p, { { 0.0, 1.0, note, 1.0f } }, 48000, 1.0);
+                f[i] = toneDb (s.l, 4800, 32768, 48000, noteToHz (note)); d[i] = bandShareDb (s.l, 4800, 32768, 48000, 1500);
+            }
+            worst = std::max (worst, std::abs (f[1] - f[0])); dens += (d[1] - d[0]) / 5.0;
+            char b[32]; std::snprintf (b, sizeof b, " %+.2f", f[1] - f[0]); row += b;
+        }
+        std::printf ("%6.0f Hz |%s (worst %.2f) | %+.1f\n", fc, row.c_str(), worst, dens);
+    }
+    return 0;
+}
+
+// ------------------------------------------------------------------------------------------------ --sensing
+static int sensing()
+{
+    std::printf ("sensing      | RMS 0.6 s (dB) | centroid (Hz) | share > 2 kHz (dB) | note 40, v 0.9, default preset, drive/tension/noise off\n");
+    for (int s = 0; s < 3; ++s)
+    {
+        Patch p = makeFactoryPresets().front().patch;
+        p.internal.sensing = (vanta::Sensing) s; p.internal.drive = false; p.internal.tension = false; p.internal.noise = false;
+        const auto x = xt::renderPhrase (p, { { 0.0, 1.0, 40, 0.9f } }, 48000, 0.6);
+        std::printf ("%-12s | %14.2f | %13.0f | %18.1f\n", s == 0 ? "displacement" : s == 1 ? "velocity" : "magnetic", rmsDb (x.l, 0, x.l.size()),
+                     centroidHz (x.l, 0, 16384, 48000), bandShareDb (x.l, 0, 16384, 48000, 2000));
+    }
+    return 0;
+}
+
+// ------------------------------------------------------------------------------------------------ render pack
 int main (int argc, char** argv)
 {
-    if (argc > 2 && std::string (argv[1]) == "--compare") return cmp::run (argv[2]);
+    if (argc > 1 && std::string (argv[1]) == "--level") return level();
+    if (argc > 1 && std::string (argv[1]) == "--crossover") return crossover();
+    if (argc > 1 && std::string (argv[1]) == "--sensing") return sensing();
     const fs::path out = argc > 1 ? argv[1] : "audio_tests";
     fs::create_directories (out / "renders");
+    const auto presets = makeFactoryPresets();
     std::ofstream md (out / "RENDER_REPORT.md");
     md << std::fixed << std::setprecision (2);
-    md << "# X - Phase 3 render report (generated by `xrender`)\n\n"
-          "Phrase: A1 0.00-0.85 s, A1 1.00-1.25 s, C2 1.40-2.25 s, G1 2.15-3.00 s (overlaps C2: legato/glide), E1 3.20-4.70 s; 5.5 s total.\n"
-          "Block size 256 with sample-accurate event splits. 24-bit stereo WAV. Metrics on the full file.\n\n"
-          "- **peak / RMS** dBFS. **DC** = mean sample value. **low side/mid** = side vs mid energy < 120 Hz (more negative = more mono-safe).\n"
-          "- **mono loss** = low-band energy lost when summed to mono (0 dB = none). **max step** = largest sample-to-sample jump (click indicator; context-dependent).\n"
-          "- **x realtime** = render speed on this machine (one core) relative to real time.\n\n";
+    md << "# VANTA render report (generated by `xrender`)\n\n"
+          "Build: `" << X_BUILD_ID << "`. Engine: VANTA (one engine). Block size 256 with sample-accurate event splits; 24-bit WAV; "
+          "contact-noise seeds are deterministic (per voice and strike number), so every file is bit-reproducible from this report.\n\n";
 
-    const auto presets = xe::makeFactoryPresets();
-    for (double sr : { 48000.0, 44100.0 })
-    {
-        fs::create_directories (out / "renders" / std::to_string ((int) sr));
-        md << "## " << (int) sr << " Hz\n\n| # | preset | family | peak | RMS | DC | low side/mid | mono loss | max step | x realtime |\n|---|---|---|---|---|---|---|---|---|---|\n";
-        int idx = 1;
-        for (const auto& pr : presets)
+    // ---- 1. riff per preset at 48 kHz (all qualities for the first preset)
+    md << "## 1. Riff per preset (48 kHz)\n\nRiff: E1 x2 (v 1.0 / 0.55), E2, E1, G1 (held), A1 x2 (v 0.85 / 0.5), B1 -> D2 (overlap), long E1.\n\n"
+          "| preset | quality | peak dBFS | short-term max dBFS | crest (peak - st) dB | file |\n|---|---|---|---|---|---|\n";
+    for (const auto& pr : presets)
+        for (auto q : { Quality::eco, Quality::normal, Quality::high })
         {
-            const auto t0 = std::chrono::steady_clock::now();
-            const auto s = xt::renderPhrase (pr.patch, xt::demoPhrase(), sr, 5.5);
-            const double secs = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
-            const auto m = xt::measure (s);
-            std::ostringstream name; name << std::setw (2) << std::setfill ('0') << idx << "_" << slug (pr.name) << ".wav";
-            xt::writeWav24 ((out / "renders" / std::to_string ((int) sr) / name.str()).string(), s);
-            md << "| " << idx << " | " << pr.name << " | " << pr.category << " | " << m.peakDb << " | " << m.rmsDb << " | "
-               << std::setprecision (5) << m.dc << std::setprecision (2) << " | " << m.lowSideRatioDb << " | " << m.monoLowLossDb
-               << " | " << std::setprecision (3) << m.maxJump << std::setprecision (2) << " | " << 5.5 / secs << " |\n";
-            ++idx;
+            if (q != pr.patch.quality && &pr != &presets.front()) continue;
+            Patch p = pr.patch; p.quality = q;
+            const auto s = xt::renderPhrase (p, riff(), 48000, kRiffSeconds);
+            const std::string file = "riff_" + slug (pr.name) + "_" + slug (qName (q)) + ".wav";
+            xt::writeWav24 ((out / "renders" / file).string(), s);
+            const double pk = peakDb (s.l), st = shortTermMaxDb (s);
+            md << "| " << pr.name << " | " << qName (q) << " | " << pk << " | " << st << " | " << pk - st << " | `" << file << "` |\n";
         }
+    md << "\nPreset settings (source of truth: `Source/Engine/FactoryPresets.h`):\n\n";
+    for (const auto& pr : presets) { md << "- **" << pr.name << "** (" << pr.category << "): "; patchLine (md, pr.patch); md << "\n"; }
+
+    // ---- 2. note x velocity matrix (measurements; held 1 s notes, default preset), all rates
+    md << "\n## 2. Note x velocity matrix (Foundation, held 1.0 s, Normal)\n\n"
+          "fund = fundamental level at 0.1 s (dBFS); RMS over 1 s; crest = peak - RMS; centroid of the first 170 ms; upper = energy above 1 kHz re total (first 170 ms); "
+          "T60 = fundamental decay measured 0.25 -> 0.75 s.\n\n";
+    for (double fs : { 44100.0, 48000.0, 96000.0 })
+    {
+        md << std::setprecision (2) << "### " << (int) fs << " Hz\n\n| note | vel | peak | RMS | crest | fund | centroid Hz | upper dB | T60 s |\n|---|---|---|---|---|---|---|---|---|\n";
+        for (int note : { 23, 28, 35, 40, 47, 52, 59, 64 })
+            for (float v : { 0.3f, 0.65f, 1.0f })
+            {
+                if (fs != 48000.0 && v != 0.65f) continue;
+                const auto s = xt::renderPhrase (presets.front().patch, { { 0.0, 1.0, note, v } }, fs, 1.0);
+                const double pk = peakDb (s.l), r = rmsDb (s.l, 0, s.l.size());
+                md << "| " << note << " | " << v << " | " << pk << " | " << r << " | " << pk - r << " | " << toneDb (s.l, (size_t) (0.1 * fs), (size_t) (4096.0 * fs / 48000.0), fs, noteToHz (note))
+                   << " | " << std::setprecision (0) << centroidHz (s.l, 0, fs > 50000 ? 16384 : 8192, fs) << std::setprecision (2) << " | " << bandShareDb (s.l, 0, fs > 50000 ? 16384 : 8192, fs, 1000)
+                   << " | " << fundT60 (s.l, fs, noteToHz (note)) << " |\n";
+            }
         md << "\n";
     }
 
-    // ---- A/B 1: drive routing on the aggressive patch (open question Q-06)
-    md << "## A/B renders\n\n";
+    // ---- 3. articulation and behaviour files (48 kHz)
+    md << "## 3. Behaviour renders (48 kHz, Foundation unless stated)\n\n| file | what | measurement |\n|---|---|---|\n";
+    auto write = [&] (const std::string& file, const Patch& p, const std::vector<xt::Note>& n, double secs, const std::string& what, std::function<std::string (const xt::Stereo&)> meas)
     {
-        auto p = presets[6].patch;   // Split Jaw
-        for (auto route : { xe::DriveRoute::split, xe::DriveRoute::fullBand })
+        const auto s = xt::renderPhrase (p, n, 48000, secs);
+        xt::writeWav24 ((out / "renders" / file).string(), s);
+        md << "| `" << file << "` | " << what << " | " << meas (s) << " |\n";
+    };
+    const Patch base = presets.front().patch;
+    write ("repeat_overlap_a1.wav", base, { { 0.0, 0.2, 33, 1.0f }, { 0.25, 0.45, 33, 0.7f }, { 0.5, 0.7, 33, 0.85f }, { 0.75, 2.5, 33, 0.6f } }, 3.0,
+           "repeated A1, each strike a new layer, old tails ring on", [] (const xt::Stereo& s) { return "peak " + std::to_string (peakDb (s.l)).substr (0, 6) + " dBFS"; });
+    write ("fast_sequence.wav", base, { { 0.0, 0.1, 28, 0.9f }, { 0.1, 0.2, 31, 0.7f }, { 0.2, 0.3, 33, 0.8f }, { 0.3, 0.4, 35, 0.6f }, { 0.4, 0.5, 40, 1.0f }, { 0.5, 0.6, 35, 0.6f }, { 0.6, 1.4, 28, 0.9f } }, 2.0,
+           "16th notes at 150 BPM, mono fret changes", [] (const xt::Stereo& s) { return "peak " + std::to_string (peakDb (s.l)).substr (0, 6) + " dBFS"; });
+    { Patch p = presets[4].patch; write ("slide_fretless.wav", p, { { 0.0, 0.8, 28, 0.9f }, { 0.6, 1.6, 40, 0.9f }, { 1.4, 2.6, 35, 0.9f } }, 3.2, "legato slides (Fretless Glide)", [] (const xt::Stereo&) { return std::string ("-"); }); }
+    for (float pl : { 0.06f, 0.15f, 0.23f, 0.35f, 0.5f })
+    {
+        Patch p = base; p.vt.pluck = pl;
+        std::ostringstream f; f << "pluck_" << (int) (pl * 100) << ".wav";
+        write (f.str(), p, { { 0.0, 1.0, 33, 0.9f } }, 1.2, "pluck position " + std::to_string ((int) (pl * 100)) + " %",
+               [] (const xt::Stereo& s) { std::ostringstream o; o << std::fixed << std::setprecision (2) << "RMS " << rmsDb (s.l, 0, s.l.size()) << " dB, centroid " << std::setprecision (0) << centroidHz (s.l, 0, 8192, 48000) << " Hz"; return o.str(); });
+    }
+    for (float q : { 0.04f, 0.1f, 0.155f, 0.25f, 0.35f })
+    {
+        Patch p = base; p.vt.pickup = q;
+        std::ostringstream f; f << "pickup_" << (int) (q * 1000) << ".wav";
+        write (f.str(), p, { { 0.0, 1.0, 33, 0.9f } }, 1.2, "pickup position " + std::to_string (q).substr (0, 5),
+               [] (const xt::Stereo& s) { std::ostringstream o; o << std::fixed << std::setprecision (2) << "RMS " << rmsDb (s.l, 0, s.l.size()) << " dB, centroid " << std::setprecision (0) << centroidHz (s.l, 0, 8192, 48000) << " Hz"; return o.str(); });
+    }
+    for (float d : { 0.0f, 12.0f, 24.0f, 36.0f })
+    {
+        Patch p = base; p.vt.driveDb = d;
+        std::ostringstream f; f << "drive_" << (int) d << "db.wav";
+        write (f.str(), p, { { 0.0, 1.0, 28, 1.0f }, { 1.2, 2.2, 40, 1.0f } }, 2.5, "drive " + std::to_string ((int) d) + " dB (E1, E2)",
+               [] (const xt::Stereo& s) { std::ostringstream o; o << std::fixed << std::setprecision (2) << "E1 fundamental " << toneDb (s.l, 4800, 16384, 48000, noteToHz (28)) << " dBFS, share > 1.5 kHz " << bandShareDb (s.l, 4800, 16384, 48000, 1500) << " dB"; return o.str(); });
+    }
+    for (float v : { 0.2f, 0.5f, 0.8f, 1.0f })
+    {
+        std::ostringstream f; f << "velocity_" << (int) (v * 100) << ".wav";
+        write (f.str(), base, { { 0.0, 1.0, 33, v } }, 1.2, "velocity " + std::to_string (v).substr (0, 4),
+               [] (const xt::Stereo& s) { std::ostringstream o; o << std::fixed << std::setprecision (2) << "RMS " << rmsDb (s.l, 0, s.l.size()) << " dB, upper (>1 kHz) " << bandShareDb (s.l, 0, 4096, 48000, 1000) << " dB"; return o.str(); });
+    }
+    {
+        Patch p = base;
+        std::vector<xt::Note> n { { 0.0, 2.0, 33, 0.9f } };
+        write ("bend_reference.wav", p, n, 2.2, "held A1 (bend test reference; bends are covered by xtests 3.4)", [] (const xt::Stereo&) { return std::string ("-"); });
+    }
+    // ---- 4. aliasing table (spec 10.4)
+    md << "\n## 4. Aliasing (A4 440 Hz, bright strike, 24 dB drive, harmonic-to-alias ratio 20 Hz - 20 kHz)\n\n| quality | 48 kHz | 44.1 kHz |\n|---|---|---|\n";
+    for (auto q : { Quality::eco, Quality::normal, Quality::high })
+    {
+        Patch p = base; p.internal.tension = false; p.internal.noise = false; p.vt.stiffness = 0; p.vt.driveDb = 24; p.vt.contact = 1; p.vt.pluck = 0.06f;
+        p.vt.pickup = 0.06f; p.vt.strike = 0.6f; p.vt.sustainS = 8; p.vt.damping = 0; p.vt.settle = 0; p.quality = q;
+        md << "| " << qName (q);
+        for (double fs : { 48000.0, 44100.0 })
         {
-            p.route = route;
-            const auto s = xt::renderPhrase (p, xt::demoPhrase(), 48000, 5.5);
-            const auto m = xt::measure (s);
-            const std::string n = route == xe::DriveRoute::split ? "ab_route_split.wav" : "ab_route_fullband.wav";
-            xt::writeWav24 ((out / "renders" / n).string(), s);
-            md << "- `" << n << "` (Split Jaw, routing " << (route == xe::DriveRoute::split ? "split" : "full-band")
-               << "): peak " << m.peakDb << " dBFS, RMS " << m.rmsDb << " dBFS\n";
+            const auto s = xt::renderPhrase (p, { { 0.0, 2.0, 69, 1.0f } }, fs, 2.0);
+            md << " | " << xt::harmonicToAliasDb (s.l, (size_t) (0.5 * fs), fs, noteToHz (69));
         }
+        md << " |\n";
     }
-
-    // ---- A/B 2: aliasing vs quality mode (open question Q-07). Steady C5 saw, 24 dB tanh drive, full-band.
-    md << "\n### Aliasing vs quality (saw C5 523 Hz, 24 dB tanh drive, full-band, filter open, 48 kHz)\n\n"
-          "| quality | harmonic-to-alias ratio (dB, higher = cleaner) | x realtime |\n|---|---|---|\n";
-    for (auto q : { xe::Quality::eco, xe::Quality::standard, xe::Quality::high })
-    {
-        xe::Patch p;
-        p.a = { xe::Wave::saw, 0, 0, 0, -6 }; p.b.levelDb = -96; p.subLevelDb = -96;
-        p.cutoffHz = 20000; p.resonance = 0; p.keyTrack = 0; p.filter = xe::FilterType::lp12;
-        p.driveDb = 24; p.driveShape = 0; p.route = xe::DriveRoute::fullBand; p.quality = q;
-        p.amp = { 1, 10, 1.0f, 50 };
-        const auto t0 = std::chrono::steady_clock::now();
-        const auto s = xt::renderPhrase (p, { { 0.0, 2.5, 72, 1.0f } }, 48000, 2.5);
-        const double secs = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
-        const double r = xt::harmonicToAliasDb (s.l, 24000, 48000, xe::noteToHz (72));
-        const char* qn = q == xe::Quality::eco ? "Eco (plain tanh)" : q == xe::Quality::standard ? "Standard (ADAA-1)" : "High (ADAA-1 + 2x)";
-        md << "| " << qn << " | " << r << " | " << 2.5 / secs << " |\n";
-        xt::writeWav24 ((out / "renders" / ("ab_alias_" + slug (qn).substr (0, 4) + ".wav")).string(), s);
-    }
-
-    // ---- exact patch settings for reproducibility
-    md << "\n## Patch settings\n\nSource of truth: `Source/Engine/FactoryPresets.h` (each preset also stores its macro mapping). Renders use the preset's default macro positions (Weight 50 %, Bite 30 %, Motion 0 %).\n";
     std::printf ("wrote %s\n", (out / "RENDER_REPORT.md").string().c_str());
     return 0;
 }

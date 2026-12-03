@@ -106,6 +106,16 @@ private:
     // per-sample interpolators
     float g = 1, gInc = 0, mk = 1, mkInc = 0, lev = 1, levInc = 0;
     vanta::SplitBandDrive drive;
+    struct TableKey
+    {
+        double f0, t60, damp, mute, B, settle, pickup, width, tone; int sensing; bool settleOn;
+        bool sameExceptPitch (const TableKey& o) const noexcept
+        {
+            return t60 == o.t60 && damp == o.damp && mute == o.mute && B == o.B && settle == o.settle && pickup == o.pickup
+                && width == o.width && tone == o.tone && sensing == o.sensing && settleOn == o.settleOn;
+        }
+    };
+    TableKey tableKey {}; bool tablesValid = false;
     int stealFade = 0, stealLen = 1; float stealGain = 1;
     static constexpr int kTail = 64;   // samples rendered after the last layer ends: flushes the 2x stage, block-size independent
     int tailLeft = 0;

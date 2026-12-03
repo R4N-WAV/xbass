@@ -1,5 +1,5 @@
 """Spectrogram contact sheet of the rendered sound pack (visual check; not a substitute for listening).
-usage: python tools/spectrograms.py audio_tests/renders/48000 audio_tests/spectrograms_48k.png   (needs numpy, pillow)"""
+usage: python tools/spectrograms.py audio_tests/renders audio_tests/spectrograms_riffs.png   (needs numpy, pillow)"""
 import sys, glob, wave, os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -13,7 +13,7 @@ def read(p):
     return v.reshape(-1, 2).mean(1), w.getframerate()
 
 def main(src, dst):
-    files = sorted(glob.glob(os.path.join(src, "0*.wav")))
+    files = sorted(glob.glob(os.path.join(src, "riff_*.wav")))
     W, H = 700, 220
     rows = (len(files) + 1) // 2
     sheet = Image.new("RGB", (W * 2 + 30, (H + 34) * rows + 10), (230, 230, 228)); d = ImageDraw.Draw(sheet)

@@ -29,14 +29,15 @@ void VantaVoice::hardReset() noexcept
     for (auto& md : modes) { std::fill (std::begin (md.re), std::end (md.re), 0.0f); std::fill (std::begin (md.im), std::end (md.im), 0.0f); }
     for (auto& l : layers) { l.active = false; l.h = 0.0; l.noiseEnv = 0.0f; l.noiseBp.reset(); }
     drive.reset();
-    gated = false; stealFade = 0; stealGain = 1.0f; ctrlLeft = 0; snap = true; tailLeft = 0;
+    gated = false; stealFade = 0; stealGain = 1.0f; ctrlLeft = 0; snap = true; tailLeft = 0; tablesValid = false;
     tensionDelta = 0.0; muteSigma = muteTarget = 0.0; pendingNote = -1;
 }
 
 void VantaVoice::smoothParams (const VantaEffective& e, bool now) noexcept
 {
     const double c = now ? 0.0 : onePole (0.020, fs, kControlBlock);
-    auto sm = [c] (double& s, double t) { s = t + c * (s - t); };
+    // converged values snap to their target, so an unchanged parameter really is unchanged (tables are then reused)
+    auto sm = [c] (double& s, double t) { s = t + c * (s - t); if (std::abs (s - t) <= 1.0e-9 * std::max (1.0, std::abs (t))) s = t; };
     sm (sT60Low, e.t60Low);
     sm (sDamp, e.damping);
     sm (sPickup, e.pickup);
@@ -48,7 +49,19 @@ void VantaVoice::smoothParams (const VantaEffective& e, bool now) noexcept
 
 void VantaVoice::updateTables (const Patch& p, const VantaEffective& e) noexcept
 {
-    f0 = noteToHz (std::clamp (pitch + bendSm, 0.0, 127.0)) * (1.0 + tensionDelta);
+    const double newF0 = noteToHz (std::clamp (pitch + bendSm, 0.0, 127.0)) * (1.0 + tensionDelta);
+    // Recompute only when something the tables depend on moved (spec 13.5: update only the state that must change).
+    // Pitch counts as unchanged below 1e-7 relative (0.0002 cent): far under audibility and under the float
+    // resolution of the rotation coefficients, so skipping it cannot be heard or measured in the output.
+    const TableKey key { newF0, sT60Low, sDamp, muteSigma, e.inharmonicity, e.settle, sPickup, sWidth, sToneLog, (int) p.internal.sensing, p.internal.settle };
+    if (tablesValid && std::abs (newF0 / tableKey.f0 - 1.0) < 1.0e-7 && key.sameExceptPitch (tableKey))
+    {
+        for (int j = 0; j < kLayers; ++j)
+            if (layers[(size_t) j].active && layers[(size_t) j].h > 0.0) layerCoefficients (j);   // settle still moving
+        return;
+    }
+    tableKey = key; tablesValid = true;
+    f0 = newF0;
     const LossModel lm = lossModel (sT60Low, t60At1kFromDamping (sT60Low, sDamp));
     const double B = std::clamp (e.inharmonicity, 0.0, kMaxInharm);
     const double settleAmt = p.internal.settle ? std::clamp (e.settle, 0.0, 1.0) * kSettleMax : 0.0;
@@ -126,6 +139,7 @@ void VantaVoice::control (const Patch& p, const VantaEffective& e) noexcept
     // ---- parameters, mute
     smoothParams (e, snap);
     muteSigma = muteTarget + onePole (0.003, fs, N) * (muteSigma - muteTarget);
+    if (std::abs (muteSigma - muteTarget) <= 1.0e-9 * std::max (1.0, muteTarget)) muteSigma = muteTarget;
     if (muteTarget == 0.0 && muteSigma < 1.0e-6) muteSigma = 0.0;
 
     // ---- settle states advance; the coefficients of this block use the mid-block value

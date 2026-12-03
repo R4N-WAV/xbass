@@ -14,7 +14,7 @@ namespace xe
 struct FactoryPreset { std::string name, category, description; Patch patch; };
 
 // Output trim per preset (dB), measured: equal short-term loudness on the reference riff.
-inline constexpr float kPresetLevel[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+inline constexpr float kPresetLevel[8] = { -4.10f, -2.10f, -1.04f, -4.06f, -3.14f, -4.55f, -0.29f, -3.21f };
 
 inline std::vector<FactoryPreset> makeFactoryPresets()
 {
