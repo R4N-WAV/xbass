@@ -148,6 +148,8 @@ static void referenceKernel (ModeArrays& L, const float* cr, const float* ci, in
 
 int main()
 {
+    std::setvbuf (stdout, nullptr, _IONBF, 0);   // unbuffered: a crash still shows how far the run got
+    std::printf ("VANTA tests: start\n");
     const double rates[] = { 44100.0, 48000.0, 96000.0 };
 
     // =========================================================== 3. modal state and numerical implementation

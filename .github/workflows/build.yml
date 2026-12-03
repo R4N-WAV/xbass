@@ -33,8 +33,10 @@ jobs:
 
       - name: VANTA engine tests
         run: |
-          build\Release\xtests.exe
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          build\Release\xtests.exe 2>&1 | Out-Host
+          $code = $LASTEXITCODE
+          Write-Host ("xtests exit code: {0} (0x{0:X8})" -f $code)
+          if ($code -ne 0) { exit 1 }
 
       - name: VANTA benchmark (informational, MSVC)
         run: build\Release\xbench.exe
