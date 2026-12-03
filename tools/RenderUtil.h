@@ -3,6 +3,7 @@
 #include "Engine.h"
 #include "FactoryPresets.h"
 #include <complex>
+#include <memory>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -23,7 +24,8 @@ struct Stereo { std::vector<float> l, r; double fs = 48000; };
 // Renders note events with sample-accurate timing, splitting blocks at event positions.
 inline Stereo renderPhrase (const xe::Patch& p, const std::vector<Note>& notes, double fs, double seconds, int block = 256)
 {
-    xe::Engine e; e.setPatch (p); e.prepare (fs);
+    // the engine is ~125 kB: heap, never the stack (MSVC does not overlap sibling scopes in main)
+    auto engineHeap = std::make_unique<xe::Engine>(); xe::Engine& e = *engineHeap; e.setPatch (p); e.prepare (fs);
     struct Ev { long pos; bool on; int note; float vel; };
     std::vector<Ev> ev;
     for (auto& n : notes) { ev.push_back ({ (long) (n.on * fs), true, n.note, n.vel }); ev.push_back ({ (long) (n.off * fs), false, n.note, 0 }); }

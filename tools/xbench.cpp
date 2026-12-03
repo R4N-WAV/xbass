@@ -8,6 +8,7 @@
 #include "FactoryPresets.h"
 #include <algorithm>
 #include <chrono>
+#include <memory>
 #include <cstdio>
 #include <vector>
 
@@ -77,7 +78,8 @@ int main()
                 const double secs = 5.0;
                 const double t = best3 ([&]
                 {
-                    Engine e; e.setPatch (p); e.prepare (fs);
+                    // the engine is ~125 kB: heap, never the stack (MSVC does not overlap sibling scopes in main)
+                    auto eHeap = std::make_unique<Engine>(); Engine& e = *eHeap; e.setPatch (p); e.prepare (fs);
                     for (int v = 0; v < nv; ++v) e.noteOn (28 + 5 * v, 0.9f);
                     std::vector<float> l (512), r (512);
                     const long total = (long) (secs * fs);
@@ -96,7 +98,8 @@ int main()
         std::vector<double> attack, other;
         for (int rep = 0; rep < 20; ++rep)
         {
-            Engine e; e.setPatch (p); e.prepare (48000);
+            // the engine is ~125 kB: heap, never the stack (MSVC does not overlap sibling scopes in main)
+            auto eHeap = std::make_unique<Engine>(); Engine& e = *eHeap; e.setPatch (p); e.prepare (48000);
             float l[64], r[64];
             for (int b = 0; b < 750; ++b)
             {

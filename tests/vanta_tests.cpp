@@ -44,7 +44,8 @@ struct Ev { double t; int type; int note; float v; };   // type 0 on, 1 off, 2 b
 static std::vector<float> renderEv (const Patch& p, std::vector<Ev> ev, double fs, double seconds, int block = 256,
                                     std::function<void (Engine&, long)> perBlock = {})
 {
-    Engine e; e.setPatch (p); e.prepare (fs);
+    // the engine is ~125 kB: heap, never the stack (MSVC does not overlap sibling scopes in main)
+    auto eHeap = std::make_unique<Engine>(); Engine& e = *eHeap; e.setPatch (p); e.prepare (fs);
     std::stable_sort (ev.begin(), ev.end(), [] (const Ev& a, const Ev& b) { return a.t < b.t; });
     const long total = (long) (seconds * fs);
     std::vector<float> l ((size_t) total), r ((size_t) total);
@@ -294,7 +295,8 @@ int main()
         Patch p = linearPatch(); p.vt.settle = 0.0f;
         const double fs = 48000; const int note = 28;
         const auto x = renderEv (p, { { 0.0, 0, note, 1.0f } }, fs, 3.2);
-        Engine e; e.setPatch (p); e.prepare (fs); e.noteOn (note, 1.0f); float l[64], r[64]; e.render (l, r, 64);
+        // the engine is ~125 kB: heap, never the stack (MSVC does not overlap sibling scopes in main)
+        auto eHeap = std::make_unique<Engine>(); Engine& e = *eHeap; e.setPatch (p); e.prepare (fs); e.noteOn (note, 1.0f); float l[64], r[64]; e.render (l, r, 64);
         const auto& v = e.voice (0);
         double worst = 0; std::string diag;
         for (int k : { 0, 5, 11 })
@@ -352,7 +354,8 @@ int main()
         Patch p = linearPatch(); p.vt.settle = 0.0f;
         const double fs = 48000; const int note = 33;
         const auto x = renderEv (p, { { 0.0, 0, note, 1.0f } }, fs, 0.6);
-        Engine e; e.setPatch (p); e.prepare (fs); e.noteOn (note, 1.0f); float l[16], r[16]; e.render (l, r, 1);
+        // the engine is ~125 kB: heap, never the stack (MSVC does not overlap sibling scopes in main)
+        auto eHeap = std::make_unique<Engine>(); Engine& e = *eHeap; e.setPatch (p); e.prepare (fs); e.noteOn (note, 1.0f); float l[16], r[16]; e.render (l, r, 1);
         const auto& v = e.voice (0);
         // after one sample the layer holds z(0) advanced by 1 step; reconstruct predicted amplitudes |C_k z_k| e^{-sigma t}
         double worst = 0;
@@ -423,7 +426,8 @@ int main()
     }
     {   // fresh strike state + retirement policy under rapid repeats
         const double fs = 48000; Patch p = defaultPatch();
-        Engine e; e.setPatch (p); e.prepare (fs);
+        // the engine is ~125 kB: heap, never the stack (MSVC does not overlap sibling scopes in main)
+        auto eHeap = std::make_unique<Engine>(); Engine& e = *eHeap; e.setPatch (p); e.prepare (fs);
         std::vector<float> l ((size_t) fs * 2), r ((size_t) fs * 2);
         int maxLayers = 0; bool settleOk = true; long pos = 0;
         for (int s = 0; s < 10; ++s)
@@ -465,7 +469,8 @@ int main()
     }
     {   // wide legato glide (spec 7.4): continuous decay, no new strike
         const double fs = 48000; Patch p = defaultPatch(); p.legato = true; p.glideMs = 300;
-        Engine e; e.setPatch (p); e.prepare (fs);
+        // the engine is ~125 kB: heap, never the stack (MSVC does not overlap sibling scopes in main)
+        auto eHeap = std::make_unique<Engine>(); Engine& e = *eHeap; e.setPatch (p); e.prepare (fs);
         std::vector<float> l ((size_t) (1.5 * fs)), r (l.size());
         e.noteOn (28, 0.9f); e.render (l.data(), r.data(), (int) (0.4 * fs));
         e.noteOn (52, 0.9f);
@@ -487,7 +492,8 @@ int main()
         const double fs = 48000; Patch p = linearPatch(); p.internal.tension = true; p.vt.tension = 1.0f;
         Patch q = p; q.vt.tension = 0.0f;
         const auto x = renderEv (p, { { 0.0, 0, 28, 1.0f } }, fs, 3.0), y = renderEv (q, { { 0.0, 0, 28, 1.0f } }, fs, 3.0);
-        Engine e; e.setPatch (p); e.prepare (fs); e.noteOn (28, 1.0f);
+        // the engine is ~125 kB: heap, never the stack (MSVC does not overlap sibling scopes in main)
+        auto eHeap = std::make_unique<Engine>(); Engine& e = *eHeap; e.setPatch (p); e.prepare (fs); e.noteOn (28, 1.0f);
         float l[256], r[256]; double sum = 0; int cnt = 0;
         for (int i = 0; i < 240; ++i) { e.render (l, r, 64); const double t = (i + 1) * 64 / fs; if (t >= 0.05 && t <= 0.05 + 8192 / fs) { sum += e.voice (0).tensionOffset(); ++cnt; } }
         const double predCents = 1200 * std::log2 (1 + sum / std::max (1, cnt));
@@ -502,7 +508,8 @@ int main()
                fmt ("onset +%.2f cent (model %.2f), after 2 s +%.2f cent; depth 0 bit-identical to disabled: %s", early, predCents, late, same == 0.0 ? "yes" : "no"));
         // bounded under repeated hard strikes
         Patch hq = defaultPatch(); hq.vt.tension = 1.0f;
-        Engine e2; e2.setPatch (hq); e2.prepare (fs);
+        // the engine is ~125 kB: heap, never the stack (MSVC does not overlap sibling scopes in main)
+        auto e2Heap = std::make_unique<Engine>(); Engine& e2 = *e2Heap; e2.setPatch (hq); e2.prepare (fs);
         double maxD = 0;
         for (int i = 0; i < 12; ++i) { e2.noteOn (28, 1.0f); for (int b = 0; b < 8; ++b) { e2.render (l, r, 256); maxD = std::max (maxD, e2.voice (0).tensionOffset()); } }
         check (maxD <= 2 * kTensionMax + 1e-12, "8.4 tension bounded under repeated hard strikes", fmt ("max offset %.2f cent (bound %.2f)", 1200 * std::log2 (1 + maxD), 1200 * std::log2 (1 + 2 * kTensionMax)));
@@ -664,7 +671,8 @@ int main()
     }
     {   // no allocation on the audio path (spec 13.5)
         Patch p = makeFactoryPresets()[7].patch;
-        Engine e; e.setPatch (p); e.prepare (48000);
+        // the engine is ~125 kB: heap, never the stack (MSVC does not overlap sibling scopes in main)
+        auto eHeap = std::make_unique<Engine>(); Engine& e = *eHeap; e.setPatch (p); e.prepare (48000);
         std::vector<float> l (512), r (512);
         gAllocs = 0; gCountAllocs = true;
         for (int i = 0; i < 400; ++i)
