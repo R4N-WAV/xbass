@@ -12,16 +12,8 @@ constexpr double kTwoPi = 2.0 * kPi;
 inline float dbToGain (float db) noexcept { return db <= -96.0f ? 0.0f : std::pow (10.0f, db * 0.05f); }
 inline float gainToDb (float g) noexcept { return g <= 1.0e-5f ? -100.0f : 20.0f * std::log10 (g); }
 
-// Equal temperament, A4 = 440 Hz (dossier 3.1). Double precision: bass pitch errors are audible as beating.
+// Equal temperament, A4 = 440 Hz. Double precision: bass pitch errors are audible as beating.
 inline double noteToHz (double note) noexcept { return 440.0 * std::pow (2.0, (note - 69.0) / 12.0); }
-
-// 2nd-order polynomial band-limited step residual (polyBLEP). t = phase in [0,1), dt = phase increment.
-inline float polyBlep (double t, double dt) noexcept
-{
-    if (t < dt)        { t /= dt;               return (float) (t + t - t * t - 1.0); }
-    if (t > 1.0 - dt)  { t = (t - 1.0) / dt;    return (float) (t * t + t + t + 1.0); }
-    return 0.0f;
-}
 
 // One-pole smoother: y += (x - y) * (1 - a), with a = exp(-1 / (tau * fs)).
 struct Smoother
@@ -32,7 +24,7 @@ struct Smoother
     float next (float target) noexcept { y = target + a * (y - target); return y; }
 };
 
-// Deterministic white noise (seeded per voice so renders are repeatable).
+// Deterministic white noise (seeded per strike so renders are repeatable).
 struct Rng
 {
     uint32_t s = 0x9E3779B9u;
