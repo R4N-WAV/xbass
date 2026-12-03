@@ -19,6 +19,8 @@ VAR = args[0] if args else "A"
 OUT = args[1] if len(args) > 1 else os.path.join(HERE, f"concept_{VAR}.png")
 SAMPLES = int(args[2]) if len(args) > 2 else 96
 random.seed(31)
+VIEW = os.environ.get("XUNIT_VIEW", "ortho")    # ortho (UI layout) | room (unit placed in a room) | hero (3/4 product shot)
+FLUX = os.environ.get("XUNIT_FLUX", "brown")    # V-FLUX material direction: obsidian | amber | bronze | brown
 
 # ------------------------------------------------------------------------------------------------ palette (current X)
 PAL = dict(paper="#E6E6E4", cream="#EDE6CF", ink="#565656", inkDark="#3A3A3A", teal="#3F9C91", red="#C2412F",
@@ -32,7 +34,13 @@ FIN = {   # A laboratory / B broadcast / C field
               knobcap="ivory", pointer="#C2412F", trim="chrome", form="cabinet", sub="#2A2118"),
     "C": dict(case="#D8D3C4", case_hammer=False, panel="#4A7873", panel_hammer=True, legend="#EDE6CF", knob="#171513",
               knobcap="black", pointer="#EDE6CF", trim="steel", form="field", sub=None),
+    # P: the X palette as real 1960s console hardware (reference: the user's IBM tape-console photo): warm light-grey
+    # enamel in two tones, brushed stainless frame and cheeks, black details, keys in cream/teal/red/blue/green/white
+    "P": dict(case="#A9A59D", case_hammer=False, case_metal=True, panel="#D3CEC2", band="#C2BCAF", panel_hammer=False,
+              legend="#3B3835", knob="#151312", knobcap="alu", pointer="#F1EDE0", trim="steel", form="console", sub=None,
+              keys=dict(cream="#EAE2C8", teal="#3FA096", red="#C8413A", blue="#5C8DC8", green="#2E6D50", white="#EDEDEA")),
 }[VAR]
+if "keys" in FIN: PAL.update(FIN["keys"])
 
 def P(x, y): return (x * S, (H - y) * S)
 
@@ -146,7 +154,8 @@ def bakelite(name, base, rough=0.28):
     return m
 
 M = dict(
-    case=worn_paint("case", FIN["case"], hammer=FIN["case_hammer"], wear=1.8),
+    case=metal("case_steel", FIN["case"], 0.38, 0.12) if FIN.get("case_metal") else worn_paint("case", FIN["case"], hammer=FIN["case_hammer"], wear=1.8),
+    band=worn_paint("band", FIN.get("band", "#000000"), rough=0.5, wear=1.1),
     panel=worn_paint("panel", FIN["panel"], rough=0.5, hammer=FIN["panel_hammer"], wear=1.3),
     legend=principled("legend", FIN["legend"], 0.55),
     legend_shadow=principled("legend_shadow", "#0d0c0b", 0.9),
@@ -158,7 +167,7 @@ M = dict(
     sub=worn_paint("subpanel", FIN["sub"] or "#000000", rough=0.45, wear=1.0),
     legend_light=principled("legend_light", "#ECE7D6", 0.55),
     glass=principled("glass", "#ffffff", 0.03, transmission=1.0, ior=1.47),
-    vflux=principled("vflux", "#5a3519", 0.10, coat=1.0),
+    vflux=None,
     crt=principled("crt", "#0c1a12", 0.06, coat=1.0, emit="#3fd07e", emit_strength=0.02),
     crt_face=principled("crt_face", "#09140e", 0.35, emit="#1c5a36", emit_strength=0.08),
     window=principled("window", "#0e0d0b", 0.08, coat=1.0),
@@ -166,11 +175,64 @@ M = dict(
     red=principled("key_red", PAL["red"], 0.3, coat=0.5), teal=principled("key_teal", PAL["teal"], 0.3, coat=0.5),
     blue=principled("key_blue", PAL["blue"], 0.3, coat=0.5), green=principled("key_green", PAL["green"], 0.3, coat=0.5),
     creamkey=principled("key_cream", PAL["cream"], 0.3, coat=0.5),
+    whitekey=principled("key_white", PAL["white"], 0.3, coat=0.5),
     lamp=principled("lamp", PAL["lamp"], 0.2, emit=PAL["lamp"], emit_strength=6.0),
     dial=principled("dial", "#e9e1c8", 0.6),
     needle=principled("needle", "#1b1a18", 0.4),
     pointer=principled("pointer", FIN["pointer"], 0.4),
 )
+
+def flux_material(kind):
+    """V-FLUX directions. obsidian: black liquid with an oil-film iridescence where it moves. amber: deep translucent
+    liquid glowing from below. bronze: liquid metal. brown: the first concept (rejected)."""
+    if kind == "obsidian":
+        m = principled("vflux", "#060509", 0.035, coat=0.0)
+        b = m.node_tree.nodes["Principled BSDF"]
+        b.inputs["Thin Film Thickness"].default_value = 520.0; b.inputs["Thin Film IOR"].default_value = 1.38
+        b.inputs["Specular IOR Level"].default_value = 0.9
+        return m
+    if kind == "amber":
+        m = principled("vflux", "#d0863a", 0.02, transmission=1.0, ior=1.36)
+        return m
+    if kind == "bronze":
+        return principled("vflux", "#9b6b47", 0.09, metal=1.0)
+    if kind == "pearl":   # rheoscopic: suspended mica in a dark liquid makes every current visible as a silky shimmer
+        m = principled("vflux", "#161311", 0.06, coat=1.0)
+        n, l = nodes(m); b = n["Principled BSDF"]
+        tc = n.new("ShaderNodeTexCoord")
+        mp = n.new("ShaderNodeMapping"); vx, vy = P(762, 440); mp.inputs["Location"].default_value = (-vx, -vy, 0.0)   # centred on the vessel
+        l.new(tc.outputs["Object"], mp.inputs["Vector"])
+        wv = n.new("ShaderNodeTexNoise"); wv.inputs["Scale"].default_value = 0.55
+        wv.inputs["Distortion"].default_value = 7.5; wv.inputs["Detail"].default_value = 8.0; wv.inputs["Roughness"].default_value = 0.55
+        l.new(mp.outputs[0], wv.inputs["Vector"])   # strongly distorted noise = marbled streaks, like mica tracing currents
+        ramp = n.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position = 0.42; ramp.color_ramp.elements[1].position = 0.72
+        l.new(wv.outputs["Fac"], ramp.inputs[0])
+        mix = n.new("ShaderNodeMix"); mix.data_type = "RGBA"
+        mix.inputs[6].default_value = (*hex2lin("#141110"), 1); mix.inputs[7].default_value = (*hex2lin("#cfc6b6"), 1)
+        l.new(ramp.outputs["Color"], mix.inputs["Factor"]); l.new(mix.outputs[2], b.inputs["Base Color"])
+        met = n.new("ShaderNodeMath"); met.operation = "MULTIPLY"; met.inputs[1].default_value = 0.85
+        l.new(ramp.outputs["Color"], met.inputs[0]); l.new(met.outputs[0], b.inputs["Metallic"])
+        b.inputs["Roughness"].default_value = 0.22
+        b.inputs["Thin Film Thickness"].default_value = 300.0; b.inputs["Thin Film IOR"].default_value = 1.45
+        return m
+    return principled("vflux", "#5a3519", 0.10, coat=1.0)
+M["vflux"] = flux_material(FLUX)
+def flux_floor():
+    """The vessel floor: for a translucent V-FLUX it glows from below in slow, uneven veins (the 'source')."""
+    m = principled("vfloor", "#0b0806", 0.6)
+    if FLUX != "amber": return m
+    n, l = nodes(m); b = n["Principled BSDF"]
+    tc = n.new("ShaderNodeTexCoord"); nz = n.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.1
+    nz.inputs["Detail"].default_value = 3.0; nz.inputs["Distortion"].default_value = 0.8
+    l.new(tc.outputs["Object"], nz.inputs["Vector"])
+    ramp = n.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position = 0.40; ramp.color_ramp.elements[1].position = 0.85
+    l.new(nz.outputs["Fac"], ramp.inputs[0])
+    b.inputs["Emission Color"].default_value = (*hex2lin("#ff7a1c"), 1)
+    st = n.new("ShaderNodeMath"); st.operation = "MULTIPLY"; st.inputs[1].default_value = 1.4
+    l.new(ramp.outputs["Color"], st.inputs[0]); l.new(st.outputs[0], b.inputs["Emission Strength"])
+    return m
+M["vfloor"] = flux_floor()
+M["vwall"] = principled("vwall", "#0a0908", 0.35, metal=0.6)
 
 # ------------------------------------------------------------------------------------------------ geometry helpers
 def rr_loop(x, y, w, h, r, seg=10):
@@ -272,13 +334,18 @@ L = dict(
 
 # ------------------------------------------------------------------------------------------------ case + panel
 form = FIN["form"]
-if form == "rack":       # rack-style front with handles
-    rbox("case", 2, 2, W - 4, H - 4, 14, 0, Z - 0.02, M["case"], bevel=0.06)
+if form in ("rack", "console"):   # rack-style front / stainless console frame
+    rbox("case", 2, 2, W - 4, H - 4, 14, 0, Z - 0.02, M["case"], bevel=0.06, holes=(circ_loop(*L["dome"][:2], L["dome"][2] - 6)[::-1],))
 elif form == "cabinet":  # desktop cabinet, generous radius
     rbox("case", 2, 2, W - 4, H - 4, 34, 0, Z - 0.02, M["case"], bevel=0.12)
 else:                    # field case with corner protectors
     rbox("case", 2, 2, W - 4, H - 4, 22, 0, Z - 0.02, M["case"], bevel=0.08)
-rbox("panel", 26, 26, W - 52, H - 52, 10, Z - 0.1, Z, M["panel"], bevel=0.025)
+_vcx, _vcy, _vr = L["dome"]
+_hole = (circ_loop(_vcx, _vcy, _vr - 6)[::-1],)
+rbox("panel", 26, 26, W - 52, H - 52, 10, Z - 0.1, Z, M["panel"], bevel=0.025, holes=_hole)
+if FIN.get("band"):  # two-tone face: darker lower band, like the console in the reference
+    slab("band", rr_loop(26, 742, W - 52, H - 26 - 742, 10), Z - 0.1, Z + 0.0003, M["band"], bevel=0.004)   # flush: legends sit on it
+ring("vessel_well", _vcx, _vcy, _vr - 4, _vr - 9, Z - 0.66, Z, M["vwall"], bevel=0.005)
 for (sx, sy) in ((42, 42), (W - 42, 42), (42, H - 42), (W - 42, H - 42)): screw(sx, sy, 7.5, Z)
 if form == "field":   # inset L-shaped corner brackets, fully inside the frame
     for (sx, sy) in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
@@ -299,10 +366,19 @@ for x in (318, 1206):
 lx, ly, lw, lh = L["logo"]
 rbox("plate", lx, ly, lw, lh, 6, Z, Z + 0.05, M["chrome"], bevel=0.02)
 rbox("plate_in", lx + 6, ly + 6, lw - 12, lh - 12, 4, Z + 0.03, Z + 0.06, M["sub"] if FIN["sub"] else M["panel"], bevel=0.01)
-text("X", lx + 52, ly + lh / 2 + 2, 66, M["legend"], Z + 0.06, FONT_B)
-text("VANTA", lx + 150, ly + 36, 15, M["legend"], Z + 0.06, FONT_B, track=0.6)
-text("ENGINE", lx + 150, ly + 56, 10, M["legend"], Z + 0.06, FONT_R, track=0.8)
-text("R4N", lx + 150, ly + 76, 10, M["legend"], Z + 0.06, FONT_B, track=0.8)
+# the X badge (logo option 1): heavy X held in a ring, R4N cut into the bottom of the rim
+bcx, bcy, bR, bw = lx + 54, ly + lh / 2, 36.0, 6.5
+ring("badge_ring", bcx, bcy, bR, bR - bw, Z + 0.06, Z + 0.075, M["legend"], bevel=0.0)
+_a = (bR - bw) / math.sqrt(2)
+for sgn in (1, -1):
+    x0, y0, x1, y1 = bcx - _a, bcy - sgn * _a, bcx + _a, bcy + sgn * _a
+    nx, ny = (y1 - y0), -(x1 - x0); ln = math.hypot(nx, ny); nx, ny = nx / ln * 5.5, ny / ln * 5.5
+    slab(f"badge_x{sgn}", [(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)], Z + 0.06, Z + 0.075, M["legend"], bevel=0.0)
+rbox("badge_gap", bcx - 15, bcy + bR - 9, 30, 16, 2, Z + 0.06, Z + 0.078, M["sub"] if FIN["sub"] else M["panel"], bevel=0.0)
+text("R4N", bcx, bcy + bR - 1, 9, M["legend"], Z + 0.078, FONT_B, track=0.3, shadow=False)
+text("VANTA", lx + 160, ly + 38, 16, M["legend"], Z + 0.06, FONT_B, track=0.6)
+text("ENGINE", lx + 160, ly + 58, 10, M["legend"], Z + 0.06, FONT_R, track=0.8)
+text("R4N", lx + 160, ly + 76, 10, M["legend"], Z + 0.06, FONT_B, track=0.8)
 for (sx, sy) in ((lx + 10, ly + 10), (lx + lw - 10, ly + 10), (lx + 10, ly + lh - 10), (lx + lw - 10, ly + lh - 10)): screw(sx, sy, 3, Z + 0.05)
 
 # ---- preset section
@@ -330,7 +406,7 @@ ring("vessel_gasket", cx, cy, rd - 4, rd - 14, Z + 0.06, Z + 0.09, M["rubber"], 
 for k in range(16):
     a = 2 * math.pi * (k + 0.5) / 16
     screw(cx + (rd + 15) * math.cos(a), cy + (rd + 15) * math.sin(a), 6.0, Z + 0.10, ang=random.uniform(0, 180))
-disc("vessel_floor", cx, cy, rd - 8, Z - 0.6, Z - 0.5, M["vflux"], bevel=0.01)
+disc("vessel_floor", cx, cy, rd - 8, Z - 0.66, Z - 0.6, M["vfloor"], bevel=0.01)
 # liquid surface: standing waves of the struck note (circular-membrane-like modes), fills the vessel
 bm = bmesh.new(); rings, segs = 90, 220; R0 = (rd - 10) * S
 wx0, wy0 = P(cx, cy); zl = Z + 0.02
@@ -342,7 +418,9 @@ for i in range(1, rings + 1):
     for j in range(segs):
         a = 2 * math.pi * j / segs
         u = rr / R0
-        h = 0.024 * math.cos(13.0 * math.pi * u) * (1 - u ** 3) * (0.5 + 0.5 * math.cos(math.pi * u)) + 0.005 * math.cos(3 * a) * math.sin(6 * math.pi * u) * u
+        amp = 0.024 if VIEW == "ortho" else 0.05
+        h = amp * math.cos(13.0 * math.pi * u) * (1 - u ** 3) * (0.5 + 0.5 * math.cos(math.pi * u)) + 0.3 * amp * math.cos(3 * a) * math.sin(6 * math.pi * u) * u
+        h += 0.10 * max(0.0, (u - 0.93) / 0.07) ** 2   # meniscus: the liquid climbs the vessel wall
         row.append(bm.verts.new((wx0 + rr * math.cos(a), wy0 + rr * math.sin(a), zl + h)))
     vs_all.append(row)
 for j in range(segs): bm.faces.new((centre, vs_all[0][j], vs_all[0][(j + 1) % segs]))
@@ -416,26 +494,162 @@ rbox("card", x + 6, y + 6, w - 12, h - 12, 2, Z + 0.02, Z + 0.045, M["dial"], be
 text("MACRO CONTROLS", x, y - 16, 11, M["legend"], Z, FONT_B, align="LEFT", track=0.4)
 toggle(*L['voice'], Z, up=True)
 
-# ------------------------------------------------------------------------------------------------ lights
-def area(name, loc_px, z, size, energy, color="#ffffff", target=None, shape="RECTANGLE", sy=None):
-    d = bpy.data.lights.new(name, "AREA"); d.energy = energy; d.color = hex2lin(color); d.shape = shape
-    d.size = size; d.size_y = sy if sy else size
-    ob = bpy.data.objects.new(name, d); wx, wy = P(*loc_px); ob.location = (wx, wy, z); link(ob)
-    tx, ty = P(*(target or (W / 2, H / 2)))
-    ob.rotation_euler = (Vector((tx, ty, 0)) - ob.location).to_track_quat("-Z", "Y").to_euler()
-    return ob
-key = area("key", (-300, -500), 14, 6.0, 9000, "#fff3e2", shape="DISK")   # warm round softbox, upper left (small: its mirror image in the liquid stays a highlight)
-key.visible_glossy = False                                                # lights the unit, but is not mirrored as a blob
-refl = bpy.data.objects.new("reflector", bpy.data.meshes.new("reflector")); link(refl)
-_bm = bmesh.new(); bmesh.ops.create_circle(_bm, cap_ends=True, radius=0.45, segments=48); _bm.to_mesh(refl.data); _bm.free()
-refl.location = (*P(-200, -400), 14); refl.rotation_euler = (Vector((*P(W / 2, H / 2), 0)) - refl.location).to_track_quat("-Z", "Y").to_euler()
-_rm = principled("reflector", "#000000", 1.0, emit="#fff6e8", emit_strength=6.0); refl.data.materials.append(_rm)
-refl.visible_camera = False; refl.visible_diffuse = False; refl.visible_shadow = False   # seen only in reflections: a small soft highlight
-area("fill", (2100, 500), 9, 8, 1600, "#dfe8ff")                  # cool fill, right
-top = area("top", (800, 500), 18, 14, 900, "#ffffff", sy=8)      # soft top, keeps the panel readable
-top.visible_glossy = False; top.visible_transmission = False         # ...but never seen as a mirror image in glass/chrome
-strip = area("strip", (800, -700), 6, 14, 700, "#ffffff", sy=4.0)   # soft side light for relief
-strip.visible_glossy = False
+
+# ------------------------------------------------------------------------------------------------ room: the unit placed somewhere
+def build_room():
+    """The faceplate is built in the XY plane (panel coordinates). The console leans back by TILT, so the room's 'up'
+    in panel coordinates is U = (0, cos t, sin t) and its 'towards the viewer' is F = (0, -sin t, cos t)."""
+    t = math.radians(12.0)
+    Uv, Fv, Xv = Vector((0, math.cos(t), math.sin(t))), Vector((0, -math.sin(t), math.cos(t))), Vector((1, 0, 0))
+    def R(x, f, u): return x * Xv + f * Fv + u * Uv
+    Hp, Wp, D = H * S, W * S, 8.0
+    def prism(name, prof, x0, x1, mat, bevel=0.03):
+        bm = bmesh.new()
+        a = [bm.verts.new(R(x0, f, u)) for (f, u) in prof]; b = [bm.verts.new(R(x1, f, u)) for (f, u) in prof]
+        n = len(prof)
+        bm.faces.new(a[::-1]); bm.faces.new(b)
+        for k in range(n): bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+        ob = link(bpy.data.objects.new(name, me)); ob.data.materials.append(mat)
+        if bevel: mb = ob.modifiers.new("bevel", "BEVEL"); mb.width = bevel; mb.segments = 3; mb.limit_method = "ANGLE"
+        return ob
+    top_f, top_u = -Hp * math.sin(t), Hp * math.cos(t)
+    # console body behind the faceplate (enamel), top cover with vent slots near the back
+    prism("body", [(0.0, 0.0), (top_f, top_u), (-D, top_u), (-D, 0.0)], 0.02, Wp - 0.02, M["panel"], bevel=0.0)
+    for k in range(26):
+        x0 = 1.6 + k * 0.5
+        bm = bmesh.new()
+        q = [R(x0, -D + 1.0, top_u + 0.003), R(x0 + 0.22, -D + 1.0, top_u + 0.003), R(x0 + 0.22, -D + 3.2, top_u + 0.003), R(x0, -D + 3.2, top_u + 0.003)]
+        bm.faces.new([bm.verts.new(v) for v in q]); me = bpy.data.meshes.new(f"vent{k}"); bm.to_mesh(me); bm.free()
+        o = link(bpy.data.objects.new(f"vent{k}", me)); o.data.materials.append(M["rubber"])
+    # brushed stainless cheeks: protrude past the faceplate, so their front edges and inner faces are seen
+    N = (math.cos(t), math.sin(t)); pr = 0.95
+    cheek = [(pr * N[0], -0.16), (top_f + pr * N[0] + 0.02, top_u + 0.30), (-D, top_u + 0.30), (-D, -0.16)]
+    prism("cheek_l", cheek, -0.55, 0.0, M["case"], bevel=0.05)
+    prism("cheek_r", cheek, Wp, Wp + 0.55, M["case"], bevel=0.05)
+    # desk and wall
+    desk = principled("desk", "#3a2a1f", 0.55, coat=0.08)
+    dn, dl = nodes(desk); db = dn["Principled BSDF"]
+    tc = dn.new("ShaderNodeTexCoord"); wv = dn.new("ShaderNodeTexWave"); wv.inputs["Scale"].default_value = 2.2
+    wv.inputs["Distortion"].default_value = 2.5; wv.inputs["Detail"].default_value = 6.0; wv.inputs["Detail Scale"].default_value = 2.0
+    dl.new(tc.outputs["Object"], wv.inputs["Vector"])
+    mix = dn.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.inputs[6].default_value = (*hex2lin("#33241a"), 1); mix.inputs[7].default_value = (*hex2lin("#3f2d20"), 1)
+    dl.new(wv.outputs["Fac"], mix.inputs["Factor"]); dl.new(mix.outputs[2], db.inputs["Base Color"])
+    prism("desk", [(14.0, -0.16), (14.0, -0.9), (-D - 6.0, -0.9), (-D - 6.0, -0.16)], -30.0, Wp + 30.0, desk, bevel=0.02)
+    wall = principled("wall", "#e4e0d8", 0.85)
+    prism("wall", [(-D - 6.0, -0.9), (-D - 6.0, 40.0), (-D - 6.4, 40.0), (-D - 6.4, -0.9)], -40.0, Wp + 40.0, wall, bevel=0.0)
+    return R, t
+
+def live_content():
+    """What the plugin draws live, placed on the panel in 3D (readouts, list, traces) for the room renders."""
+    amber = principled("amber_txt", "#000000", 0.5, emit=PAL["lamp"], emit_strength=5.0)
+    dim = principled("amber_dim", "#000000", 0.5, emit="#7a5022", emit_strength=3.0)
+    green = principled("trace", "#000000", 0.5, emit="#7cf2a6", emit_strength=8.0)
+    zt = Z + 0.05
+    x, y, w, h = L["header"]; text("FOUNDATION", x + 14, y + h / 2, 30, amber, zt, FONT_B, align="LEFT", shadow=False)
+    text("FINGER", x + w - 50, y + h / 2, 12, amber, zt, FONT_B, shadow=False)
+    x, y, w, h = L["note"]; text("A1", x + 14, y + h / 2, 28, amber, zt, FONT_B, align="LEFT", shadow=False)
+    text("55.0 HZ", x + w - 36, y + h - 14, 10, dim, zt, FONT_R, shadow=False)
+    x, y, w, h = L["tune"]; text("440.0", x + 14, y + h / 2, 28, amber, zt, FONT_B, align="LEFT", shadow=False)
+    text("HZ", x + w - 20, y + h - 14, 10, dim, zt, FONT_R, shadow=False)
+    x, y, w, h = L["search"]; text("SEARCH", x + 12, y + h / 2, 12, dim, zt, FONT_R, align="LEFT", shadow=False)
+    names = ["ALL", "FINGER", "PICK", "SLAP", "FRETLESS", "MUTED", "DRIVEN", "POLY", "SYNTH"]
+    x, y, w, h = L["chips"]
+    for i, n in enumerate(names):
+        cx = x + (i % 3) * (w / 3) + 4 + (w / 3 - 8) / 2; cy = y + (i // 3) * 26 + 10
+        text(n, cx, cy, 10, M["legend_light"] if i == 0 else M["legend"], Z + 0.058, FONT_B, shadow=False)
+    x, y, w, h = L["list"]
+    rows = ["FOUNDATION", "BRIDGE PICK", "THUMB STRIKE", "LOW AUTHORITY", "FRETLESS GLIDE", "PALM MUTE", "GRIND", "SIX STRINGS",
+            "ROUND WOUND", "FLAT WOUND", "JAZZ NECK", "JAZZ BRIDGE", "MOTOWN THUMB", "DEEP POCKET", "STUDIO UPRIGHT", "HARD FINGERS", "PUNK PICK"]
+    for i, n in enumerate(rows):
+        ry = y + 26 + i * 30
+        if ry > y + h - 16: break
+        if i == 0: rbox("sel_row", x + 6, ry - 13, w - 12, 26, 1, Z + 0.036, Z + 0.042, amber, bevel=0.0)
+        text(n, x + 16, ry, 16, M["window"] if i == 0 else (amber if i < 8 else dim), Z + 0.05, FONT_R, align="LEFT", shadow=False)
+    for (mx, my), v in zip(L["macro"], ("50 %", "30 %", "0 %")):
+        text(v, mx + 96 + 108, my - 8 + 19, 22, amber, zt, FONT_B, align="RIGHT", shadow=False)
+    x, y, w, h = L["map"]
+    for i, (a, b) in enumerate((("DAMPING", "+20 %  >  -20 %"), ("PICKUP POS", "+3 %  >  -3 %"))):
+        text(a, x + 16, y + 20 + i * 20, 11, M["needle"], Z + 0.05, FONT_R, align="LEFT", shadow=False)
+        text(b, x + w - 16, y + 20 + i * 20, 11, M["needle"], Z + 0.05, FONT_R, align="RIGHT", shadow=False)
+    for key in ("crt1", "crt2"):
+        cx, cy, r = L[key]; pts = []
+        for i in range(161):
+            u = i / 160; xx = cx - r * 0.84 + 2 * r * 0.84 * u
+            if key == "crt1": yy = cy - r * 0.5 * (0.8 * math.sin(4 * math.pi * u) + 0.25 * math.sin(8 * math.pi * u + 0.6))
+            else: yy = cy + r * 0.55 - r * 1.05 * (0.9 * math.exp(-u * 3.2) * (0.6 + 0.4 * abs(math.cos((1 + u * 30) * 1.7))))
+            if (xx - cx) ** 2 + (yy - cy) ** 2 < (r * 0.92) ** 2: pts.append((xx, yy))
+        cu = bpy.data.curves.new(f"trace_{key}", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = 0.012
+        sp = cu.splines.new("POLY"); sp.points.add(len(pts) - 1)
+        for k, (px, py) in enumerate(pts): wx, wy = P(px, py); sp.points[k].co = (wx, wy, Z + 0.065, 1)
+        o = link(bpy.data.objects.new(f"trace_{key}", cu)); o.data.materials.append(green)
+
+if VIEW == "ortho":
+    # ------------------------------------------------------------------------------------------------ lights
+    def area(name, loc_px, z, size, energy, color="#ffffff", target=None, shape="RECTANGLE", sy=None):
+        d = bpy.data.lights.new(name, "AREA"); d.energy = energy; d.color = hex2lin(color); d.shape = shape
+        d.size = size; d.size_y = sy if sy else size
+        ob = bpy.data.objects.new(name, d); wx, wy = P(*loc_px); ob.location = (wx, wy, z); link(ob)
+        tx, ty = P(*(target or (W / 2, H / 2)))
+        ob.rotation_euler = (Vector((tx, ty, 0)) - ob.location).to_track_quat("-Z", "Y").to_euler()
+        return ob
+    key = area("key", (-300, -500), 14, 6.0, 9000, "#fff3e2", shape="DISK")   # warm round softbox, upper left (small: its mirror image in the liquid stays a highlight)
+    key.visible_glossy = False                                                # lights the unit, but is not mirrored as a blob
+    refl = bpy.data.objects.new("reflector", bpy.data.meshes.new("reflector")); link(refl)
+    _bm = bmesh.new(); bmesh.ops.create_circle(_bm, cap_ends=True, radius=0.45, segments=48); _bm.to_mesh(refl.data); _bm.free()
+    refl.location = (*P(-200, -400), 14); refl.rotation_euler = (Vector((*P(W / 2, H / 2), 0)) - refl.location).to_track_quat("-Z", "Y").to_euler()
+    _rm = principled("reflector", "#000000", 1.0, emit="#fff6e8", emit_strength=6.0); refl.data.materials.append(_rm)
+    refl.visible_camera = False; refl.visible_diffuse = False; refl.visible_shadow = False   # seen only in reflections: a small soft highlight
+    area("fill", (2100, 500), 9, 8, 1600, "#dfe8ff")                  # cool fill, right
+    top = area("top", (800, 500), 18, 14, 900, "#ffffff", sy=8)      # soft top, keeps the panel readable
+    top.visible_glossy = False; top.visible_transmission = False         # ...but never seen as a mirror image in glass/chrome
+    strip = area("strip", (800, -700), 6, 14, 700, "#ffffff", sy=4.0)   # soft side light for relief
+    strip.visible_glossy = False
+
+
+else:
+    R, tilt = build_room()
+    live_content()
+    target = Vector((W * S / 2, H * S / 2 + 0.35, Z))
+    if VIEW == "room":   # the plugin view: square to the faceplate, slightly above (top cover and cheeks visible)
+        e = math.radians(7.0); d = 37.0; lens = 64.0
+        loc = target + Vector((0, math.sin(e), math.cos(e))) * d
+    else:                # hero: three-quarter product shot
+        target = target + R(-0.5, -3.5, -1.6)   # aim at the middle of the whole unit, not just the faceplate
+        loc = target + R(-15.0, 31.0, 12.5); lens = 50.0
+    cam.data.type = "PERSP"; cam.data.lens = lens; cam.location = loc
+    cam.rotation_euler = (target - loc).to_track_quat("-Z", "Y").to_euler()
+    if True:             # keep the room's vertical as the image vertical (both views)
+        up_world = Vector((0, math.cos(tilt), math.sin(tilt)))
+        fwd = (target - loc).normalized(); right = fwd.cross(up_world).normalized(); upc = right.cross(fwd)
+        from mathutils import Matrix
+        cam.matrix_world = Matrix((right, upc, -fwd)).transposed().to_4x4() @ Matrix.Identity(4)
+        cam.location = loc
+    cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (target - loc).length; cam.data.dof.aperture_fstop = 4.0 if VIEW == "room" else 2.8
+    sc.world.node_tree.nodes["Background"].inputs[1].default_value = 0.22
+    def light(name, pos, size, energy, color="#ffffff", shape="DISK"):
+        dl = bpy.data.lights.new(name, "AREA"); dl.energy = energy; dl.size = size; dl.shape = shape; dl.color = hex2lin(color)
+        o = link(bpy.data.objects.new(name, dl)); o.location = pos
+        o.rotation_euler = (target - o.location).to_track_quat("-Z", "Y").to_euler(); return o
+    light("key", R(-9.0, 14.0, 16.0), 6.0, 11000, "#fff1df")
+    light("fill", R(28.0, 10.0, 8.0), 9.0, 3000, "#e6eeff")
+    light("top", R(8.0, 2.0, 24.0), 12.0, 3500, "#ffffff").visible_glossy = False
+    light("rim", R(8.0, -14.0, 14.0), 8.0, 6000, "#fff4e6")
+    light("wallwash", R(-6.0, 2.0, 12.0), 6.0, 2500, "#ffe9d0")
+    # reflection card above the camera: seen only in reflections (liquid, glass, glossy keys), like a photographer's card
+    card = bpy.data.objects.new("card", bpy.data.meshes.new("card")); link(card)
+    _bm = bmesh.new(); bmesh.ops.create_grid(_bm, x_segments=1, y_segments=1, size=1.0); _bm.to_mesh(card.data); _bm.free()
+    card.scale = (11.0, 1.6, 1.0)
+    card.location = loc + (cam.matrix_world.to_3x3() @ Vector((0, 1, 0))) * 7.0
+    card.rotation_euler = (target - card.location).to_track_quat("-Z", "Y").to_euler()
+    _cm = principled("card", "#000000", 1.0, emit="#fff6ea", emit_strength=2.6)
+    _n, _l = nodes(_cm); _tc = _n.new("ShaderNodeTexCoord"); _gr = _n.new("ShaderNodeTexGradient"); _gr.gradient_type = "SPHERICAL"
+    _l.new(_tc.outputs["Object"], _gr.inputs["Vector"])
+    _mul = _n.new("ShaderNodeMath"); _mul.operation = "MULTIPLY"; _mul.inputs[1].default_value = 2.6
+    _l.new(_gr.outputs["Fac"], _mul.inputs[0]); _l.new(_mul.outputs[0], _n["Principled BSDF"].inputs["Emission Strength"])   # soft oval, no hard edges
+    card.data.materials.append(_cm)
+    card.visible_camera = False; card.visible_diffuse = False; card.visible_shadow = False; card.visible_transmission = False
 
 sc.render.filepath = OUT
 bpy.ops.render.render(write_still=True)
