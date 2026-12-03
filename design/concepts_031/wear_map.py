@@ -48,14 +48,20 @@ def build(L, out, W=1600, H=1000, seed=31):
             a = rnd.uniform(0, 2 * math.pi); d = rnd.uniform(10, 20); s = rnd.uniform(1.5, 4)
             dg.ellipse((sx + d * math.cos(a) - s, sy + d * math.sin(a) - s, sx + d * math.cos(a) + s, sy + d * math.sin(a) + s), fill=255)
     # random scratches: a few long ones, many short ones
-    for k in range(260):
-        x0, y0 = rnd.uniform(30, W - 30), rnd.uniform(30, H - 30); a = rnd.gauss(0.35, 0.6)
-        ln = rnd.expovariate(1 / 26) if k > 12 else rnd.uniform(140, 420)
-        db.line((x0, y0, x0 + ln * math.cos(a), y0 + ln * math.sin(a)), fill=rnd.randint(70, 200), width=1)
+    for k in range(110):   # mostly short nicks, a handful of long tool/ring scratches, slightly curved
+        x0, y0 = rnd.uniform(30, W - 30), rnd.uniform(30, H - 30); a = rnd.gauss(0.35, 0.7)
+        ln = rnd.expovariate(1 / 22) if k > 6 else rnd.uniform(120, 300)
+        bend = rnd.gauss(0, 0.002); pts = []
+        for t in range(12):
+            d = ln * t / 11; aa = a + bend * d; pts.append((x0 + d * math.cos(aa), y0 + d * math.sin(aa)))
+        db.line(pts, fill=rnd.randint(90, 220), width=1)
+    for k in range(18):    # dings: small dents where something knocked the panel
+        x0, y0, s_ = rnd.uniform(40, W - 40), rnd.uniform(40, H - 40), rnd.uniform(1.5, 3.0)
+        db.ellipse((x0 - s_, y0 - s_, x0 + s_, y0 + s_), fill=rnd.randint(120, 200))
     R = R.filter(ImageFilter.GaussianBlur(6)); G = G.filter(ImageFilter.GaussianBlur(1.6)); B = B.filter(ImageFilter.GaussianBlur(0.6))
     # dust settles along the top edges of things and in the corners: low-frequency mottling
     mott = Image.effect_noise((W // 16, H // 16), 40).resize((W, H), Image.BICUBIC).point(lambda v: max(0, v - 128))
-    R = ImageChops.add(R, mott.point(lambda v: v // 3))
+    R = ImageChops.add(R, mott.point(lambda v: v // 7))
     Image.merge("RGB", (R, G, B)).save(out)
 
 if __name__ == "__main__":

@@ -13,10 +13,11 @@ AMBER, AMBER_DIM, GREEN = (240, 164, 58), (120, 80, 30), (124, 242, 166)
 # must match x_unit.py (hardware grid)
 L = dict(logo=(48, 48, 272, 88), search=(48, 172, 272, 32), chips=(48, 220, 272, 82), list=(48, 320, 272, 572), listnav=(48, 914, 272, 38),
          header=(352, 74, 496, 64), note=(872, 74, 120, 64), tune=(1016, 74, 120, 64),
-         crt1=(484, 860, 78), crt2=(1084, 860, 78), keys=(620, 838, 328, 44), dome=(784, 462, 208),
+         crt1=(484, 850, 70), crt2=(1084, 850, 70), keys=(620, 838, 328, 44), dome=(784, 452, 232),
          vu=(1248, 48, 304, 160), macro=[(1324, 312), (1324, 472), (1324, 632)], macroR=56, macroWin=(1420, 132, 38),
          rel=(1324, 760), out=(1476, 760), smallR=32, map=(1248, 872, 304, 80))
 GRID = dict(cols=((48, 320), (352, 1216), (1248, 1552)), top=48, bottom=952)
+BOTTOM_PAD = {352: 18}     # the middle column's screens sit 18 px above the bottom line (breathing room)
 
 def grid_qc():
     """Every element inside its column, columns start/end on the shared lines, no two elements overlap."""
@@ -24,10 +25,10 @@ def grid_qc():
     for k in ("logo", "search", "chips", "list", "listnav", "header", "note", "tune", "keys", "vu", "map"):
         x, y, w, h = L[k]; box[k] = (x, y, x + w, y + h)
     for k in ("crt1", "crt2"):
-        x, y, r = L[k]; box[k] = (x - r - 14, y - r - 14, x + r + 14, y + r + 14)
+        x, y, r = L[k]; box[k] = (x - r - 14, y - r - 34, x + r + 14, y + r + 14)   # bezel + legend above
     for k in ("header", "note", "tune"):   # engraved label above each readout window (11 px caps, baseline 22 px above)
         x, y, w, h = L[k]; box[k] = (x, y - 26, x + w, y + h)
-    x, y, r = L["dome"]; box["dome"] = (x - r - 30, y - r - 30, x + r + 30, y + r + 30)
+    x, y, r = L["dome"]; box["dome"] = (x - r - 26, y - r - 26, x + r + 26, y + r + 54)   # flange + V-FLUX legend below
     wx, ww, wh = L["macroWin"]
     for i, (mx, my) in enumerate(L["macro"]):
         rr = L["macroR"] * 1.36; box[f"macro{i}"] = (mx - rr, my - rr, mx + rr, my + rr); box[f"mwin{i}"] = (wx, my - 8, wx + ww, my - 8 + wh)
@@ -44,7 +45,7 @@ def grid_qc():
             if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]: probs.append(f"{ks[i]} overlaps {ks[j]}")
     for c0, c1 in GRID["cols"]:   # each column must start on the top line and end on the bottom line
         inside = [v for v in box.values() if c0 - 0.5 <= v[0] and v[2] <= c1 + 0.5]
-        if abs(min(v[1] for v in inside) - GRID["top"]) > 0.5 or abs(max(v[3] for v in inside) - GRID["bottom"]) > 0.5:
+        if abs(min(v[1] for v in inside) - GRID["top"]) > 0.5 or abs(max(v[3] for v in inside) - (GRID["bottom"] - BOTTOM_PAD.get(c0, 0))) > 0.5:
             probs.append(f"column {c0}-{c1} spans {min(v[1] for v in inside):.0f}..{max(v[3] for v in inside):.0f}")
     xm = (GRID["cols"][1][0] + GRID["cols"][1][1]) / 2
     for k in ("dome", "keys"):

@@ -127,17 +127,22 @@ def worn_paint(name, base, rough=0.42, hammer=False, wear=1.0, under="#8d8a84", 
         im.image.colorspace_settings.name = "Non-Color"; im.extension = "CLIP"; l.new(mp.outputs[0], im.inputs["Vector"])
         sp = n.new("ShaderNodeSeparateColor"); l.new(im.outputs["Color"], sp.inputs[0])
         gm = n.new("ShaderNodeMix"); gm.data_type = "RGBA"; gm.blend_type = "MIX"      # grime: brown-grey finger oil and dust
-        gk = n.new("ShaderNodeMath"); gk.operation = "MULTIPLY"; gk.inputs[1].default_value = 0.75 * wear
+        gk = n.new("ShaderNodeMath"); gk.operation = "MULTIPLY"; gk.inputs[1].default_value = 0.16 * wear
         l.new(sp.outputs[0], gk.inputs[0]); l.new(gk.outputs[0], gm.inputs["Factor"])
         l.new(final_col, gm.inputs[6]); gm.inputs[7].default_value = (*hex2lin("#5a5044"), 1)
         sk = n.new("ShaderNodeMix"); sk.data_type = "RGBA"; sk.blend_type = "MIX"      # scratches: pale primer showing
-        l.new(sp.outputs[2], sk.inputs["Factor"]); l.new(gm.outputs[2], sk.inputs[6]); sk.inputs[7].default_value = (*hex2lin("#ece8df"), 1)
+        skf = n.new("ShaderNodeMath"); skf.operation = "MULTIPLY"; skf.inputs[1].default_value = 0.22; l.new(sp.outputs[2], skf.inputs[0])
+        l.new(skf.outputs[0], sk.inputs["Factor"]); l.new(gm.outputs[2], sk.inputs[6]); sk.inputs[7].default_value = (*hex2lin("#d9d4c9"), 1)
+        # scratches are real grooves: they catch the light at the edges
+        sbp = n.new("ShaderNodeBump"); sbp.invert = True; sbp.inputs["Strength"].default_value = 0.45; sbp.inputs["Distance"].default_value = 0.004
+        l.new(sp.outputs[2], sbp.inputs["Height"]); l.new(sbp.outputs[0], b.inputs["Normal"])
         rt = n.new("ShaderNodeMix"); rt.data_type = "RGBA"; rt.blend_type = "MIX"      # rubbed through to steel
-        l.new(sp.outputs[1], rt.inputs["Factor"]); l.new(sk.outputs[2], rt.inputs[6]); rt.inputs[7].default_value = (*hex2lin(under), 1)
+        rtf = n.new("ShaderNodeMath"); rtf.operation = "MULTIPLY"; rtf.inputs[1].default_value = 0.45; l.new(sp.outputs[1], rtf.inputs[0])
+        l.new(rtf.outputs[0], rt.inputs["Factor"]); l.new(sk.outputs[2], rt.inputs[6]); rt.inputs[7].default_value = (*hex2lin(under), 1)
         final_col = rt.outputs[2]
-        mx = n.new("ShaderNodeMath"); mx.operation = "MAXIMUM"; l.new(thr.outputs[0], mx.inputs[0]); l.new(sp.outputs[1], mx.inputs[1])
+        mx = n.new("ShaderNodeMath"); mx.operation = "MAXIMUM"; l.new(thr.outputs[0], mx.inputs[0]); l.new(rtf.outputs[0], mx.inputs[1])
         metal_in = mx.outputs[0]
-        rg = n.new("ShaderNodeMath"); rg.operation = "MULTIPLY_ADD"; rg.inputs[1].default_value = 0.35   # grime is duller
+        rg = n.new("ShaderNodeMath"); rg.operation = "MULTIPLY_ADD"; rg.inputs[1].default_value = 0.12   # grime is duller
         l.new(sp.outputs[0], rg.inputs[0])
         _rough_add = rg
     else:
@@ -164,14 +169,28 @@ def worn_paint(name, base, rough=0.42, hammer=False, wear=1.0, under="#8d8a84", 
         l.new(v.outputs["Distance"], bp.inputs["Height"]); l.new(bp.outputs[0], b.inputs["Normal"])
     return m
 
-def metal(name, base="#c9c9c6", rough=0.18, smudge=0.25):
+def metal(name, base="#c9c9c6", rough=0.18, smudge=0.25, scratches=1.0):
+    """Satin metal: very soft large-scale roughness drift (handling), plus sparse fine scratches cut into the surface."""
     m = principled(name, base, rough, metal=1.0)
     n, l = nodes(m); b = n["Principled BSDF"]
     tc = n.new("ShaderNodeTexCoord")
-    nz = n.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 14.0; nz.inputs["Detail"].default_value = 6.0
+    nz = n.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.2; nz.inputs["Detail"].default_value = 1.0
     l.new(tc.outputs["Object"], nz.inputs["Vector"])
-    mr = n.new("ShaderNodeMapRange"); mr.inputs[3].default_value = rough; mr.inputs[4].default_value = rough + smudge
-    l.new(nz.outputs["Fac"], mr.inputs[0]); l.new(mr.outputs[0], b.inputs["Roughness"])
+    mr = n.new("ShaderNodeMapRange"); mr.inputs[3].default_value = rough; mr.inputs[4].default_value = rough + min(smudge, 0.06)
+    l.new(nz.outputs["Fac"], mr.inputs[0])
+    if scratches > 0 and WEAR_PNG:
+        mp = n.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / (W * S), 1 / (H * S), 1)
+        l.new(tc.outputs["Object"], mp.inputs["Vector"])
+        im = n.new("ShaderNodeTexImage"); im.image = bpy.data.images.load(WEAR_PNG, check_existing=True)
+        im.image.colorspace_settings.name = "Non-Color"; im.extension = "CLIP"; l.new(mp.outputs[0], im.inputs["Vector"])
+        sp = n.new("ShaderNodeSeparateColor"); l.new(im.outputs["Color"], sp.inputs[0])
+        amt = n.new("ShaderNodeMath"); amt.operation = "MULTIPLY"; amt.inputs[1].default_value = scratches; l.new(sp.outputs[2], amt.inputs[0])
+        ra = n.new("ShaderNodeMath"); ra.operation = "MULTIPLY_ADD"; ra.inputs[1].default_value = 0.3
+        l.new(amt.outputs[0], ra.inputs[0]); l.new(mr.outputs[0], ra.inputs[2]); l.new(ra.outputs[0], b.inputs["Roughness"])
+        bp = n.new("ShaderNodeBump"); bp.invert = True; bp.inputs["Strength"].default_value = 0.35; bp.inputs["Distance"].default_value = 0.003
+        l.new(amt.outputs[0], bp.inputs["Height"]); l.new(bp.outputs[0], b.inputs["Normal"])
+    else:
+        l.new(mr.outputs[0], b.inputs["Roughness"])
     return m
 
 def bakelite(name, base, rough=0.28):
@@ -188,7 +207,7 @@ def bakelite(name, base, rough=0.28):
 L = dict(
     logo=(48, 48, 272, 88), search=(48, 172, 272, 32), chips=(48, 220, 272, 82), list=(48, 320, 272, 572), listnav=(48, 914, 272, 38),
     header=(352, 74, 496, 64), note=(872, 74, 120, 64), tune=(1016, 74, 120, 64), voice=(1180, 104),
-    dome=(784, 462, 208), crt1=(484, 860, 78), crt2=(1084, 860, 78), keys=(620, 838, 328, 44),
+    dome=(784, 452, 232), crt1=(484, 850, 70), crt2=(1084, 850, 70), keys=(620, 838, 328, 44),
     vu=(1248, 48, 304, 160), macro=[(1324, 312), (1324, 472), (1324, 632)], macroR=56, macroWin=(1420, 132, 38),
     rel=(1324, 760), out=(1476, 760), smallR=32, map=(1248, 872, 304, 80),
 )
@@ -202,11 +221,11 @@ _wm.build(L, WEAR_PNG)
 
 M = dict(
     case=metal("case_steel", FIN["case"], 0.38, 0.12) if FIN.get("case_metal") else worn_paint("case", FIN["case"], hammer=FIN["case_hammer"], wear=1.8),
-    band=worn_paint("band", FIN.get("band", "#000000"), rough=0.5, wear=1.6, use_map=True),
-    panel=worn_paint("panel", FIN["panel"], rough=0.5, hammer=FIN["panel_hammer"], wear=1.8, use_map=True),
+    band=worn_paint("band", FIN.get("band", "#000000"), rough=0.5, wear=1.0, use_map=True),
+    panel=worn_paint("panel", FIN["panel"], rough=0.5, hammer=FIN["panel_hammer"], wear=1.0, use_map=True),
     legend=principled("legend", FIN["legend"], 0.55),
     legend_shadow=principled("legend_shadow", "#0d0c0b", 0.9),
-    chrome=metal("chrome", "#d9d8d4", 0.24, 0.30) if FIN["trim"] == "chrome" else metal("steel", "#aeaca7", 0.30, 0.32),   # smudged by hands   # satin nickel / steel
+    chrome=metal("chrome", "#d9d8d4", 0.22, 0.05) if FIN["trim"] == "chrome" else metal("steel", "#b3b1ac", 0.26, 0.05),   # satin nickel / steel
     alu=metal("alu", "#cfcdc8", 0.28, 0.06),
     screw=metal("screw", "#b8b6b0", 0.25, 0.3),
     knob=bakelite("knob", FIN["knob"], 0.36),
@@ -446,11 +465,18 @@ for key, lab in (("header", "PRESET"), ("note", "NOTE"), ("tune", "A4 TUNE")):
 
 # ---- V-FLUX vessel: bolted chrome rim, domed glass, the liquid
 cx, cy, rd = L["dome"]
-ring("vessel_flange", cx, cy, rd + 30, rd - 6, Z, Z + 0.10, M["chrome"], bevel=0.04)
+# the X behind the porthole (from the 2D panel): four engraved strokes on the diagonals, from under the flange outwards
+for sx in (-1, 1):
+    for sy in (-1, 1):
+        r0, r1 = (rd + 10) / math.sqrt(2), 262.0
+        x0, y0, x1, y1 = cx + sx * r0, cy + sy * r0, cx + sx * r1, cy + sy * r1
+        nx, ny = 2.2 * sy / math.sqrt(2), -2.2 * sx / math.sqrt(2)
+        slab(f"xstroke_{sx}_{sy}", [(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)], Z, Z + 0.0012, M["legend"], bevel=0, res=1)
+ring("vessel_flange", cx, cy, rd + 26, rd - 6, Z, Z + 0.10, M["chrome"], bevel=0.04)
 ring("vessel_gasket", cx, cy, rd - 4, rd - 14, Z + 0.06, Z + 0.09, M["rubber"], bevel=0.01)
 for k in range(16):
     a = 2 * math.pi * (k + 0.5) / 16
-    screw(cx + (rd + 15) * math.cos(a), cy + (rd + 15) * math.sin(a), 6.0, Z + 0.10, ang=random.uniform(0, 180))
+    screw(cx + (rd + 13) * math.cos(a), cy + (rd + 13) * math.sin(a), 5.5, Z + 0.10, ang=random.uniform(0, 180))
 disc("vessel_floor", cx, cy, rd - 8, Z - 0.66, Z - 0.6, M["vfloor"], bevel=0.01)
 # liquid surface: standing waves of the struck note (circular-membrane-like modes), fills the vessel
 bm = bmesh.new(); rings, segs = 90, 220; R0 = (rd - 10) * S
@@ -488,7 +514,7 @@ me = bpy.data.meshes.new("dome"); bm.to_mesh(me); bm.free()
 for p in me.polygons: p.use_smooth = True
 dome = link(bpy.data.objects.new("dome", me)); dome.data.materials.append(M["glass"])
 sol = dome.modifiers.new("solid", "SOLIDIFY"); sol.thickness = 0.03
-text("V-FLUX", cx, cy + rd + 52, 16, M["legend"], Z, FONT_B, track=0.8)
+text("V-FLUX", cx, cy + rd + 46, 14, M["legend"], Z, FONT_B, track=0.8)
 
 # ---- CRT displays (wave, spectrum)
 for key, lab in (("crt1", "WAVE"), ("crt2", "SPECTRUM")):
@@ -513,20 +539,62 @@ for i, lab in enumerate(("STRING", "EXCITE", "PICKUP", "VOICE", "DRIVE")):
 
 # ---- right column: meter, macros, release/output, mapping card
 x, y, w, h = L["vu"]
-rbox("vu_bezel", x, y, w, h, 8, Z, Z + 0.08, M["chrome"], bevel=0.03)
-rbox("vu_dial", x + 10, y + 10, w - 20, h - 20, 4, Z + 0.02, Z + 0.09, M["dial"], bevel=0.005)
-vcx, vcy = x + w / 2, y + h - 22
-for k in range(13):
-    a = math.radians(140 - 100 * k / 12); r0, r1 = 92, 100 if k % 3 else 108
-    x0, y0, x1, y1 = vcx + r0 * math.cos(a), vcy - r0 * math.sin(a), vcx + r1 * math.cos(a), vcy - r1 * math.sin(a)
-    nx, ny = -math.sin(a) * 0.9, -math.cos(a) * 0.9
-    slab(f"vu_t{k}", [(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)], Z + 0.09, Z + 0.092, M["needle"] if k < 10 else M["red"], bevel=0, res=1)
+_vin = rr_loop(x + 12, y + 12, w - 24, h - 24, 5)
+slab("vu_bezel", rr_loop(x, y, w, h, 9), Z, Z + 0.34, M["chrome"], holes=(_vin[::-1],), bevel=0.04)          # deep frame
+slab("vu_well", rr_loop(x + 12, y + 12, w - 24, h - 24, 5), Z + 0.02, Z + 0.33, M["rubber"],
+     holes=(rr_loop(x + 15, y + 15, w - 30, h - 30, 4)[::-1],), bevel=0.0)                                      # black inner walls
+vudial = principled("vu_dial", "#efe5c6", 0.65, emit="#ffcf86", emit_strength=0.35)                              # warm backlit card
+rbox("vu_dial", x + 15, y + 15, w - 30, h - 30, 4, Z + 0.02, Z + 0.04, vudial, bevel=0.002)
+vcx, vcy = x + w / 2, y + h + 6          # pivot below the visible card, hidden by the movement cover
+Rs = 104
+def _arc(name, r0, r1, a0, a1, mat, z):
+    pts = [(vcx + r1 * math.cos(math.radians(a)), vcy - r1 * math.sin(math.radians(a))) for a in [a0 + (a1 - a0) * k / 40 for k in range(41)]]
+    pts += [(vcx + r0 * math.cos(math.radians(a)), vcy - r0 * math.sin(math.radians(a))) for a in [a1 + (a0 - a1) * k / 40 for k in range(41)]]
+    slab(name, pts, z, z + 0.001, mat, bevel=0, res=1)
+_arc("vu_scale", Rs - 0.8, Rs + 0.8, 142, 38, M["needle"], Z + 0.04)
+_arc("vu_red", Rs, Rs + 7, 61, 38, M["red"], Z + 0.04)
+for db_, lab in ((-20, "20"), (-10, "10"), (-7, "7"), (-5, "5"), (-3, "3"), (-2, ""), (-1, ""), (0, "0"), (1, ""), (2, ""), (3, "3")):
+    vu_ = 10 ** (db_ / 20); a = 142 - (142 - 38) * (vu_ / 10 ** (3 / 20)) ** 0.75
+    big = lab != ""
+    r0, r1 = Rs, Rs + (11 if big else 7)
+    ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a)); nx, ny = sa * 0.8, ca * 0.8
+    slab(f"vu_t{db_}", [(vcx + r0 * ca + nx, vcy - r0 * sa + ny), (vcx + r1 * ca + nx, vcy - r1 * sa + ny), (vcx + r1 * ca - nx, vcy - r1 * sa - ny), (vcx + r0 * ca - nx, vcy - r0 * sa - ny)],
+         Z + 0.04, Z + 0.041, M["red"] if db_ > 0 else M["needle"], bevel=0, res=1)
+    if big: text(lab, vcx + (Rs + 19) * ca, vcy - (Rs + 19) * sa, 10, M["red"] if db_ > 0 else M["needle"], Z + 0.04, FONT_B, shadow=False)
+text("VU", vcx, y + h - 74, 14, M["needle"], Z + 0.04, FONT_B, track=0.4, shadow=False)
 a = math.radians(118)
-slab("vu_needle", [(vcx - 1, vcy), (vcx + 1, vcy), (vcx + 112 * math.cos(a) + 0.6, vcy - 112 * math.sin(a)), (vcx + 112 * math.cos(a) - 0.6, vcy - 112 * math.sin(a))],
-     Z + 0.095, Z + 0.1, M["needle"], bevel=0, res=1)
-disc("vu_pivot", vcx, vcy, 6, Z + 0.09, Z + 0.105, M["needle"], bevel=0.003, seg=32)
-rbox("vu_glass", x + 10, y + 10, w - 20, h - 20, 4, Z + 0.11, Z + 0.12, M["glass"], bevel=0.003)
-text("VU", x + 34, y + 30, 13, M["needle"], Z + 0.092, FONT_B, track=0.4, shadow=False)
+_n0 = 30   # the needle begins under the movement cover (its pivot is hidden below the window)
+slab("vu_needle", [(vcx + _n0 * math.cos(a) - 1.1, vcy - _n0 * math.sin(a)), (vcx + _n0 * math.cos(a) + 1.1, vcy - _n0 * math.sin(a)),
+                   (vcx + 114 * math.cos(a) + 0.5, vcy - 114 * math.sin(a)), (vcx + 114 * math.cos(a) - 0.5, vcy - 114 * math.sin(a))],
+     Z + 0.12, Z + 0.125, M["needle"], bevel=0, res=1)                                                           # floats above the card
+from shapely.geometry import Polygon as _Poly, box as _bx
+_cov = [(vcx + 50 * math.cos(math.radians(t)), vcy - 50 * math.sin(math.radians(t))) for t in range(0, 181, 6)]
+_cov = list(_Poly(_cov).intersection(_bx(x + 15, y, x + w - 15, y + h - 15)).exterior.coords)[:-1]   # stays inside the well
+slab("vu_cover", _cov, Z + 0.04, Z + 0.16, M["knob"], bevel=0.02)                                                  # movement cover
+# curved front glass (slight cylindrical bulge) so it catches the light like a real meter window
+bm = bmesh.new(); gw, gh = (w - 24) * S, (h - 24) * S; gx0, gy0 = P(x + 12, y + h - 12)
+nu, nv = 24, 12; vs = []
+for j in range(nv + 1):
+    row = []
+    for i in range(nu + 1):
+        u = i / nu; v = j / nv
+        zz = Z + 0.29 + 0.06 * math.sin(math.pi * u)
+        row.append(bm.verts.new((gx0 + u * gw, gy0 + v * gh, zz)))
+    vs.append(row)
+for j in range(nv):
+    for i in range(nu): bm.faces.new((vs[j][i], vs[j][i + 1], vs[j + 1][i + 1], vs[j + 1][i]))
+me = bpy.data.meshes.new("vu_glass"); bm.to_mesh(me); bm.free()
+vuglass = principled("vu_glass", "#ffffff", 0.02, transmission=1.0, ior=1.5)
+_gn, _gl = nodes(vuglass); _gb = _gn["Principled BSDF"]
+_dust = _gn.new("ShaderNodeBsdfDiffuse"); _dust.inputs["Color"].default_value = (0.8, 0.78, 0.74, 1)
+_gtc = _gn.new("ShaderNodeTexCoord"); _gnz = _gn.new("ShaderNodeTexNoise"); _gnz.inputs["Scale"].default_value = 30.0
+_gl.new(_gtc.outputs["Object"], _gnz.inputs["Vector"])
+_gmr = _gn.new("ShaderNodeMapRange"); _gmr.inputs[3].default_value = 0.02; _gmr.inputs[4].default_value = 0.09; _gl.new(_gnz.outputs["Fac"], _gmr.inputs[0])
+_gmix = _gn.new("ShaderNodeMixShader"); _gl.new(_gmr.outputs[0], _gmix.inputs[0]); _gl.new(_gb.outputs[0], _gmix.inputs[1]); _gl.new(_dust.outputs[0], _gmix.inputs[2])
+_gl.new(_gmix.outputs[0], _gn["Material Output"].inputs["Surface"])          # faint dust film: the glass reads as glass
+og = link(bpy.data.objects.new("vu_glass", me)); og.data.materials.append(vuglass)
+sol = og.modifiers.new("solid", "SOLIDIFY"); sol.thickness = 0.012
+for pol in me.polygons: pol.use_smooth = True
 wx_, ww_, wh_ = L["macroWin"]
 for (mx, my), lab, val in zip(L["macro"], ("WEIGHT", "BITE", "MOTION"), (0.5, 0.3, 0.0)):
     knob(mx, my, L["macroR"], Z, val, label=None)
@@ -557,28 +625,28 @@ def build_top(R, t, top_f, top_u, D):
     zt = 0.0
     yb = 1000 - (D + top_f) * 100 + 18       # back edge of the cover in top px (+ margin); the cover is D + top_f deep
     # vent grilles (stamped louvres) at the back left and back centre
-    for gx in (110, 560):
+    for gx in (330, 760):
         rbox(f"grille_{gx}", gx, yb + 20, 380, 150, 8, zt - 0.01, zt + 0.012, M["band"], bevel=0.006)
         for k in range(13):
             rbox(f"louvre_{gx}_{k}", gx + 18 + k * 27.5, yb + 34, 14, 122, 6, zt + 0.004, zt + 0.035, M["rubber"], bevel=0.006)
-    # rear connector plate: three locking chassis sockets for the cables
-    rbox("conn_plate", 1010, yb + 6, 500, 172, 8, zt, zt + 0.05, M["chrome"], bevel=0.02)
+    # connector strip along the left edge of the cover: three locking chassis sockets, front to back
+    rbox("conn_plate", 58, yb + 4, 184, 1000 - yb - 22, 8, zt, zt + 0.05, M["chrome"], bevel=0.02)
     sockets = []
     for k, (lab, r) in enumerate((("MAINS", 50), ("LINE OUT", 44), ("CONTROL", 44))):
-        cx_, cy_ = 1105 + k * 150, yb + 80
+        cx_, cy_ = 150, yb + 86 + k * 168
         rbox(f"sock_flange_{k}", cx_ - r - 16, cy_ - r - 16, 2 * r + 32, 2 * r + 32, 6, zt + 0.05, zt + 0.10, M["chrome"], bevel=0.015)
         for (dx, dy) in ((-1, -1), (1, -1), (-1, 1), (1, 1)): screw(cx_ + dx * (r + 7), cy_ + dy * (r + 7), 4, zt + 0.10)
         ring(f"sock_{k}", cx_, cy_, r + 4, r - 4, zt + 0.10, zt + 0.18, M["chrome"], bevel=0.02)
         disc(f"sock_in_{k}", cx_, cy_, r - 4, zt + 0.05, zt + 0.12, M["rubber"], bevel=0.005)
-        text(lab, cx_, yb + 160, 11, M["legend"], zt + 0.05, FONT_B, track=0.3)
+        text(lab, cx_, cy_ + r + 30, 11, M["legend"], zt + 0.05, FONT_B, track=0.3)
         sockets.append((cx_, cy_, r))
     # front strip: serial plate, voltage selector, fuse holder, power switch + pilot lamp
-    rbox("serial", 120, 830, 380, 104, 4, zt, zt + 0.03, M["chrome"], bevel=0.008)
-    rbox("serial_in", 128, 838, 364, 88, 3, zt + 0.015, zt + 0.032, M["knob"], bevel=0.003)      # black ID plate, light engraving
-    for (sx, sy) in ((136, 846), (484, 846), (136, 918), (484, 918)): screw(sx, sy, 4, zt + 0.03)
-    text("R4N  INSTRUMENTS", 310, 856, 13, M["legend_light"], zt + 0.032, FONT_B, track=0.5, shadow=False)
-    text("MODEL X-1   VANTA ENGINE", 310, 880, 10, M["legend_light"], zt + 0.032, FONT_R, track=0.4, shadow=False)
-    text("SER. NO. 0031     115 / 230 V  50-60 HZ", 310, 904, 9, M["legend_light"], zt + 0.032, FONT_R, track=0.3, shadow=False)
+    rbox("serial", 340, 830, 380, 104, 4, zt, zt + 0.03, M["chrome"], bevel=0.008)
+    rbox("serial_in", 348, 838, 364, 88, 3, zt + 0.015, zt + 0.032, M["knob"], bevel=0.003)      # black ID plate, light engraving
+    for (sx, sy) in ((356, 846), (704, 846), (356, 918), (704, 918)): screw(sx, sy, 4, zt + 0.03)
+    text("R4N  INSTRUMENTS", 530, 856, 13, M["legend_light"], zt + 0.032, FONT_B, track=0.5, shadow=False)
+    text("MODEL X-1   VANTA ENGINE", 530, 880, 10, M["legend_light"], zt + 0.032, FONT_R, track=0.4, shadow=False)
+    text("SER. NO. 0031     115 / 230 V  50-60 HZ", 530, 904, 9, M["legend_light"], zt + 0.032, FONT_R, track=0.3, shadow=False)
     # voltage selector: slotted chrome disc in a bezel
     ring("vsel_bezel", 1030, 880, 30, 22, zt, zt + 0.05, M["chrome"], bevel=0.015)
     disc("vsel", 1030, 880, 22, zt, zt + 0.04, M["screw"], bevel=0.01)
@@ -620,13 +688,13 @@ def build_top(R, t, top_f, top_u, D):
             sp.points[0].co = (*top_pt(cx_, cy_, h0), 1); sp.points[1].co = (*top_pt(cx_, cy_, h1), 1)
             o = link(bpy.data.objects.new(nm, cu)); o.data.materials.append(m); return o
         tube(f"plug_ring_{k}", 0.16, 0.42, r * S + 0.06, knurl)            # knurled coupling ring
-        tube(f"plug_body_{k}", 0.42, 0.62 + r * S, r * S - 0.02, plug)     # plug body (right-angle connector)
-        exit_dir = (-Fv) if k == 0 else Vector((1, 0, 0))                    # mains leaves to the back, signals to the right
+        tube(f"plug_body_{k}", 0.42, 0.82 + r * S, r * S - 0.02, plug)     # plug body (right-angle connector)
+        exit_dir = Vector((-1, 0, 0))                                        # all three right-angle plugs face left
         def seg(nm, a_, b_, rr, m):
             cu = bpy.data.curves.new(nm, "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = rr; cu.bevel_resolution = 8; cu.use_fill_caps = True
             sp = cu.splines.new("POLY"); sp.points.add(1); sp.points[0].co = (*a_, 1); sp.points[1].co = (*b_, 1)
             o = link(bpy.data.objects.new(nm, cu)); o.data.materials.append(m); return o
-        elbow0 = top_pt(cx_, cy_, 0.62)
+        elbow0 = top_pt(cx_, cy_, 0.82)
         seg(f"plug_elbow_{k}", elbow0, elbow0 + exit_dir * (r * S + 0.35), r * S - 0.04, plug)
         b0 = elbow0 + exit_dir * (r * S + 0.35)
         seg(f"plug_boot_{k}", b0, b0 + exit_dir * 0.55, rad * 1.18, cab)                 # moulded strain-relief boot
@@ -638,20 +706,13 @@ def build_top(R, t, top_f, top_u, D):
         f_s = top_f - (1000 - cy_) * S                     # socket depth on the cover
         p0 = b0 + exit_dir * 0.55
         DB = -D - 3.0     # back edge of the desk
-        if k == 0:   # mains: up, over the back edge, along the desk and over its back edge to the floor
-            pts = [(p0, Bk * 0.8),
-                   (R(cx_ * S - 0.6, -D - 0.6, top_u + 0.2), Bk * 0.8 - Uv * 0.5),
-                   (R(cx_ * S - 1.6, -D - 2.0, u_desk), Bk * 0.6 + Uv * 0.6),
-                   (R(cx_ * S - 2.2, DB + 0.1, u_desk + 0.05), Bk * 0.6),
-                   (R(cx_ * S - 2.6, DB - 0.9, -4.0), -Uv * 1.5)]
-        else:        # signal: up, over the right cheek, down beside the unit, across the desk and off its side
-            o_ = (k - 1) * 0.95
-            pts = [(p0, Xr * 0.8),
-                   (R(W * S + 0.75 + o_, f_s + 0.3 - o_, top_u + 0.55 - 0.1 * k), Xr * 0.9 - Uv * 0.4),
-                   (R(W * S + 1.7 + o_, f_s + 0.8 - o_, top_u * 0.35), -Uv * 1.6),
-                   (R(W * S + 2.3 + 1.1 * o_, f_s + 2.6 + 0.4 * k, u_desk), Fv * 1.0 + Xr * 0.4),
-                   (R(W * S + 6.4 + 0.6 * o_, f_s + 0.4 - 1.0 * k, u_desk + 0.05), Xr * 1.0 - Fv * 0.5),
-                   (R(W * S + 8.3 + 0.6 * o_, f_s - 0.6 - 1.0 * k, -4.0), -Uv * 1.5)]
+        Xl = Vector((-1, 0, 0))
+        pts = [(p0, Xl * 0.5),
+               (R(-1.15, f_s, top_u + 0.5), Xl * 0.45 - Uv * 0.45),                         # over the left cheek
+               (R(-1.35 - 0.1 * k, f_s + 0.25, top_u * 0.42), -Uv * 1.3),                    # down the side
+               (R(-1.75 - 0.15 * k, f_s + 1.3, u_desk), Fv * 0.7 + Xl * 0.5),               # onto the table
+               (R(-2.6 - rad - 0.06, f_s + 1.7 + 0.1 * k, u_desk - 0.45), -Uv * 0.6 + Xl * 0.15),   # over the table's edge
+               (R(-2.6 - rad - 0.25, f_s + 1.8 + 0.15 * k, -4.5), -Uv * 1.5)]                    # hanging down to the floor
         sp.bezier_points.add(len(pts) - 1)
         for bp, (c, tdir) in zip(sp.bezier_points, pts):
             tl = tdir.normalized() * max(0.6, tdir.length)
@@ -687,37 +748,18 @@ def build_room():
     cheek = [(pr * N[0], -0.16), (top_f + pr * N[0] + 0.02, top_u + 0.30), (-D, top_u + 0.30), (-D, -0.16)]
     prism("cheek_l", cheek, -0.55, 0.0, M["case"], bevel=0.05)
     prism("cheek_r", cheek, Wp, Wp + 0.55, M["case"], bevel=0.05)
-    # desk: a small work table, cast iron top with copper banding, oxidised (rust + verdigris), on four legs
-    desk = principled("desk", "#3a2c24", 0.62, metal=0.85)
-    dn, dl = nodes(desk); db = dn["Principled BSDF"]; tc = dn.new("ShaderNodeTexCoord")
-    def nz(scale, det=8.0, rough_=0.6):
-        t = dn.new("ShaderNodeTexNoise"); t.inputs["Scale"].default_value = scale; t.inputs["Detail"].default_value = det
-        t.inputs["Roughness"].default_value = rough_; dl.new(tc.outputs["Object"], t.inputs["Vector"]); return t
-    def ramp(src, a0, a1):
-        m = dn.new("ShaderNodeMapRange"); m.inputs[1].default_value = a0; m.inputs[2].default_value = a1; dl.new(src, m.inputs[0]); return m.outputs[0]
-    rust_m = ramp(nz(1.8, 6, 0.55).outputs["Fac"], 0.48, 0.64); verd_m = ramp(nz(2.6, 6, 0.55).outputs["Fac"], 0.57, 0.70)
-    pit = nz(40.0, 4)
-    c1 = dn.new("ShaderNodeMix"); c1.data_type = "RGBA"; c1.inputs[6].default_value = (*hex2lin("#2a2522"), 1); c1.inputs[7].default_value = (*hex2lin("#5e331c"), 1)
-    dl.new(rust_m, c1.inputs["Factor"])
-    c2 = dn.new("ShaderNodeMix"); c2.data_type = "RGBA"; dl.new(verd_m, c2.inputs["Factor"]); dl.new(c1.outputs[2], c2.inputs[6])
-    c2.inputs[7].default_value = (*hex2lin("#41685a"), 1)
-    dl.new(c2.outputs[2], db.inputs["Base Color"])
-    mt_ = dn.new("ShaderNodeMath"); mt_.operation = "MAXIMUM"; dl.new(rust_m, mt_.inputs[0]); dl.new(verd_m, mt_.inputs[1])
-    inv = dn.new("ShaderNodeMath"); inv.operation = "SUBTRACT"; inv.inputs[0].default_value = 0.9; dl.new(mt_.outputs[0], inv.inputs[1])
-    dl.new(inv.outputs[0], db.inputs["Metallic"])
-    rr_ = dn.new("ShaderNodeMath"); rr_.operation = "MULTIPLY_ADD"; rr_.inputs[1].default_value = 0.4; rr_.inputs[2].default_value = 0.5
-    dl.new(mt_.outputs[0], rr_.inputs[0]); dl.new(rr_.outputs[0], db.inputs["Roughness"])
-    bp_ = dn.new("ShaderNodeBump"); bp_.inputs["Strength"].default_value = 0.35; bp_.inputs["Distance"].default_value = 0.02
-    dl.new(pit.outputs["Fac"], bp_.inputs["Height"]); dl.new(bp_.outputs[0], db.inputs["Normal"])
-    copper = metal("desk_copper", "#7a4a2c", 0.45, 0.25)
-    xl, xr, ff, fb, ut = -2.6, Wp + 7.4, 3.2, -D - 3.0, -0.16
-    prism("desk", [(ff, ut), (ff, ut - 0.45), (fb, ut - 0.45), (fb, ut)], xl, xr, desk, bevel=0.06)
-    prism("desk_band", [(ff + 0.02, ut - 0.05), (ff + 0.02, ut - 0.35), (ff - 0.1, ut - 0.35), (ff - 0.1, ut - 0.05)], xl + 0.05, xr - 0.05, copper, bevel=0.02)
-    prism("apron", [(ff - 0.5, ut - 0.45), (ff - 0.5, ut - 1.9), (fb + 0.5, ut - 1.9), (fb + 0.5, ut - 0.45)], xl + 0.5, xr - 0.5, desk, bevel=0.03)
-    for lx_ in (xl + 0.5, xr - 1.2):
-        for lf in (ff - 0.5, fb + 1.2):
-            prism(f"leg_{lx_}_{lf}", [(lf, ut - 0.45), (lf, -30.0), (lf - 0.7, -30.0), (lf - 0.7, ut - 0.45)], lx_, lx_ + 0.7, desk, bevel=0.04)
-    floor = principled("floor", "#0c0c0c", 0.8)
+    # desk: a 1960s steel work table in teal enamel, linoleum top with an aluminium edge band, tapered legs
+    teal = worn_paint("desk_teal", "#3A6E69", rough=0.42, wear=0.6)
+    lino = worn_paint("desk_top", "#44786F", rough=0.55, wear=0.4)
+    alu_band = metal("desk_alu", "#c4c2bc", 0.3, 0.04, scratches=1.5)
+    xl, xr, ff, fb, ut = -2.6, Wp + 2.6, 3.2, -D - 3.0, -0.16
+    prism("desk", [(ff, ut), (ff, ut - 0.42), (fb, ut - 0.42), (fb, ut)], xl, xr, lino, bevel=0.03)
+    prism("desk_band", [(ff + 0.06, ut + 0.01), (ff + 0.06, ut - 0.44), (ff - 0.02, ut - 0.44), (ff - 0.02, ut + 0.01)], xl - 0.06, xr + 0.06, alu_band, bevel=0.015)
+    prism("apron", [(ff - 0.4, ut - 0.42), (ff - 0.4, ut - 2.2), (fb + 0.4, ut - 2.2), (fb + 0.4, ut - 0.42)], xl + 0.4, xr - 0.4, teal, bevel=0.04)
+    for lx_ in (xl + 0.4, xr - 1.0):
+        for lf in (ff - 0.4, fb + 1.0):
+            prism(f"leg_{lx_}_{lf}", [(lf, ut - 0.42), (lf - 0.08, -30.0), (lf - 0.52, -30.0), (lf - 0.6, ut - 0.42)], lx_, lx_ + 0.6, teal, bevel=0.04)
+    floor = principled("floor", "#0a0a0a", 0.8)
     prism("floor", [(30.0, -30.0), (30.0, -30.5), (-60.0, -30.5), (-60.0, -30.0)], -60.0, Wp + 60.0, floor, bevel=0.0)
     wall = principled("wall", "#0b0b0b", 0.9)      # black room
     prism("wall", [(-D - 16.0, -30.0), (-D - 16.0, 40.0), (-D - 16.4, 40.0), (-D - 16.4, -30.0)], -60.0, Wp + 60.0, wall, bevel=0.0)
@@ -796,8 +838,8 @@ else:
     live_content()
     target = Vector((W * S / 2, H * S / 2 + 0.35, Z))
     if VIEW == "room":   # the plugin view: square to the faceplate, slightly above (top cover and cheeks visible)
-        e = math.radians(11.0); d = 39.0; lens = 64.0
-        target = target + R(0, 0, 1.05)
+        e = math.radians(11.0); d = 37.0; lens = 64.0
+        target = target + R(0, 0, 0.7)
         loc = target + Vector((0, math.sin(e), math.cos(e))) * d
     else:                # hero: three-quarter product shot
         target = target + R(-0.5, -3.5, -1.6)   # aim at the middle of the whole unit, not just the faceplate
