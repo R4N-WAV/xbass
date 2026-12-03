@@ -51,7 +51,9 @@ DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& s
             auto& D = g ("SOURCE DRIVE");
             add (D, "vt_drive", "DRIVE");
             auto& O = g ("OUTPUT");
-            add (O, "vt_level", "LEVEL"); add (O, "out_gain", "OUTPUT"); add (O, "g_quality", "QUALITY"); add (O, "v_mode", "VOICE MODE");
+            add (O, "vt_level", "LEVEL"); add (O, "out_gain", "OUTPUT"); add (O, "v_mode", "VOICE MODE");
+            auto& T = g ("TUNING");
+            add (T, "g_tune", "A4 TUNE"); add (T, "g_octave", "OCTAVE");
             break;
         }
     }
@@ -77,6 +79,7 @@ void DetailPanel::add (Group& grp, const char* id, const char* shortLabel)
     auto knob = std::make_unique<SmallKnob> (assets, shortLabel);
     auto* raw = knob.get();
     attachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, id, *knob));
+    knob->setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
     knob->valueText = [raw, param, unit = juce::String (spec->unit)]
     {
         juce::ignoreUnused (raw);

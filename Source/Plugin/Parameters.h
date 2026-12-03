@@ -12,7 +12,7 @@ enum Id : int
 {
     mWeight, mBite, mMotion, outGain,
     vMode, vPoly, vLegato, vGlide, vGlideMode, vBend, vOneShot,
-    gQuality,
+    gTune, gOctave,   // global: per project, never written by presets (see isGlobal)
     // VANTA
     vtSustain, vtDamping, vtStiffness, vtTension, vtSettle, vtSettleTime,
     vtPluck, vtContact, vtStrike, vtDynamics, vtVelTone, vtNoise,
@@ -32,6 +32,7 @@ struct Spec
 };
 
 const std::array<Spec, numParams>& specs();
+inline bool isGlobal (Id id) noexcept { return id == gTune || id == gOctave; }   // presets never change these
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
 // Plain values <-> patch. read() runs on the audio thread: array lookups only, no allocation.

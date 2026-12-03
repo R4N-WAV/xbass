@@ -71,8 +71,10 @@ struct Patch
     float weight = 0.5f, bite = 0.3f, motion = 0.0f, outputDb = 0.0f;
     // voice
     bool poly = false; int polyVoices = 4; bool legato = false;
+    // global (per project, never stored in presets): concert pitch as semitones re A4 = 440 Hz
+    double tuningSemis = 0.0;
     float glideMs = 0; bool glideAlways = false; float bendRange = 2; bool oneShot = false;
-    Quality quality = Quality::normal;
+    Quality quality = Quality::high;   // the plugin always runs High; Eco/Normal remain for tests and measurements only
     // per-preset macro mapping
     std::array<MacroMap, 3> macros {};
 };

@@ -4,6 +4,7 @@
 #include "Params.h"
 #include "VantaVoice.h"
 #include <array>
+#include <limits>
 
 namespace xe
 {
@@ -23,6 +24,11 @@ public:
     void setModWheel (float v) noexcept { modWheel = std::isfinite (v) ? std::clamp (v, 0.0f, 1.0f) : 0.0f; eff = computeEffective (p, modWheel); }
     void setSustainPedal (bool down) noexcept;
     void render (float* left, float* right, int numSamples) noexcept;
+
+    // Play-aware dynamics for sources without velocity (e.g. a computer keyboard: every note arrives with the same
+    // velocity). After 3 identical velocities in a row, fast repeats are played up to 1.5 dB softer and a note after
+    // a pause up to 1 dB stronger, like a player. Any change of incoming velocity switches it off immediately.
+    static float playAwareVelocity (float velocity, double secondsSincePrevious, float dynamics) noexcept;
 
     int activeVoices() const noexcept;
     int currentNote() const noexcept { return lastNote; }
@@ -45,6 +51,7 @@ private:
     std::array<int, 16> stack {}; std::array<float, 16> stackVel {}; int stackSize = 0;
     std::array<bool, 128> keyDown {}; bool sustainDown = false;
     int monoIndex = -1, lastPolyNote = -1, lastNote = -1;
+    int64_t samplePos = 0, lastOnSample = std::numeric_limits<int64_t>::min() / 2; float lastVelIn = -1.0f; int sameVelStreak = 0;
     uint64_t ageCounter = 0;
     float bendNorm = 0, modWheel = 0;
     std::array<float, 32> padBuf {}; int padPos = 0;   // Eco/Normal voices: 16-sample pad -> constant latency

@@ -46,7 +46,15 @@ private:
     juce::SharedResourcePointer<UiSettings> settings;
     std::vector<Entry> all, shown;
     juce::String category = "ALL";
-    juce::TextEditor search;
+    // Takes keyboard focus only when clicked, and gives it back on Return/Escape/click elsewhere, so the plugin never
+    // swallows the host's computer-keyboard notes (0.3.0: any key typed into the search field while X had focus).
+    struct ClickToTypeEditor final : juce::TextEditor
+    {
+        ClickToTypeEditor() { setWantsKeyboardFocus (false); }
+        void mouseDown (const juce::MouseEvent& e) override { setWantsKeyboardFocus (true); grabKeyboardFocus(); juce::TextEditor::mouseDown (e); }
+        void focusLost (FocusChangeType t) override { juce::TextEditor::focusLost (t); setWantsKeyboardFocus (false); }
+        void returnPressed() override { giveAwayKeyboardFocus(); }
+    } search;
     juce::ListBox list;
     std::vector<std::pair<juce::String, juce::Rectangle<int>>> chipRects;
     juce::Rectangle<int> prevR, nextR, saveR;

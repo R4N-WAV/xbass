@@ -12,6 +12,7 @@ void Engine::prepare (double hostSampleRate) noexcept
     outSm.setTime (0.02f, hostFs);
     outSm.reset (dbToGain (p.outputDb));
     stackSize = 0; keyDown.fill (false); sustainDown = false; monoIndex = -1; lastPolyNote = -1;
+    samplePos = 0; lastOnSample = std::numeric_limits<int64_t>::min() / 2; lastVelIn = -1.0f; sameVelStreak = 0;
     eff = computeEffective (p, modWheel);
 }
 
@@ -108,9 +109,23 @@ void Engine::monoStart (int note, float velocity) noexcept
     monoIndex = (int) (v - voices.data());
 }
 
+float Engine::playAwareVelocity (float velocity, double dt, float dynamics) noexcept
+{
+    const double dyn = std::clamp ((double) dynamics, 0.0, 1.0);
+    if (dyn < 0.01) return velocity;
+    const double db = 1.0 * std::clamp ((dt - 0.5) / 1.5, 0.0, 1.0) - 1.5 * std::clamp ((0.25 - dt) / 0.2, 0.0, 1.0);
+    // amplitude law A = v^(2 dyn): a level change of db needs v x 10^(db / (40 dyn))
+    return (float) std::clamp ((double) velocity * std::pow (10.0, db / (40.0 * dyn)), 0.02, 1.0);
+}
+
 void Engine::noteOn (int note, float velocity) noexcept
 {
     if (note < 0 || note > 127) return;
+    sameVelStreak = (velocity == lastVelIn) ? sameVelStreak + 1 : 0;   // exact: MIDI velocities are 7-bit steps
+    lastVelIn = velocity;
+    const double dt = (double) (samplePos - lastOnSample) / hostFs;
+    lastOnSample = samplePos;
+    if (sameVelStreak >= 2) velocity = playAwareVelocity (velocity, dt, p.vt.dynamics);
     lastNote = note;
     keyDown[(size_t) note] = true;
     // note stack (mono priority: last note); velocities kept alongside
@@ -221,6 +236,7 @@ void Engine::render (float* left, float* right, int numSamples) noexcept
 {
     for (int done = 0; done < numSamples; done += kChunk)
         renderChunk (left + done, right + done, std::min (kChunk, numSamples - done));
+    samplePos += numSamples;
 }
 
 void Engine::renderChunk (float* left, float* right, int numSamples) noexcept

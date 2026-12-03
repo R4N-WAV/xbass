@@ -169,6 +169,28 @@ static int stateTest()
     check (fresh.state.getParameter ("g_engine") == nullptr && fresh.state.getParameter ("sc_pluck") == nullptr
                && fresh.state.getParameter ("f_cutoff") == nullptr, "no engine selector and no VA/SCME parameters exist");
 
+    // ---- 0.3.1: global tuning/octave, octave transpose without stuck notes, no quality parameter
+    {
+        XAudioProcessor t;
+        t.prepareToPlay (48000.0, 256);
+        auto* tune = t.state.getParameter ("g_tune");
+        tune->setValueNotifyingHost (tune->convertTo0to1 (432.0f));
+        t.loadFactoryPreset (3);
+        check (std::abs (tune->convertFrom0to1 (tune->getValue()) - 432.0f) < 0.01f && t.state.getParameter ("g_quality") == nullptr,
+               "presets never change Tune (A4 432 Hz kept); no quality parameter exists");
+        juce::AudioBuffer<float> buf (2, 256);
+        juce::MidiBuffer m; m.addEvent (juce::MidiMessage::noteOn (1, 72, (juce::uint8) 100), 0);   // key C5
+        t.processBlock (buf, m);
+        check (t.tap.note.load() == 60, "default octave -1: key C5 plays C4 (and the display shows the sounding note)");
+        auto* oct = t.state.getParameter ("g_octave");
+        oct->setValueNotifyingHost (oct->convertTo0to1 (1.0f));   // change octave while the key is held
+        juce::MidiBuffer off; off.addEvent (juce::MidiMessage::noteOff (1, 72), 0);
+        t.processBlock (buf, off);
+        float peak = 0;
+        for (int k = 0; k < 400; ++k) { juce::MidiBuffer none; buf.clear(); t.processBlock (buf, none); if (k > 300) peak = std::max (peak, buf.getMagnitude (0, 256)); }
+        check (peak < 1.0e-4f, "octave change while a key is held leaves no stuck note");
+    }
+
     // A pre-VANTA project (state version < 3) is not reinterpreted: it loads the first factory preset.
     {
         auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());

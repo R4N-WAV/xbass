@@ -54,6 +54,15 @@ inline void drawTrefoil (juce::Graphics& g, juce::Point<float> c, float size, ju
     g.fillEllipse (juce::Rectangle<float> (r * 0.4f, r * 0.4f).withCentre (c));
 }
 
+// Knob feel (0.3.1): half the former drag speed; Shift-drag = fine control (4x slower); double-click = default
+// (set by whoever attaches the parameter, via setDoubleClickReturnValue).
+inline void configureDrag (juce::Slider& s, int pixelsForFullTurn)
+{
+    s.setMouseDragSensitivity (pixelsForFullTurn);
+    s.setVelocityBasedMode (false);
+    s.setVelocityModeParameters (0.25, 1, 0.0, true, juce::ModifierKeys::shiftModifier);   // Shift: slow, precise
+}
+
 // ---------------------------------------------------------------- big macro knob (the Bakelite body is in the bitmap)
 class MacroKnob final : public juce::Slider
 {
@@ -62,8 +71,7 @@ public:
     {
         setSliderStyle (juce::Slider::RotaryVerticalDrag);
         setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-        setMouseDragSensitivity (260);
-        setVelocityBasedMode (false);
+        configureDrag (*this, 520);
         setPaintingIsUnclipped (true);
     }
     float bodyRadius = 52.0f;
@@ -112,7 +120,7 @@ public:
     {
         setSliderStyle (juce::Slider::RotaryVerticalDrag);
         setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-        setMouseDragSensitivity (220);
+        configureDrag (*this, 440);
     }
     std::function<juce::String()> valueText;
 

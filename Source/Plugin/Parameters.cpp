@@ -17,7 +17,8 @@ const std::array<Spec, numParams>& specs()
         { vGlideMode, "v_glide_mode", "Glide Mode", K::choice, 0, 1, 1, 0, "Always|Legato", "" },
         { vBend,    "v_bend",    "Bend Range", K::integer, 0, 24, 2, 0, nullptr, "st" },
         { vOneShot, "v_oneshot", "One-Shot", K::toggle, 0, 1, 0, 0, nullptr, "" },
-        { gQuality, "g_quality", "Quality", K::choice, 0, 2, 1, 0, "Eco|Normal|High", "" },
+        { gTune,    "g_tune",    "Tune (A4)", K::real, 400, 480, 440, 0, nullptr, "Hz" },
+        { gOctave,  "g_octave",  "Octave",    K::integer, -2, 2, -1, 0, nullptr, "oct" },
         // ---- VANTA (state version 3)
         { vtSustain,     "vt_sustain",   "Sustain",          K::real, 0.3f, 8, 4.5f, 2.5f, nullptr, "s" },
         { vtDamping,     "vt_damping",   "Damping",          K::real, 0, 100, 30, 0, nullptr, "%" },
@@ -88,7 +89,8 @@ void ParamReader::read (xe::Patch& p) const noexcept
     p.weight = v (mWeight) * 0.01f; p.bite = v (mBite) * 0.01f; p.motion = v (mMotion) * 0.01f; p.outputDb = v (outGain);
     p.poly = v (vMode) > 0.5f; p.polyVoices = (int) v (vPoly); p.legato = v (vLegato) > 0.5f;
     p.glideMs = v (vGlide); p.glideAlways = v (vGlideMode) < 0.5f; p.bendRange = v (vBend); p.oneShot = v (vOneShot) > 0.5f;
-    p.quality = (Quality) (int) v (gQuality);
+    p.quality = Quality::high;   // always High (0.3.1: no quality choice in the plugin)
+    p.tuningSemis = 12.0 * std::log2 (std::clamp ((double) v (gTune), 400.0, 480.0) / 440.0);
     auto& t = p.vt;
     t.sustainS = v (vtSustain); t.damping = v (vtDamping) * 0.01f; t.stiffness = v (vtStiffness);
     t.tension = v (vtTension) * 0.01f; t.settle = v (vtSettle) * 0.01f; t.settleMs = v (vtSettleTime);
@@ -105,7 +107,7 @@ std::array<float, numParams> ParamReader::fromPatch (const xe::Patch& p)
     set (mWeight, p.weight * 100); set (mBite, p.bite * 100); set (mMotion, p.motion * 100); set (outGain, p.outputDb);
     set (vMode, p.poly ? 1.f : 0.f); set (vPoly, (float) p.polyVoices); set (vLegato, p.legato ? 1.f : 0.f);
     set (vGlide, p.glideMs); set (vGlideMode, p.glideAlways ? 0.f : 1.f); set (vBend, p.bendRange); set (vOneShot, p.oneShot ? 1.f : 0.f);
-    set (gQuality, (float) (int) p.quality);
+    set (gTune, 440.0f); set (gOctave, -1.0f);   // globals: ignored when a preset is applied
     const auto& t = p.vt;
     set (vtSustain, t.sustainS); set (vtDamping, t.damping * 100); set (vtStiffness, t.stiffness);
     set (vtTension, t.tension * 100); set (vtSettle, t.settle * 100); set (vtSettleTime, t.settleMs);

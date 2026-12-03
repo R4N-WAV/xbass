@@ -49,7 +49,7 @@ void VantaVoice::smoothParams (const VantaEffective& e, bool now) noexcept
 
 void VantaVoice::updateTables (const Patch& p, const VantaEffective& e) noexcept
 {
-    const double newF0 = noteToHz (std::clamp (pitch + bendSm, 0.0, 127.0)) * (1.0 + tensionDelta);
+    const double newF0 = noteToHz (std::clamp (pitch + bendSm + p.tuningSemis, 0.0, 127.0)) * (1.0 + tensionDelta);
     // Recompute only when something the tables depend on moved (spec 13.5: update only the state that must change).
     // Pitch counts as unchanged below 1e-7 relative (0.0002 cent): far under audibility and under the float
     // resolution of the rotation coefficients, so skipping it cannot be heard or measured in the output.
@@ -213,7 +213,8 @@ void VantaVoice::strike (int note, float velocity, const Patch& p, const VantaEf
         quality = std::clamp ((int) p.quality, 0, 2);
         drive.prepare (fs, p.internal.crossoverHz);
     }
-    currentNote = note; gated = true; muteTarget = 0.0;
+    // a new strike lifts the finger mute at once: a still-fading mute would also damp the new strike (-1.4 dB in 0.3.0)
+    currentNote = note; gated = true; muteTarget = 0.0; muteSigma = 0.0;
     if (fromPitch >= 0.0 && glideMs > 0.0f)
     { pitch = glideFrom = fromPitch; glideTarget = note; glideT = 0.0; glideInc = 1.0 / (glideMs * 0.001 * fs); }
     else if (fresh || glideT >= 1.0)
@@ -224,7 +225,7 @@ void VantaVoice::strike (int note, float velocity, const Patch& p, const VantaEf
     {
         // mode count: quality ceiling, and nothing at or above 0.45 fs at the strike pitch (padded to the lane width)
         const int qModes = quality == 0 ? kEcoModes : quality == 1 ? kNormalModes : kHighModes;
-        const double fStrike = noteToHz (std::clamp (pitch + bendSm, 0.0, 127.0));
+        const double fStrike = noteToHz (std::clamp (pitch + bendSm + p.tuningSemis, 0.0, 127.0));
         const double B = std::clamp (e.inharmonicity, 0.0, kMaxInharm);
         int fit = 0;
         while (fit < qModes && modeFrequency (fStrike, fit + 1, B) < kModeLimit * fs) ++fit;
@@ -233,6 +234,8 @@ void VantaVoice::strike (int note, float velocity, const Patch& p, const VantaEf
         smoothParams (e, true);
         updateTables (p, e);
     }
+    else
+        updateTables (p, e);   // the mute was just lifted: losses and calibration must use the string's own loss
 
     // ---- excitation of a fresh layer (never touches the state of the other layers: spec 6.2)
     const int j = freeLayerForStrike();
@@ -251,7 +254,12 @@ void VantaVoice::strike (int note, float velocity, const Patch& p, const VantaEf
     StrikeShape ref = sh; ref.contact = sh.contactRef; ref.releaseT = sh.releaseTRef;
     strikeStates (ref, nEx, sigma.data(), omega.data(), zr);
     for (int k = 0; k < nEx; ++k) c[k] = cplx (cr[k], ci[k]);
-    const double loud = earlyLoudness (zr, c, sigma.data(), nEx);
+    // Calibrate against the string's own loss only. A string still being muted by a previous note-off has a much higher
+    // loss rate for a few ms; counting it made the calibration think the new strike was short and boosted it by up to
+    // +11 dB (0.3.0 bug: repeated notes jumped in level and hit the drive harder).
+    double stringSigma[kMaxModes];
+    for (int k = 0; k < nEx; ++k) stringSigma[k] = std::max (1.0e-6, sigma[(size_t) k] - muteSigma);
+    const double loud = earlyLoudness (zr, c, stringSigma, nEx);
     const double A = velocityAmplitude (v, e.dynamics);   // states stay in displacement units (tension reads them)
     for (int k = 0; k < kMaxModes; ++k)
     {

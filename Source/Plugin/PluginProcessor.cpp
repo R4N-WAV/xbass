@@ -7,6 +7,7 @@ XAudioProcessor::XAudioProcessor()
       reader (state),
       presets (xe::makeFactoryPresets())
 {
+    octaveParam = state.getRawParameterValue ("g_octave");
     applyPreset (0);
 }
 
@@ -30,12 +31,25 @@ void XAudioProcessor::prepareToPlay (double sampleRate, int)
 
 void XAudioProcessor::handleMidi (const juce::MidiMessage& m)
 {
-    if (m.isNoteOn())                 engine.noteOn (m.getNoteNumber(), m.getFloatVelocity());
-    else if (m.isNoteOff())           engine.noteOff (m.getNoteNumber());
+    // Octave: the key pressed is transposed by g_octave (default -1: pressing C5 plays C4). The sounding note is
+    // remembered per key, so changing the octave while a key is held can never leave a stuck note.
+    if (m.isNoteOn())
+    {
+        const int key = m.getNoteNumber();
+        const int octave = (int) std::lround (octaveParam->load (std::memory_order_relaxed));
+        const int sounding = juce::jlimit (0, 127, key + 12 * octave);
+        soundingFor[(size_t) key] = sounding;
+        engine.noteOn (sounding, m.getFloatVelocity());
+    }
+    else if (m.isNoteOff())
+    {
+        const int key = m.getNoteNumber();
+        if (soundingFor[(size_t) key] >= 0) { engine.noteOff (soundingFor[(size_t) key]); soundingFor[(size_t) key] = -1; }
+    }
     else if (m.isPitchWheel())        engine.setPitchBend ((float) (m.getPitchWheelValue() - 8192) / 8192.0f);
     else if (m.isControllerOfType (1)) engine.setModWheel ((float) m.getControllerValue() / 127.0f);
     else if (m.isControllerOfType (64)) engine.setSustainPedal (m.getControllerValue() >= 64);
-    else if (m.isAllNotesOff() || m.isAllSoundOff()) engine.allNotesOff (m.isAllSoundOff());
+    else if (m.isAllNotesOff() || m.isAllSoundOff()) { engine.allNotesOff (m.isAllSoundOff()); soundingFor.fill (-1); }
 }
 
 void XAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -97,7 +111,8 @@ void XAudioProcessor::applyPreset (int index)
     const auto& pr = presets[(size_t) index];
     const auto values = xp::ParamReader::fromPatch (pr.patch);
     for (const auto& s : xp::specs())
-        if (auto* p = state.getParameter (s.sid))
+        if (xp::isGlobal (s.id)) continue;   // tuning and octave belong to the project, not the preset
+        else if (auto* p = state.getParameter (s.sid))
             p->setValueNotifyingHost (p->convertTo0to1 (values[(size_t) s.id]));   // no gesture: not recorded as automation
     publishMacros (pr.patch.macros);
     state.state.setProperty ("presetName", juce::String (pr.name), nullptr);

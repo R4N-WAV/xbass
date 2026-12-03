@@ -753,6 +753,31 @@ int main()
         check (maxAdj < 1.0 && hi - lo < 10.0, "12 note-to-note level smooth over B0-E4", fmt ("max adjacent %.2f dB, range %.1f dB; %s", maxAdj, hi - lo, tab.c_str()));
     }
 
+    {   // 0.3.0 bug: a re-strike after note-off was calibrated against the release mute and jumped up to +11 dB.
+        // Typing-keyboard case (fixed velocity 100), same note every 150 ms: every strike within 2 dB of the first.
+        const double fs = 48000; Patch p = defaultPatch(); const float v = 100.0f / 127.0f;
+        std::vector<Ev> ev;
+        for (int i = 0; i < 8; ++i) { ev.push_back ({ i * 0.15, 0, 36, v }); ev.push_back ({ i * 0.15 + 0.12, 1, 36, 0 }); }
+        const auto x = renderEv (p, ev, fs, 1.4);
+        const double first = rmsDb (x, 0, 5760);
+        double worst = 0;
+        for (int i = 1; i < 8; ++i) { const size_t a0 = (size_t) (i * 0.15 * fs); worst = std::max (worst, std::abs (rmsDb (x, a0, a0 + 5760) - first)); }
+        check (worst < 2.0, "repeated notes keep their level (no re-strike boost)", fmt ("worst strike %.2f dB away from the first", worst));
+        // play-aware dynamics: only for identical velocities; a varying source is passed through untouched
+        const float fast = Engine::playAwareVelocity (v, 0.1, 0.6f), pause = Engine::playAwareVelocity (v, 2.0, 0.6f), mid = Engine::playAwareVelocity (v, 0.5, 0.6f);
+        const double dFast = 20 * std::log10 (velocityAmplitude (fast, 0.6) / velocityAmplitude (v, 0.6));
+        const double dPause = 20 * std::log10 (velocityAmplitude (pause, 0.6) / velocityAmplitude (v, 0.6));
+        check (dFast < -1.0 && dFast >= -1.51 && dPause > 0.9 && dPause <= 1.01 && mid == v,
+               "play-aware dynamics bounded (computer keyboard)", fmt ("fast repeat %+.2f dB, after a pause %+.2f dB, 0.5 s gap unchanged", dFast, dPause));
+    }
+
+    {   // 0.3.1 tuning: A4 = 432 Hz moves every note by 12 log2(432/440) semitones
+        Patch p = linearPatch(); p.tuningSemis = 12.0 * std::log2 (432.0 / 440.0);
+        const auto x = renderEv (p, { { 0.0, 0, 69, 0.8f } }, 48000, 1.2);
+        const double f = peakFreq (x, 4800, 32768, 48000, 432.0);
+        check (std::abs (1200 * std::log2 (f / 432.0)) < 0.05, "Tune: A4 = 432 Hz plays 432 Hz", fmt ("measured %.3f Hz", f));
+    }
+
     std::printf ("\n%d passed, %d failed\n", passes, failures);
     return failures == 0 ? 0 : 1;
 }

@@ -47,7 +47,7 @@ PresetBrowser::PresetBrowser (const Assets& a, XAudioProcessor& p) : assets (a),
     search.setColour (juce::CaretComponent::caretColourId, col::lamp);
     search.setIndents (12, 8);
     search.onTextChange = [this] { applyFilter(); };
-    search.onEscapeKey = [this] { search.clear(); applyFilter(); };
+    search.onEscapeKey = [this] { search.clear(); applyFilter(); search.giveAwayKeyboardFocus(); };
     addAndMakeVisible (search);
 
     list.setModel (this);

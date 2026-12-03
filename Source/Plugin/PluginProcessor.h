@@ -59,6 +59,8 @@ private:
     void applyStateTree (juce::ValueTree tree);
     void publishMacros (const std::array<xe::MacroMap, 3>&);
     void handleMidi (const juce::MidiMessage&);
+    std::atomic<float>* octaveParam = nullptr;
+    std::array<int, 128> soundingFor = [] { std::array<int, 128> a {}; a.fill (-1); return a; }();
 
     xe::Engine engine;
     xp::ParamReader reader;

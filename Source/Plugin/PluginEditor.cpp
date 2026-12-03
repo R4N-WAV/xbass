@@ -55,8 +55,7 @@ public:
         : proc (p), assets (a), browser (a, p),
           membrane (a, p.tap, p.state.getRawParameterValue ("m_motion")),
           scope (p.tap), spectrum (p.tap),
-          voice (a, *p.state.getParameter ("v_mode"), { "MONO", "POLY" }, col::blue),
-          quality (a, *p.state.getParameter ("g_quality"), { "ECO", "NORM", "HIGH" }, col::teal)
+          voice (a, *p.state.getParameter ("v_mode"), { "MONO", "POLY" }, col::blue)
     {
         setOpaque (true);
         addAndMakeVisible (browser);
@@ -65,7 +64,6 @@ public:
         addAndMakeVisible (scope);
         addAndMakeVisible (spectrum);
         addAndMakeVisible (voice);
-        addAndMakeVisible (quality);
 
         const char* ids[3] = { "m_weight", "m_bite", "m_motion" };
         for (int i = 0; i < 3; ++i)
@@ -76,6 +74,7 @@ public:
             macros[(size_t) i]->onValueChange = [this, i] { repaint (counterRect (i)); };
             addAndMakeVisible (*macros[(size_t) i]);
             attach[(size_t) i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.state, ids[i], *macros[(size_t) i]);
+            if (auto* prm = p.state.getParameter (ids[i])) macros[(size_t) i]->setDoubleClickReturnValue (true, prm->convertFrom0to1 (prm->getDefaultValue()));
         }
         output = std::make_unique<MacroKnob> (a);
         output->bodyRadius = (float) L::outR;
@@ -83,6 +82,7 @@ public:
         output->onValueChange = [this] { repaint (outputCounterRect()); };
         addAndMakeVisible (*output);
         outAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.state, "out_gain", *output);
+        output->setDoubleClickReturnValue (true, 0.0);
         lastEpoch = -1;
     }
 
@@ -144,7 +144,6 @@ public:
         spectrum.setBounds (L::scopeGlass (L::spec));
         const auto& h = L::header;
         voice.setBounds (h.getX() + 520, h.getY() + 28, 132, 28);
-        quality.setBounds (h.getX() + 682, h.getY() + 28, 140, 28);
         for (int i = 0; i < 3; ++i)
             macros[(size_t) i]->setBounds (juce::Rectangle<int> ((L::knobR + 30) * 2, (L::knobR + 30) * 2).withCentre ({ L::knobX, L::knobY[(size_t) i] }));
         output->setBounds (juce::Rectangle<int> ((L::outR + 18) * 2, (L::outR + 18) * 2).withCentre (L::outC));
@@ -173,7 +172,6 @@ public:
         drawLabel (g, assets, "NOTE", { (float) h.getX() + 300, (float) h.getY() + 6, 80, 14 }, col::inkDark);
         drawCounter (g, assets, noteRect().toFloat(), noteText(), 14.0f);
         drawLabel (g, assets, "VOICE", { (float) h.getX() + 520, (float) h.getY() + 6, 80, 14 }, col::inkDark);
-        drawLabel (g, assets, "QUALITY", { (float) h.getX() + 682, (float) h.getY() + 6, 80, 14 }, col::inkDark);
         // scope captions
         drawLabel (g, assets, "WAVE", { (float) L::wave.getX() + 12, (float) L::wave.getY() + 6, 120, 14 }, col::inkDark);
         drawLabel (g, assets, "SPECTRUM", { (float) L::spec.getX() + 12, (float) L::spec.getY() + 6, 120, 14 }, col::inkDark);
@@ -329,7 +327,7 @@ private:
     MembraneView membrane;
     ScopeView scope;
     SpectrumView spectrum;
-    KeySelector voice, quality;
+    KeySelector voice;
     std::array<std::unique_ptr<MacroKnob>, 3> macros;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 3> attach;
     std::unique_ptr<MacroKnob> output;
