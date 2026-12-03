@@ -231,8 +231,7 @@ private:
 inline juce::String keyCaption (const juce::String& s)
 {
     static const std::map<juce::String, juce::String> m {
-        { "Triangle", "TRI" }, { "Phase Dist", "PD" }, { "Pulse Width", "PW" }, { "Full-band", "FULL" }, { "Standard", "STD" },
-        { "High 2x", "HQ 2x" }, { "Square", "SQR" }, { "Texture", "TEX" }, { "Filter", "FILT" }, { "Always", "ALWAYS" } };
+        { "Normal", "NORM" }, { "Always", "ALWAYS" } };
     if (auto it = m.find (s); it != m.end()) return it->second;
     return s.toUpperCase();
 }

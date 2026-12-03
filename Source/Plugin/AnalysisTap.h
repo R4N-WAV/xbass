@@ -2,7 +2,7 @@
 // Wait-free on both sides: atomics only, no locks, no allocation. The audio side does nothing unless an
 // editor is open (`editorOpen`), so a closed editor costs no DSP time.
 #pragma once
-#include "Modules.h"
+#include "VantaNonlinear.h"
 #include <array>
 #include <atomic>
 
@@ -70,7 +70,7 @@ struct AnalysisTap
 
 private:
     void follow (float& e, float x, float r) const noexcept { e = x > e ? x + att * (e - x) : x + r * (e - x); }
-    xe::Svf fSub, fLow, fHigh;
+    xe::vanta::Svf fSub, fLow, fHigh;
     float gSub = 0.01f, gLow = 0.03f, gHigh = 0.08f, att = 0.99f, rel = 0.999f, relSlow = 0.9999f;
     float eSub = 0, eLow = 0, eHigh = 0, eHighSlow = 0;
 };

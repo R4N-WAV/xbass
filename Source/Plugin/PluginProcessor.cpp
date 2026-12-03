@@ -7,7 +7,7 @@ XAudioProcessor::XAudioProcessor()
       reader (state),
       presets (xe::makeFactoryPresets())
 {
-    applyPreset (xe::firstScmePreset (presets));   // new instances start on the SCME engine (Option A)
+    applyPreset (0);
 }
 
 bool XAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -174,13 +174,12 @@ void XAudioProcessor::setStateInformation (const void* data, int size)
 
 void XAudioProcessor::applyStateTree (juce::ValueTree tree)
 {
-    // State version 1 (every project saved before SCME) has no g_engine: it must keep sounding as it did, so it
-    // loads with the Classic engine. Newer states carry g_engine and are left alone.
-    if ((int) tree.getProperty ("stateVersion", 1) < 2)
+    // States older than version 3 were written by the removed VA/SCME engines: their parameters and macro target
+    // numbers mean something else. They are not reinterpreted; the instrument loads its first factory preset instead.
+    if ((int) tree.getProperty ("stateVersion", 1) < xp::kStateVersion)
     {
-        auto engineParam = tree.getChildWithProperty ("id", "g_engine");
-        if (! engineParam.isValid()) { engineParam = juce::ValueTree ("PARAM"); engineParam.setProperty ("id", "g_engine", nullptr); tree.appendChild (engineParam, nullptr); }
-        engineParam.setProperty ("value", 0.0f, nullptr);   // plain value 0 = Classic
+        applyPreset (0);
+        return;
     }
     const auto macros = macrosFromTree (tree.getChildWithName ("MACROS"));
     currentProgram = juce::jlimit (-1, (int) presets.size() - 1, (int) tree.getProperty ("program", 0));

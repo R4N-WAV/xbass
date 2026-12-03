@@ -32,7 +32,11 @@ void UiSettings::setFavourite (const juce::String& name, bool on)
 // ----------------------------------------------------------------
 PresetBrowser::PresetBrowser (const Assets& a, XAudioProcessor& p) : assets (a), proc (p)
 {
-    chipRects = L::chips ({ "ALL", "SUB", "808", "ANALOG", "REESE", "PLUCK", "GROWL", "FM", "MODAL" });
+    // The chip shapes are baked into the chassis render (their widths come from L::chipGeometry()); the VANTA categories
+    // are drawn into those same nine shapes, each label fitting its baked width.
+    const auto geo = L::chips (L::chipGeometry());
+    const juce::StringArray names { "ALL", "SLAP", "PICK", "FRETLESS", "FINGER", "MUTED", "DRIVEN", "POLY", "USER" };
+    for (int i = 0; i < (int) geo.size(); ++i) chipRects.push_back ({ names[i], geo[(size_t) i].second });
 
     search.setTextToShowWhenEmpty ("SEARCH", col::searchHint);
     search.setFont (assets.mono (11.0f, 1).withExtraKerningFactor (0.12f));

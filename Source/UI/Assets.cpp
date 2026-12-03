@@ -4,7 +4,6 @@
 
 namespace ui
 {
-static juce::StringArray categoryNames() { return { "ALL", "SUB", "808", "ANALOG", "REESE", "PLUCK", "GROWL", "FM", "MODAL" }; }
 
 Assets::Assets()
 {
@@ -20,7 +19,7 @@ Assets::Assets()
     {
         for (int i = 0; i < 5; ++i)
             keyDownImg[(size_t) i] = down.getClippedImage (L::sectionKey (i) * 2).createCopy();
-        for (auto& [name, r] : L::chips (categoryNames()))
+        for (auto& [name, r] : L::chips (L::chipGeometry()))
             chipDownImg.push_back (down.getClippedImage (r.expanded (2) * 2).createCopy());
     }
     basis.build();

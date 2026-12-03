@@ -25,7 +25,7 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 2.0; }
+    double getTailLengthSeconds() const override { return 3.0; }   // longest release (string mute T60)
 
     // Factory programs are exposed so hosts (e.g. FL Studio's preset menu) can list them before the
     // custom browser exists. Loading happens on the message thread (see setCurrentProgram).

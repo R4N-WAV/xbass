@@ -12,26 +12,17 @@ static juce::String targetName (xe::Target t)
 {
     switch (t)
     {
-        case xe::Target::subLevelDb:    return "SUB LEVEL";
-        case xe::Target::subHarm:       return "SUB HARMONICS";
-        case xe::Target::ampDecayScale: return "AMP DECAY";
-        case xe::Target::driveDb:       return "DRIVE";
-        case xe::Target::cutoffSemis:   return "CUTOFF";
-        case xe::Target::oscALevelDb:   return "OSC A LEVEL";
-        case xe::Target::oscBLevelDb:   return "OSC B LEVEL";
-        case xe::Target::textureAmount: return "TEXTURE";
-        case xe::Target::lfoAmount:     return "LFO AMOUNT";
-        case xe::Target::pitchEnvSemis: return "PITCH DROP";
-        case xe::Target::detuneCents:   return "DETUNE";
-        case xe::Target::resonance:     return "RESONANCE";
-        case xe::Target::transientDb:   return "TRANSIENT";
-        case xe::Target::width:         return "WIDTH";
-        case xe::Target::scAttackTilt:  return "ATTACK TILT";
-        case xe::Target::scBodyTilt:    return "BODY TILT";
-        case xe::Target::scDecayScale:  return "RING TIME";
-        case xe::Target::scDriveDb:     return "MODAL DRIVE";
-        case xe::Target::scPluck:       return "PLUCK POS";
-        case xe::Target::scCutoffSemis: return "MODAL CUTOFF";
+        case xe::Target::sustain:    return "SUSTAIN";
+        case xe::Target::damping:    return "DAMPING";
+        case xe::Target::pluck:      return "PLUCK POS";
+        case xe::Target::pickup:     return "PICKUP POS";
+        case xe::Target::contact:    return "CONTACT";
+        case xe::Target::strike:     return "STRIKE";
+        case xe::Target::driveDb:    return "DRIVE";
+        case xe::Target::settle:     return "SETTLE";
+        case xe::Target::tension:    return "TENSION";
+        case xe::Target::pickupTone: return "PICKUP TONE";
+        case xe::Target::noiseDb:    return "CONTACT NOISE";
         case xe::Target::none: case xe::Target::count: break;
     }
     return {};
@@ -39,25 +30,19 @@ static juce::String targetName (xe::Target t)
 
 static juce::String targetRange (const xe::MacroSlot& s)
 {
+    auto sign = [] (float v) { return juce::String (v > 0 ? "+" : ""); };
     auto fmt = [&] (float v)
     {
         switch (s.target)
         {
-            case xe::Target::subLevelDb: case xe::Target::driveDb: case xe::Target::oscALevelDb:
-            case xe::Target::oscBLevelDb: case xe::Target::transientDb: case xe::Target::scDriveDb:
-                return (v > 0 ? "+" : "") + juce::String (v, 0) + " dB";
-            case xe::Target::scAttackTilt: case xe::Target::scBodyTilt:
-                return (v > 0 ? "+" : "") + juce::String (v, 0) + " dB/oct";
-            case xe::Target::cutoffSemis: case xe::Target::pitchEnvSemis: case xe::Target::scCutoffSemis:
-                return (v > 0 ? "+" : "") + juce::String (v, 0) + " st";
-            case xe::Target::detuneCents:
-                return (v > 0 ? "+" : "") + juce::String (v, 0) + " ct";
-            case xe::Target::none: case xe::Target::subHarm: case xe::Target::ampDecayScale: case xe::Target::textureAmount:
-            case xe::Target::lfoAmount: case xe::Target::resonance: case xe::Target::width: case xe::Target::scDecayScale:
-            case xe::Target::scPluck: case xe::Target::count:
+            case xe::Target::driveDb: case xe::Target::noiseDb: return sign (v) + juce::String (v, 0) + " dB";
+            case xe::Target::pickupTone:                        return sign (v) + juce::String (v, 0) + " st";
+            case xe::Target::pluck: case xe::Target::pickup:    return sign (v) + juce::String (v * 100, 1) + " %L";   // % of string length
+            case xe::Target::none: case xe::Target::sustain: case xe::Target::damping: case xe::Target::contact:
+            case xe::Target::strike: case xe::Target::settle: case xe::Target::tension: case xe::Target::count:
                 break;
         }
-        return (v > 0 ? "+" : "") + juce::String (juce::roundToInt (v * 100)) + " %";
+        return sign (v) + juce::String (juce::roundToInt (v * 100)) + " %";
     };
     return fmt (s.min) + " > " + fmt (s.max);
 }
@@ -71,7 +56,7 @@ public:
           membrane (a, p.tap, p.state.getRawParameterValue ("m_motion")),
           scope (p.tap), spectrum (p.tap),
           voice (a, *p.state.getParameter ("v_mode"), { "MONO", "POLY" }, col::blue),
-          quality (a, *p.state.getParameter ("g_quality"), { "ECO", "STD", "HQ" }, col::teal)
+          quality (a, *p.state.getParameter ("g_quality"), { "ECO", "NORM", "HIGH" }, col::teal)
     {
         setOpaque (true);
         addAndMakeVisible (browser);
@@ -123,14 +108,6 @@ public:
         repaint (meterRect().expanded (2));
         const int note = proc.tap.note.load();
         if (note != shownNote) { shownNote = note; repaint (noteRect()); }
-        // engine switched (key on the SOURCE page, preset, automation): key captions change and an open page is
-        // rebuilt for the new engine. Runs from the timer, never inside the clicked control's own callback.
-        if (isScme() != shownScme)
-        {
-            shownScme = isScme();
-            if (detail != nullptr && detail->isScmePage() != shownScme) openSection (activeSection);
-            repaint();
-        }
         const int epoch = proc.presetEpoch.load();
         if (epoch != lastEpoch)
         {
@@ -210,7 +187,7 @@ public:
             if (on && assets.keyDown (i).isValid()) g.drawImage (assets.keyDown (i), r.toFloat());
             g.setColour (darkText[i] ? col::inkDark : col::white);
             g.setFont (assets.mono (11.0f, 2).withExtraKerningFactor (0.15f));
-            g.drawText (DetailPanel::sectionNames (isScme())[i], r.toFloat().translated (8.0f, on ? 1.0f : -1.0f), juce::Justification::centred, false);
+            g.drawText (DetailPanel::sectionNames()[i], r.toFloat().translated (8.0f, on ? 1.0f : -1.0f), juce::Justification::centred, false);
         }
         // macros
         drawLabel (g, assets, "MACROS", { (float) L::controls.getX() + 22, 24, 120, 14 }, col::inkDark);
@@ -293,7 +270,8 @@ public:
         g.setColour (col::inkDark); g.setFont (assets.slab (64.0f));
         g.drawText ("X", card.removeFromTop (110), juce::Justification::centred, false);
         g.setFont (assets.mono (11.0f, 1));
-        g.drawFittedText ("BASS INSTRUMENT  -  VERSION " + juce::String (JucePlugin_VersionString) + "\n\n"
+        g.drawFittedText ("BASS INSTRUMENT  -  VERSION " + juce::String (JucePlugin_VersionString) + "\n"
+                          "VANTA: an original state-evolving modal synthesis engine for expressive bass.\n\n"
                           "Built with JUCE 9 (AGPLv3 / commercial licence) and the Steinberg VST3 SDK (MIT).\n"
                           "Typefaces: Alfa Slab One, IBM Plex Mono (SIL Open Font Licence).\n\nCLICK ANYWHERE TO CLOSE",
                           card.reduced (30, 10).toNearestInt(), juce::Justification::centredTop, 8);
@@ -345,12 +323,8 @@ private:
         g.drawImage (cache, juce::Rectangle<float> (0, 0, (float) L::W, (float) L::H));
     }
 
-    bool isScme() const { return engineParam != nullptr && engineParam->load() > 0.5f; }
-
     XAudioProcessor& proc;
     const Assets& assets;
-    std::atomic<float>* engineParam = proc.state.getRawParameterValue ("g_engine");
-    bool shownScme = isScme();
     PresetBrowser browser;
     MembraneView membrane;
     ScopeView scope;

@@ -15,110 +15,43 @@ DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& s
 {
     using G = Group;
     auto g = [this] (const char* t) -> Group& { groups.push_back (G { t, {}, {}, {} }); return groups.back(); };
-    if (auto* e = st.getRawParameterValue ("g_engine")) scme = e->load() > 0.5f;
-    if (scme)
-    {
-        // SCME pages (Documentation/DSP_ARCHITECTURE.md). Shared voice/output parameters appear here too.
-        switch (section)
-        {
-            case 0:
-            {
-                auto& E = g ("ENGINE");
-                add (E, "g_engine", "ENGINE");
-                auto& M = g ("MODAL STRING");
-                add (M, "sc_modes", "MODES"); add (M, "sc_inharm", "STIFFNESS"); add (M, "sc_t60", "RING");
-                add (M, "sc_t60min", "MIN RING"); add (M, "sc_damp", "DAMP SPREAD"); add (M, "sc_dcurve", "DAMP CURVE");
-                auto& X = g ("EXCITATION");
-                add (X, "sc_pluck", "PLUCK POS"); add (X, "sc_pickup", "PICKUP POS"); add (X, "sc_vcurve", "VEL CURVE"); add (X, "sc_vbright", "VEL BRIGHT");
-                break;
-            }
-            case 1:
-            {
-                auto& H = g ("HARMONIC STATE");
-                add (H, "sc_atilt", "ATTACK TILT"); add (H, "sc_btilt", "BODY TILT"); add (H, "sc_trans", "TRANSIENT"); add (H, "sc_oddeven", "ODD/EVEN");
-                break;
-            }
-            case 2:
-            {
-                auto& F = g ("FILTER");
-                add (F, "sc_ftype", "TYPE"); add (F, "sc_cutoff", "CUTOFF"); add (F, "sc_res", "RES"); add (F, "sc_key", "KEY");
-                auto& Am = g ("ENVELOPE");
-                add (Am, "sc_attack", "ATTACK"); add (Am, "sc_release", "RELEASE"); add (Am, "sc_level", "LEVEL");
-                break;
-            }
-            case 3:
-            {
-                auto& V = g ("VOICE");
-                add (V, "v_glide", "GLIDE"); add (V, "v_bend", "BEND"); add (V, "v_poly", "VOICES"); add (V, "v_glide_mode", "GLIDE MODE");
-                add (V, "v_legato", "LEGATO"); add (V, "v_oneshot", "ONE-SHOT");
-                break;
-            }
-            default:
-            {
-                auto& D = g ("SATURATION");
-                add (D, "sc_sat", "SATURATE"); add (D, "sc_drive", "DRIVE");
-                auto& O = g ("OUTPUT");
-                add (O, "out_gain", "OUTPUT"); add (O, "g_quality", "QUALITY"); add (O, "v_mode", "VOICE MODE");
-                break;
-            }
-        }
-        return;
-    }
+    // VANTA pages (Documentation/VANTA_DSP_ARCHITECTURE.md): string -> excitation -> pickup -> voice -> source drive
     switch (section)
     {
         case 0:
         {
-            auto& E = g ("ENGINE");
-            add (E, "g_engine", "ENGINE");
-            auto& A = g ("OSC A");
-            add (A, "a_wave", "WAVE"); add (A, "a_oct", "OCT"); add (A, "a_semi", "SEMI"); add (A, "a_fine", "FINE");
-            add (A, "a_level", "LEVEL"); add (A, "a_pw", "PW");
-            auto& B = g ("OSC B");
-            add (B, "b_wave", "WAVE"); add (B, "b_oct", "OCT"); add (B, "b_semi", "SEMI"); add (B, "b_level", "LEVEL");
-            add (B, "b_detune", "DETUNE"); add (B, "b_width", "WIDTH");
-            auto& T = g ("TEXTURE");
-            add (T, "t_mode", "MODE"); add (T, "t_ratio", "RATIO"); add (T, "t_amount", "AMOUNT"); add (T, "t_env", "ENV"); add (T, "t_fb", "FDBK");
-            auto& P = g ("PHASE");
-            add (P, "a_phase", "OSC A"); add (P, "b_phase", "OSC B");
+            auto& S = g ("STRING");
+            add (S, "vt_sustain", "SUSTAIN"); add (S, "vt_damping", "DAMPING"); add (S, "vt_stiff", "STIFFNESS");
+            add (S, "vt_tension", "TENSION"); add (S, "vt_settle", "SETTLE"); add (S, "vt_settle_t", "SETTLE TIME");
             break;
         }
         case 1:
         {
-            auto& S = g ("SUB FOUNDATION");
-            add (S, "s_wave", "WAVE"); add (S, "s_oct", "OCTAVE"); add (S, "s_level", "LEVEL"); add (S, "s_harm", "HARMONICS");
-            auto& X = g ("TRANSIENT");
-            add (X, "x_level", "LEVEL"); add (X, "x_decay", "DECAY"); add (X, "x_tone", "TONE"); add (X, "x_pitch", "CLICK");
+            auto& X = g ("EXCITATION");
+            add (X, "vt_pluck", "PLUCK POS"); add (X, "vt_contact", "CONTACT"); add (X, "vt_strike", "STRIKE"); add (X, "vt_noise", "NOISE");
+            auto& V = g ("VELOCITY");
+            add (V, "vt_dynamics", "DYNAMICS"); add (V, "vt_veltone", "VEL TONE");
             break;
         }
         case 2:
         {
-            auto& F = g ("FILTER");
-            add (F, "f_type", "TYPE"); add (F, "f_cutoff", "CUTOFF"); add (F, "f_res", "RES"); add (F, "f_env", "ENV"); add (F, "f_key", "KEY");
-            auto& Am = g ("AMP ENVELOPE");
-            add (Am, "ea_a", "ATTACK"); add (Am, "ea_d", "DECAY"); add (Am, "ea_s", "SUSTAIN"); add (Am, "ea_r", "RELEASE");
-            auto& Fe = g ("FILTER ENVELOPE");
-            add (Fe, "ef_a", "ATTACK"); add (Fe, "ef_d", "DECAY"); add (Fe, "ef_s", "SUSTAIN"); add (Fe, "ef_r", "RELEASE");
+            auto& P = g ("PICKUP");
+            add (P, "vt_pickup", "POSITION"); add (P, "vt_pu_width", "WIDTH"); add (P, "vt_pu_tone", "TONE");
             break;
         }
         case 3:
         {
-            auto& Lf = g ("LFO");
-            add (Lf, "l_rate", "RATE"); add (Lf, "l_amt", "AMOUNT"); add (Lf, "l_shape", "SHAPE"); add (Lf, "l_dest", "DEST");
-            auto& Pe = g ("PITCH ENVELOPE");
-            add (Pe, "ep_amt", "AMOUNT"); add (Pe, "ep_time", "TIME"); add (Pe, "ep_curve", "CURVE");
             auto& V = g ("VOICE");
             add (V, "v_glide", "GLIDE"); add (V, "v_bend", "BEND"); add (V, "v_poly", "VOICES"); add (V, "v_glide_mode", "GLIDE MODE");
-            add (V, "v_legato", "LEGATO"); add (V, "v_oneshot", "ONE-SHOT");
-            auto& Me = g ("MOD ENVELOPE");
-            add (Me, "em_a", "ATTACK"); add (Me, "em_d", "DECAY"); add (Me, "em_s", "SUSTAIN"); add (Me, "em_r", "RELEASE");
+            add (V, "v_legato", "LEGATO"); add (V, "v_oneshot", "ONE-SHOT"); add (V, "vt_release", "RELEASE");
             break;
         }
         default:
         {
-            auto& D = g ("DRIVE");
-            add (D, "d_type", "TYPE"); add (D, "d_amount", "DRIVE"); add (D, "d_tone", "TONE"); add (D, "d_mix", "MIX"); add (D, "d_route", "ROUTING");
+            auto& D = g ("SOURCE DRIVE");
+            add (D, "vt_drive", "DRIVE");
             auto& O = g ("OUTPUT");
-            add (O, "out_gain", "OUTPUT"); add (O, "g_quality", "QUALITY"); add (O, "v_mode", "VOICE MODE");
+            add (O, "vt_level", "LEVEL"); add (O, "out_gain", "OUTPUT"); add (O, "g_quality", "QUALITY"); add (O, "v_mode", "VOICE MODE");
             break;
         }
     }
@@ -203,7 +136,7 @@ void DetailPanel::paint (juce::Graphics& g)
     // header: FILE number + section name in heavy slab, like the poster
     g.setColour (col::inkDark);
     g.setFont (assets.slab (30.0f));
-    g.drawText (sectionNames (scme)[section], juce::Rectangle<float> (28, 14, 500, 44), juce::Justification::centredLeft, false);
+    g.drawText (sectionNames()[section], juce::Rectangle<float> (28, 14, 500, 44), juce::Justification::centredLeft, false);
     drawLabel (g, assets, "FILE 0" + juce::String (section + 1) + "  /  PROJECT X", { 300, 26, 300, 20 }, col::ink, 10.0f);
     for (int k = 0; k < 6; ++k)
         drawTrefoil (g, { b.getRight() - 120.0f - (float) k * 20.0f, 36.0f }, 11.0f, col::ink);

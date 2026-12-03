@@ -64,7 +64,7 @@ static int soak (int cycles)
     {
         std::mt19937 rng (7);
         juce::AudioBuffer<float> buf (2, 256);
-        auto* cutoff = proc.state.getParameter ("f_cutoff");
+        auto* cutoff = proc.state.getParameter ("vt_pickup");   // automated while the UI runs
         auto* bite = proc.state.getParameter ("m_bite");
         int held = -1;
         while (run.load())
@@ -116,8 +116,8 @@ static int stateTest()
     auto check = [&] (bool ok, const char* what) { std::printf ("[%s] %s\n", ok ? "PASS" : "FAIL", what); fails += ok ? 0 : 1; };
     XAudioProcessor a;
     a.prepareToPlay (48000.0, 256);
-    a.loadFactoryPreset (4);                                          // Dark Rotor
-    a.state.getParameter ("f_cutoff")->setValueNotifyingHost (0.37f);  // a user tweak on top
+    a.loadFactoryPreset (4);                                            // Fretless Glide
+    a.state.getParameter ("vt_pickup")->setValueNotifyingHost (0.37f);   // a user tweak on top
     a.state.getParameter ("m_motion")->setValueNotifyingHost (0.81f);
     juce::MemoryBlock mb;
     a.getStateInformation (mb);
@@ -132,7 +132,7 @@ static int stateTest()
     check (same, ("host state restore reproduces all " + juce::String (a.getParameters().size()) + " parameters").toRawUTF8());
     check (a.macroMaps()[0][0].target == b.macroMaps()[0][0].target && a.macroMaps()[2][1].max == b.macroMaps()[2][1].max,
            "host state restore reproduces the macro maps");
-    check (b.currentPresetName() == "Dark Rotor", "preset name restored");
+    check (b.currentPresetName() == "Fretless Glide", "preset name restored");
 
     // audio identical after restore (same patch -> same render)
     auto render = [] (XAudioProcessor& p) -> std::vector<float>
@@ -154,58 +154,35 @@ static int stateTest()
     check (a.saveUserPreset (name), "user preset saved");
     const auto f = XAudioProcessor::userPresetDirectory().getChildFile (name + ".xpreset");
     XAudioProcessor c;
-    check (c.loadUserPreset (f) && std::abs (c.state.getParameter ("f_cutoff")->getValue() - 0.37f) < 1e-4f, "user preset loads with its values");
+    check (c.loadUserPreset (f) && std::abs (c.state.getParameter ("vt_pickup")->getValue() - 0.37f) < 1e-4f, "user preset loads with its values");
     f.deleteFile();
 
     // corrupt/foreign state is ignored, not crashed on
     XAudioProcessor d;
     const char junk[] = "not a plugin state";
     d.setStateInformation (junk, (int) sizeof (junk));
-    check (d.currentPresetName() == "Modal Finger", "garbage state ignored safely (instance keeps its default preset)");
+    check (d.currentPresetName() == "Foundation", "garbage state ignored safely (instance keeps its default preset)");
 
-    // ---- SCME (state version 2)
+    // ---- VANTA (state version 3)
     XAudioProcessor fresh;
-    check (fresh.state.getParameter ("g_engine")->getValue() > 0.5f && fresh.currentPresetName() == "Modal Finger",
-           "a new instance starts on the SCME engine (Modal Finger)");
+    check (fresh.currentPresetName() == "Foundation", "a new instance starts on the first VANTA preset (Foundation)");
+    check (fresh.state.getParameter ("g_engine") == nullptr && fresh.state.getParameter ("sc_pluck") == nullptr
+               && fresh.state.getParameter ("f_cutoff") == nullptr, "no engine selector and no VA/SCME parameters exist");
 
-    // An old project: version-1 state (no g_engine, no sc_* parameters) must load on the Classic engine and
-    // render exactly what the old instance rendered.
+    // A pre-VANTA project (state version < 3) is not reinterpreted: it loads the first factory preset.
     {
         auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
-        xml->setAttribute ("stateVersion", 1);
-        juce::Array<juce::XmlElement*> drop;
-        for (auto* child : xml->getChildIterator())
-        {
-            const auto id = child->getStringAttribute ("id");
-            if (id == "g_engine" || id.startsWith ("sc_")) drop.add (child);
-        }
-        for (auto* c2 : drop) xml->removeChildElement (c2, true);
-        juce::MemoryBlock v1; juce::AudioProcessor::copyXmlToBinary (*xml, v1);
+        xml->setAttribute ("stateVersion", 2);
+        juce::MemoryBlock v2; juce::AudioProcessor::copyXmlToBinary (*xml, v2);
         XAudioProcessor old;
         old.prepareToPlay (48000.0, 256);
-        old.setStateInformation (v1.getData(), (int) v1.getSize());
-        check (old.state.getParameter ("g_engine")->getValue() < 0.5f, "version-1 state loads with the Classic engine");
-        a.prepareToPlay (48000.0, 256); old.prepareToPlay (48000.0, 256);
-        check (render (a) == render (old), "version-1 state renders bit-identical to the instance that saved it");
-    }
-
-    // An SCME state round-trips (engine, SCME parameters, audio).
-    {
-        XAudioProcessor s1;
-        s1.prepareToPlay (48000.0, 256);
-        s1.state.getParameter ("sc_atilt")->setValueNotifyingHost (0.9f);
-        s1.state.getParameter ("sc_pluck")->setValueNotifyingHost (0.2f);
-        juce::MemoryBlock m2; s1.getStateInformation (m2);
-        XAudioProcessor s2;
-        s2.prepareToPlay (48000.0, 256);
-        s2.loadFactoryPreset (0);   // start from a classic preset, then restore over it
-        s2.setStateInformation (m2.getData(), (int) m2.getSize());
-        check (s2.state.getParameter ("g_engine")->getValue() > 0.5f && std::abs (s2.state.getParameter ("sc_atilt")->getValue() - 0.9f) < 1e-6f,
-               "SCME state restores engine and SCME parameters");
-        s1.prepareToPlay (48000.0, 256); s2.prepareToPlay (48000.0, 256);
-        const auto r1 = render (s1), r2 = render (s2);
-        float peak = 0; for (float x : r1) peak = std::max (peak, std::abs (x));
-        check (r1 == r2 && peak > 0.01f, "SCME state renders bit-identical audio after restore (and is not silent)");
+        old.setStateInformation (v2.getData(), (int) v2.getSize());
+        check (old.currentPresetName() == "Foundation" && std::abs (old.state.getParameter ("vt_pickup")->getValue() - 0.37f) > 1e-3f,
+               "pre-VANTA state (version 2) loads the first factory preset instead of misreading parameters");
+        old.prepareToPlay (48000.0, 256);
+        const auto r = render (old);
+        float peak = 0; for (float x : r) peak = std::max (peak, std::abs (x));
+        check (peak > 0.01f, "instance after a rejected old state still plays");
     }
     return fails;
 }

@@ -35,6 +35,9 @@ namespace L
     inline juce::Rectangle<int> sectionKey (int i) { return { (int) std::round (324 + i * (secW + 8)), secY, (int) secW, secH }; }
     inline juce::Rectangle<int> scopeGlass (juce::Rectangle<int> r) { return { r.getX() + 10, r.getY() + 26, r.getWidth() - 20, r.getHeight() - 36 }; }
 
+    // the label set the chassis chips were rendered with (geometry only; captions are drawn natively)
+    inline juce::StringArray chipGeometry() { return { "ALL", "SUB", "808", "ANALOG", "REESE", "PLUCK", "GROWL", "FM", "MODAL" }; }
+
     // category chips: same flow as the Blender scene
     inline std::vector<std::pair<juce::String, juce::Rectangle<int>>> chips (const juce::StringArray& cats)
     {

@@ -6,30 +6,18 @@
 
 namespace xp
 {
-constexpr int kStateVersion = 2;   // 2: adds g_engine + sc_* (SCME). A state < 2 loads with g_engine = Classic.
+constexpr int kStateVersion = 3;   // 3: VANTA. States < 3 belong to the removed VA/SCME engines and are not loaded.
 
 enum Id : int
 {
     mWeight, mBite, mMotion, outGain,
     vMode, vPoly, vLegato, vGlide, vGlideMode, vBend, vOneShot,
-    aWave, aOct, aSemi, aFine, aLevel, aPw, aPhase,
-    bWave, bOct, bSemi, bFine, bLevel, bPw, bPhase, bDetune, bWidth,
-    tMode, tRatio, tAmount, tEnv, tFb,
-    sWave, sOct, sLevel, sHarm,
-    xLevel, xDecay, xTone, xClick,
-    fType, fCutoff, fRes, fEnv, fKey,
-    eaA, eaD, eaS, eaR, efA, efD, efS, efR, emA, emD, emS, emR,
-    epAmt, epTime, epCurve,
-    lRate, lShape, lAmt, lDest,
-    dType, dAmount, dTone, dMix, dRoute,
     gQuality,
-    // ---- version 2 (SCME). Appended: existing IDs and their meaning never change.
-    gEngine,
-    scModes, scInharm, scT60, scT60Min, scDamp, scDampCurve,
-    scPluck, scPickup, scVelCurve, scVelBright,
-    scAttackTilt, scBodyTilt, scOddEven, scTransient,
-    scSat, scDrive, scFType, scCutoff, scRes, scKey,
-    scAttack, scRelease, scLevel,
+    // VANTA
+    vtSustain, vtDamping, vtStiffness, vtTension, vtSettle, vtSettleTime,
+    vtPluck, vtContact, vtStrike, vtDynamics, vtVelTone, vtNoise,
+    vtPickup, vtPickupWidth, vtPickupTone,
+    vtDrive, vtRelease, vtLevel,
     numParams
 };
 
