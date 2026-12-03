@@ -20,7 +20,7 @@ OUT = args[1] if len(args) > 1 else os.path.join(HERE, f"concept_{VAR}.png")
 SAMPLES = int(args[2]) if len(args) > 2 else 96
 random.seed(31)
 VIEW = os.environ.get("XUNIT_VIEW", "ortho")    # ortho (UI layout) | room (unit placed in a room) | hero (3/4 product shot)
-FLUX = os.environ.get("XUNIT_FLUX", "brown")    # V-FLUX material direction: obsidian | amber | bronze | brown
+FLUX = os.environ.get("XUNIT_FLUX", "bronze")    # V-FLUX material direction: obsidian | amber | bronze | brown
 
 # ------------------------------------------------------------------------------------------------ palette (current X)
 PAL = dict(paper="#E6E6E4", cream="#EDE6CF", ink="#565656", inkDark="#3A3A3A", teal="#3F9C91", red="#C2412F",
@@ -37,7 +37,7 @@ FIN = {   # A laboratory / B broadcast / C field
     # P: the X palette as real 1960s console hardware (reference: the user's IBM tape-console photo): warm light-grey
     # enamel in two tones, brushed stainless frame and cheeks, black details, keys in cream/teal/red/blue/green/white
     "P": dict(case="#A9A59D", case_hammer=False, case_metal=True, panel="#D3CEC2", band="#C2BCAF", panel_hammer=False,
-              legend="#3B3835", knob="#151312", knobcap="alu", pointer="#F1EDE0", trim="steel", form="console", sub=None,
+              legend="#24221F", knob="#151312", knobcap="alu", pointer="#F1EDE0", trim="steel", form="console", sub=None,
               keys=dict(cream="#EAE2C8", teal="#3FA096", red="#C8413A", blue="#5C8DC8", green="#2E6D50", white="#EDEDEA")),
 }[VAR]
 if "keys" in FIN: PAL.update(FIN["keys"])
@@ -54,7 +54,7 @@ sc = bpy.context.scene
 sc.render.engine = "CYCLES"; sc.cycles.device = "CPU"; sc.cycles.samples = SAMPLES
 sc.cycles.use_adaptive_sampling = True; sc.cycles.use_denoising = True
 sc.cycles.max_bounces = 10; sc.cycles.transmission_bounces = 10; sc.cycles.glossy_bounces = 6
-sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = W, H, 100
+sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = W, H, int(os.environ.get("XUNIT_PCT", "100"))
 sc.render.image_settings.file_format = "PNG"
 sc.view_settings.view_transform = "AgX"
 try: sc.view_settings.look = "AgX - Medium High Contrast"
@@ -306,7 +306,7 @@ def knob(cx, cy, r, z, value=0.5, ticks=11, label=None, label_dy=None, scale=Tru
 def pushkey(x, y, w, h, mat, z, label=None, lit=False):
     rbox(f"keywell_{x}", x - 4, y - 4, w + 8, h + 8, 5, z - 0.02, z + 0.01, M["rubber"], bevel=0.01)
     rbox(f"key_{x}", x, y, w, h, 3.5, z, z + (0.13 if not lit else 0.09), mat, bevel=0.03)
-    if label: text(label, x + w / 2, y + h + 18, 12, M["legend"], z, FONT_B, track=0.3)
+    if label: text(label, x + w / 2, y + h + 20, 12, M["legend"], z, FONT_B, track=0.3)
 
 def toggle(cx, cy, z, up=True, labels=("MONO", "POLY")):
     ring(f"tog_nut_{cx}", cx, cy, 13, 6, z, z + 0.07, M["chrome"], bevel=0.02)
@@ -324,13 +324,16 @@ def window(name, x, y, w, h, z, r=6):
 
 # ------------------------------------------------------------------------------------------------ layout (px)
 Z = 0.60  # panel surface
+# Hardware grid: 48 px margins inside the panel; columns 48-320 | 352-1216 | 1248-1552 (gutters 32 with engraved
+# double rules at 336 / 1232); every column starts at y 48 and ends at y 952.
 L = dict(
-    logo=(56, 48, 240, 96), search=(56, 172, 240, 32), chips=(56, 218, 240, 74), list=(56, 306, 240, 548), listnav=(56, 878, 240, 52),
-    header=(338, 64, 466, 62), note=(826, 64, 122, 62), tune=(970, 64, 140, 62), voice=(1162, 95),
-    dome=(762, 440, 268), crt1=(470, 852, 92), crt2=(1056, 852, 92), keys=(596, 816, 316, 56),
-    vu=(1226, 52, 318, 164), macro=[(1302, 300), (1302, 470), (1302, 640)], macroR=58,
-    rel=(1286, 778), out=(1462, 778), smallR=34, map=(1226, 884, 318, 62),
+    logo=(48, 48, 272, 88), search=(48, 172, 272, 32), chips=(48, 220, 272, 82), list=(48, 320, 272, 572), listnav=(48, 914, 272, 38),
+    header=(352, 74, 496, 64), note=(872, 74, 120, 64), tune=(1016, 74, 120, 64), voice=(1180, 104),
+    dome=(784, 426, 236), crt1=(484, 860, 78), crt2=(1084, 860, 78), keys=(620, 838, 328, 44),
+    vu=(1248, 48, 304, 160), macro=[(1324, 312), (1324, 472), (1324, 632)], macroR=56, macroWin=(1420, 132, 38),
+    rel=(1324, 778), out=(1476, 778), smallR=32, map=(1248, 872, 304, 80),
 )
+GRID = dict(cols=((48, 320), (352, 1216), (1248, 1552)), top=48, bottom=952, rules=(336, 1232))
 
 # ------------------------------------------------------------------------------------------------ case + panel
 form = FIN["form"]
@@ -358,9 +361,9 @@ if FIN["sub"]:       # broadcast finish: painted sub-panels behind the side colu
         rbox(f"sub_{x0}", x0, 40, x1 - x0, H - 80, 8, Z, Z + 0.03, M["sub"], bevel=0.012)
 
 # column separators (engraved double rules)
-for x in (318, 1206):
-    for dx in (0, 4):
-        slab(f"rule_{x}_{dx}", [(x + dx, 46), (x + dx + 1.2, 46), (x + dx + 1.2, H - 46), (x + dx, H - 46)], Z, Z + 0.0012, M["legend"], bevel=0, res=1)
+for x in GRID["rules"]:
+    for dx in (-2, 2):
+        slab(f"rule_{x}_{dx}", [(x + dx, GRID["top"]), (x + dx + 1.2, GRID["top"]), (x + dx + 1.2, GRID["bottom"]), (x + dx, GRID["bottom"])], Z, Z + 0.0012, M["legend"], bevel=0, res=1)
 
 # ---- logo nameplate (logo itself is chosen separately; plate shows the engraved word mark)
 lx, ly, lw, lh = L["logo"]
@@ -368,31 +371,37 @@ rbox("plate", lx, ly, lw, lh, 6, Z, Z + 0.05, M["chrome"], bevel=0.02)
 rbox("plate_in", lx + 6, ly + 6, lw - 12, lh - 12, 4, Z + 0.03, Z + 0.06, M["sub"] if FIN["sub"] else M["panel"], bevel=0.01)
 # the X badge (logo option 1): heavy X held in a ring, R4N cut into the bottom of the rim
 bcx, bcy, bR, bw = lx + 54, ly + lh / 2, 36.0, 6.5
-ring("badge_ring", bcx, bcy, bR, bR - bw, Z + 0.06, Z + 0.075, M["legend"], bevel=0.0)
+from shapely.geometry import Point as _Pt, LineString as _Ls, box as _box
+from shapely.ops import unary_union as _union
 _a = (bR - bw) / math.sqrt(2)
-for sgn in (1, -1):
-    x0, y0, x1, y1 = bcx - _a, bcy - sgn * _a, bcx + _a, bcy + sgn * _a
-    nx, ny = (y1 - y0), -(x1 - x0); ln = math.hypot(nx, ny); nx, ny = nx / ln * 5.5, ny / ln * 5.5
-    slab(f"badge_x{sgn}", [(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)], Z + 0.06, Z + 0.075, M["legend"], bevel=0.0)
-rbox("badge_gap", bcx - 15, bcy + bR - 9, 30, 16, 2, Z + 0.06, Z + 0.078, M["sub"] if FIN["sub"] else M["panel"], bevel=0.0)
-text("R4N", bcx, bcy + bR - 1, 9, M["legend"], Z + 0.078, FONT_B, track=0.3, shadow=False)
-text("VANTA", lx + 160, ly + 38, 16, M["legend"], Z + 0.06, FONT_B, track=0.6)
-text("ENGINE", lx + 160, ly + 58, 10, M["legend"], Z + 0.06, FONT_R, track=0.8)
-text("R4N", lx + 160, ly + 76, 10, M["legend"], Z + 0.06, FONT_B, track=0.8)
+_badge = _union([_Pt(bcx, bcy).buffer(bR, 64).difference(_Pt(bcx, bcy).buffer(bR - bw, 64)),
+                 _Ls([(bcx - _a, bcy - _a), (bcx + _a, bcy + _a)]).buffer(5.5, cap_style="flat"),
+                 _Ls([(bcx - _a, bcy + _a), (bcx + _a, bcy - _a)]).buffer(5.5, cap_style="flat")])
+_badge = _badge.difference(_box(bcx - 15, bcy + bR - 9, bcx + 15, bcy + bR + 7))   # gap in the rim for R4N
+for _k, _pl in enumerate(getattr(_badge, "geoms", [_badge])):
+    slab(f"badge_{_k}", list(_pl.exterior.coords)[:-1], Z + 0.06, Z + 0.075, M["legend"],
+         holes=tuple(list(r.coords)[:-1] for r in _pl.interiors), bevel=0.0)   # one solid shape: no overlapping strokes
+text("R4N", bcx, bcy + bR - 1, 9, M["legend"], Z + 0.06, FONT_B, track=0.3, shadow=False)
+_tx = (lx + 98 + lx + lw - 12) / 2      # centred in the plate area right of the badge
+text("VANTA", _tx, ly + 32, 17, M["legend"], Z + 0.06, FONT_B, track=0.6)
+text("ENGINE", _tx, ly + 52, 10, M["legend"], Z + 0.06, FONT_R, track=0.8)
+text("R4N", _tx, ly + 70, 10, M["legend"], Z + 0.06, FONT_B, track=0.8)
 for (sx, sy) in ((lx + 10, ly + 10), (lx + lw - 10, ly + 10), (lx + 10, ly + lh - 10), (lx + lw - 10, ly + lh - 10)): screw(sx, sy, 3, Z + 0.05)
 
 # ---- preset section
 x, y, w, h = L["search"]; window("search", x, y, w, h, Z, 4)
 text("PRESETS", x, y - 16, 12, M["legend"], Z, FONT_B, align="LEFT", track=0.4)
 x, y, w, h = L["chips"]
+cwid = (w - 16) / 3
 for i in range(9):
-    cx = x + (i % 3) * (w / 3) + 4; cy = y + (i // 3) * 26
-    rbox(f"chip_{i}", cx, cy, w / 3 - 8, 20, 3, Z, Z + 0.05, M["creamkey"] if i else M["red"], bevel=0.012)
+    cx = x + (i % 3) * (cwid + 8); cy = y + (i // 3) * 30
+    rbox(f"chip_{i}", cx, cy, cwid, 22, 3, Z, Z + 0.05, M["creamkey"] if i else M["red"], bevel=0.012)
 x, y, w, h = L["list"]; window("list", x, y, w, h, Z, 6)
 x, y, w, h = L["listnav"]
-for i, lab in enumerate(("PREV", "NEXT", "SAVE")):
-    pushkey(x + 8 + i * 80, y + 2, 64, 26, M["creamkey"], Z, None)
-    text(lab, x + 40 + i * 80, y + 44, 10, M["legend"], Z, FONT_B, track=0.35)
+for i, lab in enumerate(("PREV", "NEXT", "SAVE")):   # legends printed on the key caps (like the reference console)
+    kx = x + i * (cwid + 8)
+    pushkey(kx, y, cwid, h, M["whitekey"], Z, None)
+    text(lab, kx + cwid / 2, y + h / 2, 11, M["legend"], Z + 0.13, FONT_B, track=0.35, shadow=False)
 
 # ---- header readouts
 for key, lab in (("header", "PRESET"), ("note", "NOTE"), ("tune", "A4 TUNE")):
@@ -463,8 +472,8 @@ for key, lab in (("crt1", "WAVE"), ("crt2", "SPECTRUM")):
 x, y, w, h = L["keys"]
 cols = [M["creamkey"], M["teal"], M["blue"], M["green"], M["red"]]
 for i, lab in enumerate(("STRING", "EXCITE", "PICKUP", "VOICE", "DRIVE")):
-    pushkey(x + i * 64, y, 52, 40, cols[i], Z, lab, lit=(i == 0))
-    disc(f"keylamp_{i}", x + i * 64 + 26, y - 14, 3.5, Z, Z + 0.06, M["lamp"] if i == 0 else M["rubber"], bevel=0.01, seg=24)
+    pushkey(x + i * 68, y, 56, h, cols[i], Z, lab, lit=(i == 0))
+    disc(f"keylamp_{i}", x + i * 68 + 28, y - 14, 3.5, Z, Z + 0.06, M["lamp"] if i == 0 else M["rubber"], bevel=0.01, seg=24)
 
 # ---- right column: meter, macros, release/output, mapping card
 x, y, w, h = L["vu"]
@@ -482,18 +491,112 @@ slab("vu_needle", [(vcx - 1, vcy), (vcx + 1, vcy), (vcx + 112 * math.cos(a) + 0.
 disc("vu_pivot", vcx, vcy, 6, Z + 0.09, Z + 0.105, M["needle"], bevel=0.003, seg=32)
 rbox("vu_glass", x + 10, y + 10, w - 20, h - 20, 4, Z + 0.11, Z + 0.12, M["glass"], bevel=0.003)
 text("VU", x + 34, y + 30, 13, M["needle"], Z + 0.092, FONT_B, track=0.4, shadow=False)
+wx_, ww_, wh_ = L["macroWin"]
 for (mx, my), lab, val in zip(L["macro"], ("WEIGHT", "BITE", "MOTION"), (0.5, 0.3, 0.0)):
     knob(mx, my, L["macroR"], Z, val, label=None)
-    text(lab, mx + 96, my - 30, 20, M["legend"], Z, FONT_B, align="LEFT", track=0.3)
-    window(f"val_{lab}", mx + 96, my - 8, 120, 38, Z, 4)
+    text(lab, wx_, my - 30, 20, M["legend"], Z, FONT_B, align="LEFT", track=0.3)       # label and readout share the knob's rows
+    window(f"val_{lab}", wx_, my - 8, ww_, wh_, Z, 4)
 for (kx, ky), lab, val in ((L["rel"], "RELEASE", 0.35), (L["out"], "OUTPUT", 0.8)):
-    knob(kx, ky, L["smallR"], Z, val, label=lab, label_dy=56)
+    knob(kx, ky, L["smallR"], Z, val, label=lab, label_dy=58)
 x, y, w, h = L["map"]
 rbox("card_holder", x, y, w, h, 4, Z, Z + 0.04, M["chrome"], bevel=0.015)
 rbox("card", x + 6, y + 6, w - 12, h - 12, 2, Z + 0.02, Z + 0.045, M["dial"], bevel=0.002)
-text("MACRO CONTROLS", x, y - 16, 11, M["legend"], Z, FONT_B, align="LEFT", track=0.4)
+text("MACRO CONTROLS", x, y - 14, 11, M["legend"], Z, FONT_B, align="LEFT", track=0.4)
 toggle(*L['voice'], Z, up=True)
 
+
+# ------------------------------------------------------------------------------------------------ top cover hardware
+def build_top(R, t, top_f, top_u, D):
+    """Hardware on the top cover. Built with the faceplate helpers in 'top px' (x across 0..1600, y = 1000 at the front
+    edge of the cover, smaller y towards the back: 1 px = 0.01), then mounted on the cover by one parent transform
+    (axes X, -F, U: right-handed, so legends read correctly from the front)."""
+    from mathutils import Matrix
+    Uv, Fv = Vector((0, math.cos(t), math.sin(t))), Vector((0, -math.sin(t), math.cos(t)))
+    origin = R(0, top_f, top_u)          # top px y = 1000 (world y offset 0) is the front edge of the cover
+    mt = Matrix.Identity(4)
+    for i, col in enumerate((Vector((1, 0, 0)), -Fv, Uv)):
+        for j in range(3): mt[j][i] = col[j]
+    for j in range(3): mt[j][3] = origin[j]
+    before = set(bpy.data.objects)
+    zt = 0.0
+    yb = 1000 - (D + top_f) * 100 + 18       # back edge of the cover in top px (+ margin); the cover is D + top_f deep
+    # vent grilles (stamped louvres) at the back left and back centre
+    for gx in (110, 560):
+        rbox(f"grille_{gx}", gx, yb + 20, 380, 150, 8, zt - 0.01, zt + 0.012, M["band"], bevel=0.006)
+        for k in range(13):
+            rbox(f"louvre_{gx}_{k}", gx + 18 + k * 27.5, yb + 34, 14, 122, 6, zt + 0.004, zt + 0.035, M["rubber"], bevel=0.006)
+    # rear connector plate: three locking chassis sockets for the cables
+    rbox("conn_plate", 1020, yb + 14, 470, 164, 8, zt, zt + 0.05, M["chrome"], bevel=0.02)
+    for (sx, sy) in ((1036, yb + 30), (1474, yb + 30), (1036, yb + 162), (1474, yb + 162)): screw(sx, sy, 5, zt + 0.05)
+    sockets = []
+    for k, (lab, r) in enumerate((("MAINS", 34), ("LINE OUT", 28), ("CONTROL", 28))):
+        cx_, cy_ = 1110 + k * 145, yb + 84
+        ring(f"sock_{k}", cx_, cy_, r + 10, r - 2, zt + 0.05, zt + 0.14, M["chrome"], bevel=0.02)
+        disc(f"sock_in_{k}", cx_, cy_, r - 2, zt + 0.04, zt + 0.10, M["rubber"], bevel=0.005)
+        text(lab, cx_, yb + 150, 11, M["legend"], zt + 0.05, FONT_B, track=0.3)
+        sockets.append((cx_, cy_, r))
+    # front strip: serial plate, voltage selector, fuse holder, power switch + pilot lamp
+    rbox("serial", 120, 830, 380, 104, 4, zt, zt + 0.03, M["chrome"], bevel=0.008)
+    rbox("serial_in", 128, 838, 364, 88, 3, zt + 0.015, zt + 0.032, M["knob"], bevel=0.003)      # black ID plate, light engraving
+    for (sx, sy) in ((136, 846), (484, 846), (136, 918), (484, 918)): screw(sx, sy, 4, zt + 0.03)
+    text("R4N  INSTRUMENTS", 310, 856, 13, M["legend_light"], zt + 0.032, FONT_B, track=0.5, shadow=False)
+    text("MODEL X-1   VANTA ENGINE", 310, 880, 10, M["legend_light"], zt + 0.032, FONT_R, track=0.4, shadow=False)
+    text("SER. NO. 0031     115 / 230 V  50-60 HZ", 310, 904, 9, M["legend_light"], zt + 0.032, FONT_R, track=0.3, shadow=False)
+    # voltage selector: slotted chrome disc in a bezel
+    ring("vsel_bezel", 1030, 880, 30, 22, zt, zt + 0.05, M["chrome"], bevel=0.015)
+    disc("vsel", 1030, 880, 22, zt, zt + 0.04, M["screw"], bevel=0.01)
+    slab("vsel_slot", [(1014, 878), (1046, 878), (1046, 882), (1014, 882)], zt + 0.035, zt + 0.045, M["legend_shadow"], bevel=0, res=1)
+    text("115", 1000, 838, 10, M["legend"], zt, FONT_B, track=0.3); text("230", 1060, 838, 10, M["legend"], zt, FONT_B, track=0.3)
+    text("VOLTS", 1030, 928, 10, M["legend"], zt, FONT_B, track=0.4)
+    # fuse holder: knurled black bayonet cap
+    ring("fuse_nut", 1160, 880, 24, 16, zt, zt + 0.05, M["chrome"], bevel=0.012)
+    disc("fuse_cap", 1160, 880, 17, zt, zt + 0.22, M["knob"], bevel=0.03, seg=24)
+    text("FUSE 1A", 1160, 928, 10, M["legend"], zt, FONT_B, track=0.4)
+    # power: chrome bat toggle on a dress plate, red jewel pilot lamp
+    rbox("pwr_plate", 1250, 828, 110, 112, 6, zt, zt + 0.03, M["chrome"], bevel=0.01)
+    toggle(1305, 878, zt + 0.03, up=True, labels=("ON", "OFF"))
+    ring("pilot_bezel", 1420, 878, 22, 13, zt, zt + 0.08, M["chrome"], bevel=0.02)
+    jewel = principled("jewel", "#c8281e", 0.08, transmission=0.0, emit="#ff3a20", emit_strength=4.0)
+    disc("pilot", 1420, 878, 14, zt, zt + 0.16, jewel, bevel=0.06, seg=48)
+    text("POWER", 1340, 812, 12, M["legend"], zt, FONT_B, track=0.4)
+    new = [o for o in bpy.data.objects if o not in before]
+    for o in new:
+        o.matrix_world = mt @ o.matrix_world
+    # thick rubber cables: rise from the sockets, bend over the back edge and fall to the desk behind the unit
+    cab = principled("cable", "#141414", 0.38, coat=0.25)
+    plug = M["chrome"]
+    def top_pt(px, py, h): return mt @ Vector((px * S, (H - py) * S, h))
+    for k, (cx_, cy_, r) in enumerate(sockets):
+        rad = 0.17 if k == 0 else 0.13
+        for j, (h0, h1, rr, m) in enumerate(((0.12, 0.42, r * S * 0.95, plug), (0.42, 0.70, rad * 1.3, cab))):   # chrome plug shell + strain relief
+            cu = bpy.data.curves.new(f"plug_{k}_{j}", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = rr; cu.bevel_resolution = 6; cu.use_fill_caps = True
+            sp = cu.splines.new("POLY"); sp.points.add(1)
+            sp.points[0].co = (*top_pt(cx_, cy_, h0), 1); sp.points[1].co = (*top_pt(cx_, cy_, h1), 1)
+            o = link(bpy.data.objects.new(f"plug_{k}_{j}", cu)); o.data.materials.append(m)
+        cu = bpy.data.curves.new(f"cable_{k}", "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = rad; cu.bevel_resolution = 8; cu.use_fill_caps = True
+        sp = cu.splines.new("BEZIER")
+        Bk = -Fv; Xr = Vector((1, 0, 0))
+        u_desk = -0.16 + rad
+        f_s = top_f - (1000 - cy_) * S                     # socket depth on the cover
+        p0 = top_pt(cx_, cy_, 0.70)
+        if k == 0:   # mains: up, over the back edge, down to the desk behind the unit
+            pts = [(p0, Uv * 0.9),
+                   (R(cx_ * S - 0.4, -D - 0.9, top_u + 0.8), Bk * 0.9),
+                   (R(cx_ * S - 1.2, -D - 2.4, u_desk), Bk * 0.8 + Xr * -0.3),
+                   (R(cx_ * S - 3.0, -D - 4.8, u_desk), Bk * 1.0)]
+        else:        # signal: up, over the right cheek, down beside the unit and along the desk
+            o_ = (k - 1) * 0.42
+            pts = [(p0, Uv * 0.8),
+                   (R(W * S + 0.2 + o_, f_s + 0.2 - o_, top_u + 0.95 - 0.15 * k), Xr * 0.8),
+                   (R(W * S + 1.25 + o_, f_s + 0.5 - o_, top_u * 0.35), -Uv * 1.2),
+                   (R(W * S + 1.7 + 1.2 * o_, f_s + 2.4 + 0.8 * k, u_desk), Xr * 0.5 - Fv * 0.0 + Fv * 0.9),
+                   (R(W * S + 4.8 + 1.6 * o_, f_s - 1.5 - 1.0 * k, u_desk), -Fv * 1.0 + Xr * 1.2)]
+        sp.bezier_points.add(len(pts) - 1)
+        for bp, (c, tdir) in zip(sp.bezier_points, pts):
+            tl = tdir.normalized() * max(0.6, tdir.length)
+            bp.co, bp.handle_left, bp.handle_right = c, c - tl, c + tl
+        cu.resolution_u = 48
+        o = link(bpy.data.objects.new(f"cable_{k}", cu)); o.data.materials.append(cab)
 
 # ------------------------------------------------------------------------------------------------ room: the unit placed somewhere
 def build_room():
@@ -517,19 +620,14 @@ def build_room():
     top_f, top_u = -Hp * math.sin(t), Hp * math.cos(t)
     # console body behind the faceplate (enamel), top cover with vent slots near the back
     prism("body", [(0.0, 0.0), (top_f, top_u), (-D, top_u), (-D, 0.0)], 0.02, Wp - 0.02, M["panel"], bevel=0.0)
-    for k in range(26):
-        x0 = 1.6 + k * 0.5
-        bm = bmesh.new()
-        q = [R(x0, -D + 1.0, top_u + 0.003), R(x0 + 0.22, -D + 1.0, top_u + 0.003), R(x0 + 0.22, -D + 3.2, top_u + 0.003), R(x0, -D + 3.2, top_u + 0.003)]
-        bm.faces.new([bm.verts.new(v) for v in q]); me = bpy.data.meshes.new(f"vent{k}"); bm.to_mesh(me); bm.free()
-        o = link(bpy.data.objects.new(f"vent{k}", me)); o.data.materials.append(M["rubber"])
+    build_top(R, t, top_f, top_u, D)
     # brushed stainless cheeks: protrude past the faceplate, so their front edges and inner faces are seen
     N = (math.cos(t), math.sin(t)); pr = 0.95
     cheek = [(pr * N[0], -0.16), (top_f + pr * N[0] + 0.02, top_u + 0.30), (-D, top_u + 0.30), (-D, -0.16)]
     prism("cheek_l", cheek, -0.55, 0.0, M["case"], bevel=0.05)
     prism("cheek_r", cheek, Wp, Wp + 0.55, M["case"], bevel=0.05)
     # desk and wall
-    desk = principled("desk", "#3a2a1f", 0.55, coat=0.08)
+    desk = principled("desk", "#2a1e16", 0.6, coat=0.0)
     dn, dl = nodes(desk); db = dn["Principled BSDF"]
     tc = dn.new("ShaderNodeTexCoord"); wv = dn.new("ShaderNodeTexWave"); wv.inputs["Scale"].default_value = 2.2
     wv.inputs["Distortion"].default_value = 2.5; wv.inputs["Detail"].default_value = 6.0; wv.inputs["Detail Scale"].default_value = 2.0
@@ -537,7 +635,7 @@ def build_room():
     mix = dn.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.inputs[6].default_value = (*hex2lin("#33241a"), 1); mix.inputs[7].default_value = (*hex2lin("#3f2d20"), 1)
     dl.new(wv.outputs["Fac"], mix.inputs["Factor"]); dl.new(mix.outputs[2], db.inputs["Base Color"])
     prism("desk", [(14.0, -0.16), (14.0, -0.9), (-D - 6.0, -0.9), (-D - 6.0, -0.16)], -30.0, Wp + 30.0, desk, bevel=0.02)
-    wall = principled("wall", "#e4e0d8", 0.85)
+    wall = principled("wall", "#0b0b0b", 0.9)      # black room
     prism("wall", [(-D - 6.0, -0.9), (-D - 6.0, 40.0), (-D - 6.4, 40.0), (-D - 6.4, -0.9)], -40.0, Wp + 40.0, wall, bevel=0.0)
     return R, t
 
@@ -546,6 +644,7 @@ def live_content():
     amber = principled("amber_txt", "#000000", 0.5, emit=PAL["lamp"], emit_strength=5.0)
     dim = principled("amber_dim", "#000000", 0.5, emit="#7a5022", emit_strength=3.0)
     green = principled("trace", "#000000", 0.5, emit="#7cf2a6", emit_strength=8.0)
+    selm = principled("sel_row", "#000000", 0.5, emit=PAL["lamp"], emit_strength=1.6)
     zt = Z + 0.05
     x, y, w, h = L["header"]; text("FOUNDATION", x + 14, y + h / 2, 30, amber, zt, FONT_B, align="LEFT", shadow=False)
     text("FINGER", x + w - 50, y + h / 2, 12, amber, zt, FONT_B, shadow=False)
@@ -557,22 +656,22 @@ def live_content():
     names = ["ALL", "FINGER", "PICK", "SLAP", "FRETLESS", "MUTED", "DRIVEN", "POLY", "SYNTH"]
     x, y, w, h = L["chips"]
     for i, n in enumerate(names):
-        cx = x + (i % 3) * (w / 3) + 4 + (w / 3 - 8) / 2; cy = y + (i // 3) * 26 + 10
-        text(n, cx, cy, 10, M["legend_light"] if i == 0 else M["legend"], Z + 0.058, FONT_B, shadow=False)
+        cw = (w - 16) / 3; cx = x + (i % 3) * (cw + 8) + cw / 2; cy = y + (i // 3) * 30 + 11
+        text(n, cx, cy, 11, M["legend_light"] if i == 0 else M["legend"], Z + 0.058, FONT_B, shadow=False)
     x, y, w, h = L["list"]
     rows = ["FOUNDATION", "BRIDGE PICK", "THUMB STRIKE", "LOW AUTHORITY", "FRETLESS GLIDE", "PALM MUTE", "GRIND", "SIX STRINGS",
             "ROUND WOUND", "FLAT WOUND", "JAZZ NECK", "JAZZ BRIDGE", "MOTOWN THUMB", "DEEP POCKET", "STUDIO UPRIGHT", "HARD FINGERS", "PUNK PICK"]
     for i, n in enumerate(rows):
         ry = y + 26 + i * 30
         if ry > y + h - 16: break
-        if i == 0: rbox("sel_row", x + 6, ry - 13, w - 12, 26, 1, Z + 0.036, Z + 0.042, amber, bevel=0.0)
-        text(n, x + 16, ry, 16, M["window"] if i == 0 else (amber if i < 8 else dim), Z + 0.05, FONT_R, align="LEFT", shadow=False)
+        if i == 0: rbox("sel_row", x + 6, ry - 13, w - 12, 26, 1, Z + 0.036, Z + 0.040, selm, bevel=0.0)
+        text(n, x + 16, ry, 16, M["needle"] if i == 0 else (amber if i < 8 else dim), Z + 0.05, FONT_R, align="LEFT", shadow=False)
     for (mx, my), v in zip(L["macro"], ("50 %", "30 %", "0 %")):
-        text(v, mx + 96 + 108, my - 8 + 19, 22, amber, zt, FONT_B, align="RIGHT", shadow=False)
+        wx_, ww_, wh_ = L["macroWin"]; text(v, wx_ + ww_ - 12, my - 8 + wh_ / 2, 22, amber, zt, FONT_B, align="RIGHT", shadow=False)
     x, y, w, h = L["map"]
     for i, (a, b) in enumerate((("DAMPING", "+20 %  >  -20 %"), ("PICKUP POS", "+3 %  >  -3 %"))):
-        text(a, x + 16, y + 20 + i * 20, 11, M["needle"], Z + 0.05, FONT_R, align="LEFT", shadow=False)
-        text(b, x + w - 16, y + 20 + i * 20, 11, M["needle"], Z + 0.05, FONT_R, align="RIGHT", shadow=False)
+        text(a, x + 18, y + 28 + i * 24, 12, M["needle"], Z + 0.05, FONT_R, align="LEFT", shadow=False)
+        text(b, x + w - 18, y + 28 + i * 24, 12, M["needle"], Z + 0.05, FONT_R, align="RIGHT", shadow=False)
     for key in ("crt1", "crt2"):
         cx, cy, r = L[key]; pts = []
         for i in range(161):
@@ -613,7 +712,8 @@ else:
     live_content()
     target = Vector((W * S / 2, H * S / 2 + 0.35, Z))
     if VIEW == "room":   # the plugin view: square to the faceplate, slightly above (top cover and cheeks visible)
-        e = math.radians(7.0); d = 37.0; lens = 64.0
+        e = math.radians(11.0); d = 46.0; lens = 64.0
+        target = target + R(0, 0, 0.9)
         loc = target + Vector((0, math.sin(e), math.cos(e))) * d
     else:                # hero: three-quarter product shot
         target = target + R(-0.5, -3.5, -1.6)   # aim at the middle of the whole unit, not just the faceplate
@@ -627,29 +727,16 @@ else:
         cam.matrix_world = Matrix((right, upc, -fwd)).transposed().to_4x4() @ Matrix.Identity(4)
         cam.location = loc
     cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (target - loc).length; cam.data.dof.aperture_fstop = 4.0 if VIEW == "room" else 2.8
-    sc.world.node_tree.nodes["Background"].inputs[1].default_value = 0.22
+    # black room: no environment light at all
+    sc.world.node_tree.nodes["Background"].inputs[1].default_value = 0.0
     def light(name, pos, size, energy, color="#ffffff", shape="DISK"):
         dl = bpy.data.lights.new(name, "AREA"); dl.energy = energy; dl.size = size; dl.shape = shape; dl.color = hex2lin(color)
         o = link(bpy.data.objects.new(name, dl)); o.location = pos
         o.rotation_euler = (target - o.location).to_track_quat("-Z", "Y").to_euler(); return o
-    light("key", R(-9.0, 14.0, 16.0), 6.0, 11000, "#fff1df")
-    light("fill", R(28.0, 10.0, 8.0), 9.0, 3000, "#e6eeff")
-    light("top", R(8.0, 2.0, 24.0), 12.0, 3500, "#ffffff").visible_glossy = False
-    light("rim", R(8.0, -14.0, 14.0), 8.0, 6000, "#fff4e6")
-    light("wallwash", R(-6.0, 2.0, 12.0), 6.0, 2500, "#ffe9d0")
-    # reflection card above the camera: seen only in reflections (liquid, glass, glossy keys), like a photographer's card
-    card = bpy.data.objects.new("card", bpy.data.meshes.new("card")); link(card)
-    _bm = bmesh.new(); bmesh.ops.create_grid(_bm, x_segments=1, y_segments=1, size=1.0); _bm.to_mesh(card.data); _bm.free()
-    card.scale = (11.0, 1.6, 1.0)
-    card.location = loc + (cam.matrix_world.to_3x3() @ Vector((0, 1, 0))) * 7.0
-    card.rotation_euler = (target - card.location).to_track_quat("-Z", "Y").to_euler()
-    _cm = principled("card", "#000000", 1.0, emit="#fff6ea", emit_strength=2.6)
-    _n, _l = nodes(_cm); _tc = _n.new("ShaderNodeTexCoord"); _gr = _n.new("ShaderNodeTexGradient"); _gr.gradient_type = "SPHERICAL"
-    _l.new(_tc.outputs["Object"], _gr.inputs["Vector"])
-    _mul = _n.new("ShaderNodeMath"); _mul.operation = "MULTIPLY"; _mul.inputs[1].default_value = 2.6
-    _l.new(_gr.outputs["Fac"], _mul.inputs[0]); _l.new(_mul.outputs[0], _n["Principled BSDF"].inputs["Emission Strength"])   # soft oval, no hard edges
-    card.data.materials.append(_cm)
-    card.visible_camera = False; card.visible_diffuse = False; card.visible_shadow = False; card.visible_transmission = False
+    # the only light in the room: one large warm softbox above and in front of the unit, with a narrow spread so it
+    # falls off into darkness. Its face is also what the glass, chrome and the liquid reflect.
+    sb = light("softbox", target + R(-2.0, 16.0, 15.0), 7.0, 4800, "#fff0dc", shape="RECTANGLE")
+    sb.data.size_y = 4.0; sb.data.spread = math.radians(56)
 
 sc.render.filepath = OUT
 bpy.ops.render.render(write_still=True)
