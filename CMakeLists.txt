@@ -65,8 +65,9 @@ if(X_BUILD_PLUGIN)
     add_subdirectory(external/JUCE EXCLUDE_FROM_ALL)
 
     juce_add_plugin(X
-        COMPANY_NAME "X Audio"
-        COMPANY_CODE XAud
+        COMPANY_NAME "R4N"
+        BUNDLE_ID com.r4n.x
+        COMPANY_CODE XAud           # 4-char codes are part of the plugin's identity in hosts: unchanged on purpose
         PLUGIN_MANUFACTURER_CODE XAud
         PLUGIN_CODE XBss
         PRODUCT_NAME "X"
@@ -165,8 +166,9 @@ if(X_BUILD_PLUGIN AND X_BUILD_INSTALLER)
     add_dependencies(XInstallerData XPayload)
 
     juce_add_gui_app(XSetup
-        PRODUCT_NAME "X Setup"
-        COMPANY_NAME "X Audio"
+        PRODUCT_NAME "X Setup ${PROJECT_VERSION}"   # the downloadable installer always carries its version
+        COMPANY_NAME "R4N"
+        BUNDLE_ID com.r4n.xsetup
         VERSION ${PROJECT_VERSION}
         ICON_BIG ${CMAKE_CURRENT_SOURCE_DIR}/Resources/Installer/icon.png)
     target_sources(XSetup PRIVATE Source/Installer/SetupApp.cpp Source/Installer/InstallEngine.cpp Source/Installer/WinElevate.cpp)

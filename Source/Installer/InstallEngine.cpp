@@ -174,7 +174,7 @@ static void registerUninstaller (const Options& o, const juce::File& uninstaller
     const juce::String root = (o.allUsers ? "HKEY_LOCAL_MACHINE" : "HKEY_CURRENT_USER") + juce::String ("\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\X\\");
     juce::WindowsRegistry::setValue (root + "DisplayName", "X (bass instrument)");
     juce::WindowsRegistry::setValue (root + "DisplayVersion", InstallEngine::payloadVersion());
-    juce::WindowsRegistry::setValue (root + "Publisher", "X Audio");
+    juce::WindowsRegistry::setValue (root + "Publisher", "R4N");
     juce::WindowsRegistry::setValue (root + "InstallLocation", o.vst3Dir.getFullPathName());
     juce::WindowsRegistry::setValue (root + "UninstallString",
         "\"" + dest.getFullPathName() + "\" --uninstall " + (o.allUsers ? "allusers" : "user"));

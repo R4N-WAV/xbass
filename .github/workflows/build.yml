@@ -17,6 +17,14 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -A x64
 
+      - name: Version (from CMakeLists.txt project version)
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path build\CMakeCache.txt -Pattern '^CMAKE_PROJECT_VERSION:STATIC=(.+)$').Matches[0].Groups[1].Value
+          if (-not $v) { Write-Error "no project version"; exit 1 }
+          "X_VERSION=$v" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "X version $v"
+
       - name: Build (Release)
         run: cmake --build build --config Release --target X_VST3 X_Standalone XSetup xtests xrender xbench --parallel
 
@@ -25,7 +33,7 @@ jobs:
         run: |
           $dumpbin = Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Recurse -Filter dumpbin.exe -ErrorAction SilentlyContinue |
                      Where-Object { $_.FullName -match "Hostx64\\x64" } | Select-Object -First 1
-          foreach ($f in @("build\X_artefacts\Release\VST3\X.vst3\Contents\x86_64-win\X.vst3", "build\XSetup_artefacts\Release\X Setup.exe")) {
+          foreach ($f in @("build\X_artefacts\Release\VST3\X.vst3\Contents\x86_64-win\X.vst3", "build\XSetup_artefacts\Release\X Setup $env:X_VERSION.exe")) {
             $deps = & $dumpbin.FullName /dependents $f
             $deps | Select-String "\.dll" | ForEach-Object { $_.Line.Trim() }
             if ($deps -match "MSVCP140|VCRUNTIME140") { Write-Error "$f depends on the MSVC runtime DLLs"; exit 1 }
@@ -61,7 +69,7 @@ jobs:
       - name: Installer test (install, same-second reinstall, cancel rollback, uninstall into a temp folder)
         shell: pwsh
         run: |
-          $exe = "build\XSetup_artefacts\Release\X Setup.exe"
+          $exe = "build\XSetup_artefacts\Release\X Setup $env:X_VERSION.exe"
           $p = Start-Process -FilePath $exe -ArgumentList "--test-install", "$env:RUNNER_TEMP\xsetup_test" -Wait -PassThru -NoNewWindow
           if ($p.ExitCode -ne 0) { exit $p.ExitCode }
           # ALL USERS destination must be Steinberg's system folder (regression: early builds used C:\Common Files\VST3)
@@ -72,16 +80,16 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList "--timed-install", "$env:RUNNER_TEMP\xsetup_timed" -Wait -PassThru -NoNewWindow
           exit $p.ExitCode
 
-      - name: Upload X Setup.exe
+      - name: Upload X Setup
         uses: actions/upload-artifact@v4
         with:
-          name: X-Setup-windows-x64
-          path: build/XSetup_artefacts/Release/X Setup.exe
+          name: X-Setup-${{ env.X_VERSION }}-windows-x64
+          path: build/XSetup_artefacts/Release/X Setup ${{ env.X_VERSION }}.exe
 
       - name: Upload X.vst3
         uses: actions/upload-artifact@v4
         with:
-          name: X-vst3-windows-x64
+          name: X-VST3-${{ env.X_VERSION }}-windows-x64
           path: build/X_artefacts/Release/VST3/X.vst3
 
   linux:
@@ -92,6 +100,7 @@ jobs:
       - name: Build tools with sanitizers
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DX_BUILD_PLUGIN=OFF -DX_SANITIZE=ON
+          echo "X_VERSION=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt)" >> "$GITHUB_ENV"
           cmake --build build --parallel
       - name: VANTA tests (ASan/UBSan)
         run: ./build/xtests
@@ -103,5 +112,5 @@ jobs:
           ./build/xrender --level | tee audio_tests_ci/level.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: X-render-pack
+          name: X-render-pack-${{ env.X_VERSION }}
           path: audio_tests_ci

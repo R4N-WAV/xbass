@@ -2,6 +2,12 @@
 
 Earlier history (VA engine, PROJECT X editor, installer) is in git log and `docs/`.
 
+## 2026-12-03 — vendor R4N, versioned downloads
+- Vendor (VST3 vendor, installer company, Apps & Features publisher) is **R4N**. The 4-character manufacturer/plugin
+  codes are unchanged so hosts keep recognising X as the same plugin.
+- The installer is built as `X Setup <version>.exe`; CI downloads are `X-Setup-<version>-windows-x64.zip`,
+  `X-VST3-<version>-windows-x64.zip` and `X-render-pack-<version>.zip`. The version comes from `project(X VERSION …)`.
+
 ## 2026-12-03 — VANTA replaces both previous engines
 - **One engine.** The VA/subtractive "Classic" voice and the SCME modal voice are removed, with the `g_engine`
   selector, all `sc_*` and VA parameters, the dual voice pools, the whole-voice 2x path, their tests, render packs,
