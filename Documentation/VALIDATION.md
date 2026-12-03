@@ -53,8 +53,12 @@ Status words: **PASS**, **FAILED**, **NOT TESTED**, **PARTIALLY IMPLEMENTED**. E
 - **Test bug:** FFT of 480 points (not a power of two) corrupted the heap — found by ASan.
 - **Sound (not a test):** first SCME presets were near-sinusoidal in the body (Modal Finger h4 −51 dB vs Classic Warm Circuit −15 dB at 300 ms). Retuned body tilts and damping; Modal Finger now −17 dB. Pluck 0.24 sat on the node of mode 4; moved to 0.22.
 
+### Listening result (user, 2026-12-03)
+- Old-vs-new pairs (`xrender --compare`, level-matched, same riff): **the user preferred the SCME engine in most of the six pairs.** Which pairs went the other way is not yet recorded.
+- This is the first audible evidence for the acceptance criterion in R§18 ("an audible benefit") — one listener, not blind, not yet per-subsystem. The ablation file (A–G) has not been judged yet.
+
 ### NOT TESTED
-- **Any listening judgement** — I cannot hear audio here. The comparison files are in `audio_tests/scme_compare/` (regenerate with `xrender --compare`).
+- **Further listening judgement** — I cannot hear audio here. The comparison files are in `audio_tests/scme_compare/` (regenerate with `xrender --compare`).
 - FL Studio, Cubase, Reaper. Windows UAC prompt and Apps & Features entry of X Setup 0.2.0.
 - SIMD, benchmarks (PERFORMANCE.md).
 
