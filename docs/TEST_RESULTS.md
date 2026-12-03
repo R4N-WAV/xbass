@@ -3,6 +3,12 @@
 Status vocabulary (master prompt 3.4): **Designed** · **Implemented, untested** · **Unit-tested** · **Validated (Steinberg validator)** · **Tested in FL Studio** · **Long-session tested**.
 Nothing is claimed beyond the level it actually reached.
 
+## Run 2026-12-03 — VANTA engine (X 0.3.0), Linux container (Ubuntu 24.04, Xeon 2.3 GHz ×4, GCC 13.3)
+
+Status: **Unit-tested · Validated (Steinberg validator, Linux)**. Not tested in any DAW. Full details and every measured
+value: `Documentation/VALIDATION.md`; CPU: `Documentation/PERFORMANCE.md`. All runs below this section concern the
+removed VA/SCME engines and are kept as history only.
+
 ## Run 2026-11-30 — Linux container (Ubuntu 24.04, Xeon 2.1 GHz ×4, GCC 13.3), JUCE 9.0.6, VST3 SDK 3.8.1
 
 | Check | Tool | Result |

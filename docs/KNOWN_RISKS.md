@@ -14,6 +14,6 @@ Severity: **H** = could sink the release or crash hosts, **M** = noticeable qual
 | R-08 | Latency | Oversampling latency changes when Quality changes; some hosts handle `setLatencySamples` changes badly | M | Measure. If needed, use a fixed-latency design (always report the HQ latency, pad lower modes) |
 | R-09 | UI | 3D look reduces legibility at 100 % scale | M | Neutral renders + annotated maps in the concept stage. 1×/2× assets. Contrast checks in the implementation phase |
 | R-10 | UI | Host DPI scaling on Windows (FL Studio wrapper scaling vs plugin scaling) blurs bitmaps | M | Ship 1× and 2× layers. Test at 100/125/150/200 % |
-| R-11 | Visual | The hero visual misrepresents the audio ("fake 3D") | L | Each visual property is tied to a named, measured feature (ARCHITECTURE §6). This is documented in the UI help |
+| R-11 | Visual | The hero visual misrepresents the audio ("fake 3D") | L | Each visual property is tied to a named, measured feature (`Source/Plugin/AnalysisTap.h`). This is documented in the UI help |
 | R-12 | Schedule | Blender work done headless and by script only (no interactive sculpting here) | L | Procedural or analytic forms. User can refine the `.blend` files locally |
 | R-13 | Content | 48–64 presets that are actually distinct is a big sound-design job | M | Start with 16–24 excellent presets (dossier Stage 4) and grow only when each one passes the preset checklist |

@@ -25,7 +25,7 @@ Format: problem → options → choice → consequences → **what would falsify
 ### D-005 Text and live elements are composited natively, not rendered in Blender — *Accepted (concept stage)*
 - The concept renders use Blender for physical form and light only. Text, value arcs, traces and icons come from `compose.py` (Inter / JetBrains Mono, both SIL OFL). This matches the final runtime split (native JUCE text over Blender bitmap layers). It also lets legibility be judged honestly at 1:1 plugin size (1600×1000 = 100 % scale).
 
-### D-006 Mono-first voice with a clean mono sub path — *Proposed (hypothesis H1)*
+### D-006 Mono-first voice with a clean mono sub path — *Superseded by D-021 (VANTA split-band drive)*
 - See ARCHITECTURE §1. **Falsified if** matched-loudness A/B renders show full-band drive is preferred for most families, or if the split path causes audible phase problems at the recombination point.
 
 ### D-007 Software-rendered editor is the default; OpenGL is opt-in later — *Proposed*
@@ -111,3 +111,39 @@ Format: problem → options → choice → consequences → **what would falsify
   - A PC or host process with an older runtime then fails to load X, or crashes in it during the scan, and the host silently drops it. CI's validator passed only because the runner has the newest runtime.
 - **Choice:** `CMAKE_MSVC_RUNTIME_LIBRARY = MultiThreaded` for every target. CI fails if `X.vst3` or `X Setup.exe` lists either runtime DLL.
 - **Also added:** X Setup load-tests the installed `X.vst3` (`LoadLibraryEx` + `GetPluginFactory`, as a host scan does) and reports the Windows error instead of claiming success.
+
+### D-020 VANTA replaces the VA and SCME engines — *Accepted (user specification, 2026-12-03)*
+- **Problem:** two engines (Classic VA + SCME) behind a selector; the specification requires one coherent engine.
+- **Choice:** remove both voice types, the selector and every engine-specific parameter; implement VANTA in place
+  (`Source/Engine/Vanta*`, the same `xe::Engine` facade). State version 3; states < 3 are not reinterpreted and load
+  preset 1 (backward compatibility explicitly not required).
+- **Kept (not engine-specific):** voice management logic, sustain pedal, macro system, editor chassis, installer, CI.
+- **Falsified if:** a user needs old projects to recall their sound — then an offline converter, never a legacy engine.
+
+### D-021 Split-band drive: LR4 at 130 Hz, algebraic sigmoid with exact ADAA — *Accepted, measured*
+- Candidates 70/90/110/130/160 Hz (`xrender --crossover`): worst fundamental change at 36 dB drive (E0–A2)
+  5.31 / 4.10 / 2.38 / 1.13 / 1.05 dB at the same density gain. 130 Hz chosen. `x/sqrt(1+(gx)^2)` chosen over tanh for
+  its closed-form, branch-free ADAA. **Falsified if** listening prefers driving the fundamental of A2 and above.
+
+### D-022 Excitation and sensing are separate; loudness calibrated per strike — *Accepted, measured*
+- Excitation (pluck/strike, contact width, release time) and sensing (velocity x position x aperture x LC) are separate
+  functions with separate tests. A per-strike, pickup-aware loudness calibration (output gain of the layer) keeps
+  position/sensing changes to timbre (<= 1 dB level change). States stay physical so tension is not affected.
+
+### D-023 Three excitation layers per voice, merge-on-overflow — *Accepted, measured*
+- Each strike owns its state and settle clock; overflow merges the two most-settled layers (exact when settled,
+  otherwise biased darker, never brighter). Old-tail residual after a new strike: -113 dB.
+
+### D-024 SIMD across modes, x86-64 baseline build — *Accepted, measured*
+- Across-modes 0.43-0.55 ns/mode-sample vs scalar 1.15-1.74 and across-voices 0.46-0.60 (SSE2). AVX2 build: kernel
+  faster, whole engine ~15 % slower; output bit-identical. Release stays baseline; no dispatch. (`PERFORMANCE.md`)
+
+### D-025 Default pluck 0.23, pickup 0.155 — *Accepted*
+- Chosen to keep modes 1-12 (pluck) and 1-10 (pickup) away from nodes (weakest -13 dB). The former ~0.17/0.16 defaults
+  put mode 6 near a node of both (-24 dB): the spec's "accidental permanent null".
+
+### D-026 Contact release modelled as a 2nd-order low-pass on modal amplitudes — *Accepted, measured*
+- A Hann force pulse (1/x^3 roll-off, notches) removed nearly all content above 3 kHz from finger strikes; the
+  second-order law keeps -12 dB/oct above 0.73/T. Velocity varies T (x3 each way), giving +5 dB upper-partial share
+  from v 0.2 to 1.0. **Falsified if** listening finds finger strikes too bright or too dull at default settings.
+

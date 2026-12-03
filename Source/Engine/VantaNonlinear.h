@@ -11,6 +11,7 @@
 // a constant 16-sample latency in every mode (Eco/Normal are padded by the engine).
 #pragma once
 #include "VantaModel.h"
+#include <iterator>
 
 namespace xe::vanta
 {

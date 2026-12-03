@@ -11,6 +11,6 @@ The dossier (`X_Bass_Synthesis_and_VST3_Engineering_Research.md`, 2026-11-30) is
 | Q-05 | Sine vs triangle vs "round" sub per family | The sub is the product's identity | Open | dossier §6 | — | Phase 3 matched-loudness renders on 3 playback systems |
 | Q-06 | Split (clean sub) vs full-band drive | Main routing decision (H1) | Open | dossier §13.2, §16 | — | Phase 3 A/B, 6 patches × 2 routings |
 | Q-07 | Is ADAA-1 + 2× enough for default drive quality? | CPU/quality default | Open | S-19 | — | Alias SNR vs 8× reference render |
-| Q-08 | How do you show a bass sound visually without lying? | Hero visual design | Three mappings proposed (mass/orbits, spectral terrain, membrane modes). Each mapping uses measured features only | ARCHITECTURE §6 | Medium | Prototype the chosen one in software after the user picks |
+| Q-08 | How do you show a bass sound visually without lying? | Hero visual design | Three mappings proposed (mass/orbits, spectral terrain, membrane modes). Each mapping uses measured features only | `Source/Plugin/AnalysisTap.h` | Medium | Prototype the chosen one in software after the user picks |
 | Q-09 | IH1 crash root cause | Avoid repeating it | **Unknown.** No dump available in this session | dossier §24 | — | Ask the user for the FL Studio crash log/dump |
 | Q-10 | Does FL Studio's VST3 wrapper handle a latency change on a quality switch? | R-08 | Open | — | — | Manual test on the user's machine in Phase 7 |

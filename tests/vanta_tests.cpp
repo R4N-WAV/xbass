@@ -17,8 +17,15 @@ void* operator new (std::size_t n)
     if (void* p = std::malloc (n == 0 ? 1 : n)) return p;
     throw std::bad_alloc();
 }
+void* operator new[] (std::size_t n) { return operator new (n); }
+void* operator new (std::size_t n, const std::nothrow_t&) noexcept { try { return operator new (n); } catch (...) { return nullptr; } }
+void* operator new[] (std::size_t n, const std::nothrow_t&) noexcept { try { return operator new (n); } catch (...) { return nullptr; } }
+void operator delete (void* p, const std::nothrow_t&) noexcept { std::free (p); }
+void operator delete[] (void* p, const std::nothrow_t&) noexcept { std::free (p); }
 void operator delete (void* p) noexcept { std::free (p); }
 void operator delete (void* p, std::size_t) noexcept { std::free (p); }
+void operator delete[] (void* p) noexcept { std::free (p); }
+void operator delete[] (void* p, std::size_t) noexcept { std::free (p); }
 
 using namespace xe;
 using namespace xe::vanta;

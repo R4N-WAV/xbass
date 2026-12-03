@@ -2,6 +2,20 @@
 
 Earlier history (VA engine, PROJECT X editor, installer) is in git log and `docs/`.
 
+## 2026-12-03 — VANTA replaces both previous engines
+- **One engine.** The VA/subtractive "Classic" voice and the SCME modal voice are removed, with the `g_engine`
+  selector, all `sc_*` and VA parameters, the dual voice pools, the whole-voice 2x path, their tests, render packs,
+  specs and plans. No compatibility mode: state version 3; older states load preset 1.
+- **VANTA engine** (`Source/Engine/Vanta*`): stiff-string modes with loss rate sigma0 + sigma2 f^2 and cancellation-free
+  coefficients; excitation (pluck/strike, contact width, contact release) separate from magnetic sensing (exact
+  velocity, position, Gaussian aperture, pickup LC resonance); 3 independent excitation layers per voice with
+  per-layer settle and exact merging; amplitude-dependent tension; LR4 split-band drive at 130 Hz with exact ADAA and
+  selective 2x in High; strike loudness calibration; constant 16-sample latency. See `VANTA_DSP_ARCHITECTURE.md`.
+- **Plugin:** 30 parameters (18 `vt_*`), STRING / EXCITE / PICKUP / VOICE / DRIVE pages, quality Eco/Normal/High,
+  8 new factory presets levelled by measurement.
+- **Tests/tools:** `tests/vanta_tests.cpp` (44 checks), `xrender` (render pack + report, `--level`, `--crossover`,
+  `--sensing`), `xbench`; xuitest state tests for VANTA. Results: `VALIDATION.md`, `PERFORMANCE.md`.
+
 ## 2026-12-02 — SCME Stage 0 and Stage 1
 - **Stage 0:** added `REPOSITORY_AUDIT.md`, `GAP_ANALYSIS.md`, `IMPLEMENTATION_PLAN.md`. Copied the SCME research paper and master prompt into `Documentation/spec/` as the technical source of truth.
 - **Stage 1:** added `xe::ModalBank` (`Source/Engine/ModalBank.{h,cpp}`): stiff-string frequency law, index-based T60 law with floor, damped complex recurrence, Nyquist fade/limit, additive excitation, per-mode weight ramps, silence flush. Not wired into the plugin; the shipped sound is unchanged.

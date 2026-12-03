@@ -109,10 +109,12 @@ private:
     struct TableKey
     {
         double f0, t60, damp, mute, B, settle, pickup, width, tone; int sensing; bool settleOn;
+        // exact "unchanged" test on purpose: smoothed values snap to their targets, so equality means no change
+        static bool same (double a, double b) noexcept { return ! (a < b) && ! (b < a); }
         bool sameExceptPitch (const TableKey& o) const noexcept
         {
-            return t60 == o.t60 && damp == o.damp && mute == o.mute && B == o.B && settle == o.settle && pickup == o.pickup
-                && width == o.width && tone == o.tone && sensing == o.sensing && settleOn == o.settleOn;
+            return same (t60, o.t60) && same (damp, o.damp) && same (mute, o.mute) && same (B, o.B) && same (settle, o.settle)
+                && same (pickup, o.pickup) && same (width, o.width) && same (tone, o.tone) && sensing == o.sensing && settleOn == o.settleOn;
         }
     };
     TableKey tableKey {}; bool tablesValid = false;

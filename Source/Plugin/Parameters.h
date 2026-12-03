@@ -1,4 +1,4 @@
-// X - host parameter specification. IDs are permanent once a preset ships (DECISIONS D-008, ARCHITECTURE 4).
+// X - host parameter specification. IDs are permanent once a preset ships (DECISIONS D-008, D-020).
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Params.h"

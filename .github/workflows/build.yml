@@ -18,7 +18,7 @@ jobs:
         run: cmake -S . -B build -A x64
 
       - name: Build (Release)
-        run: cmake --build build --config Release --target X_VST3 X_Standalone XSetup xtests xscme_tests xrender --parallel
+        run: cmake --build build --config Release --target X_VST3 X_Standalone XSetup xtests xrender xbench --parallel
 
       - name: No MSVC runtime DLL dependency (static CRT; hosts may carry an older runtime)
         shell: pwsh
@@ -31,11 +31,13 @@ jobs:
             if ($deps -match "MSVCP140|VCRUNTIME140") { Write-Error "$f depends on the MSVC runtime DLLs"; exit 1 }
           }
 
-      - name: Engine tests
+      - name: VANTA engine tests
         run: |
           build\Release\xtests.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          build\Release\xscme_tests.exe
+
+      - name: VANTA benchmark (informational, MSVC)
+        run: build\Release\xbench.exe
 
       - name: Fetch VST3 SDK (validator)
         run: git clone --depth 1 --branch v3.8.1_build_84 --recurse-submodules --shallow-submodules https://github.com/steinbergmedia/vst3sdk.git ..\vst3sdk
@@ -81,7 +83,7 @@ jobs:
           path: build/X_artefacts/Release/VST3/X.vst3
 
   linux:
-    name: Linux - tests (ASan/UBSan) + render pack
+    name: Linux - VANTA tests (ASan/UBSan) + render pack
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -89,14 +91,14 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DX_BUILD_PLUGIN=OFF -DX_SANITIZE=ON
           cmake --build build --parallel
-      - name: Tests
-        run: |
-          ./build/xtests
-          ./build/xscme_tests
-      - name: Render pack
+      - name: VANTA tests (ASan/UBSan)
+        run: ./build/xtests
+      - name: Render pack + evaluations
         run: |
           ./build/xrender audio_tests_ci
-          ./build/xrender --compare audio_tests_ci/scme_compare
+          ./build/xrender --crossover | tee audio_tests_ci/crossover.txt
+          ./build/xrender --sensing | tee audio_tests_ci/sensing.txt
+          ./build/xrender --level | tee audio_tests_ci/level.txt
       - uses: actions/upload-artifact@v4
         with:
           name: X-render-pack

@@ -1,26 +1,25 @@
 # X — bass-first VST3 instrument
 
-**Status (2026-12-01):** the sound engine, the VST3 instrument and the **PROJECT X interface** are implemented and pass automated tests: validator, sanitizers, a thread-race soak and state round-trip. **Nothing has been tested in FL Studio yet.** Screenshots: `design/ui_screens/`.
+**Status (2026-12-03): X 0.3.0 — the sound engine is VANTA**, an original state-evolving modal synthesis engine for
+expressive, production-ready bass sound: a physically informed plucked-string model with separate excitation and
+magnetic-pickup sensing, independent excitation layers, frequency-dependent damping, amplitude-dependent tension and a
+sub-preserving split-band drive. It replaces both earlier engines (VA "Classic" and SCME); there is no engine selector.
+Automated checks pass (44 engine tests incl. ASan/UBSan, Steinberg validator 47/47 + 537/537, state, UI soak, TSan).
+**No DAW has been tested yet, and no human listening review of VANTA has happened yet.** Screenshots: `design/ui_screens/`.
 
-| Phase | State |
+| Area | State |
 |---|---|
-| 0 Environment audit | done → `docs/ENVIRONMENT_AUDIT.md` |
-| 1 Research + architecture | done → `docs/` |
-| 2 Visual direction | layout approved; identity **PROJECT X** (`design/concepts/D_project_x/`), awaiting your sign-off |
-| 3 Sonic proof-of-concept | 8 patches rendered + measured (`audio_tests/`). **Awaiting your listening review** |
-| 4 Production DSP engine | first version implemented and unit-tested (`Source/Engine/`) |
-| 5 Parameters + presets | 70 host parameters with stable IDs, versioned state, 8 of 48 planned presets |
-| 6 Native UI | **PROJECT X editor implemented**: Blender chassis layers + native controls, live membrane/scope/spectrum, preset browser, detail pages (`docs/UI_IMPLEMENTATION.md`) |
-| 7 VST3 integration | Linux VST3 passes the Steinberg validator 47/47 standard and 537/537 extensive; Windows CI configured |
-| 8 FL Studio + soak tests | **not started — needs your machine** |
-| 9 Packaging | build/install scripts drafted |
+| Engine | VANTA — `Documentation/VANTA_DSP_ARCHITECTURE.md` (spec: `Documentation/spec/VANTA_DSP_Specification.md`) |
+| Validation | `Documentation/VALIDATION.md` (tests, numerical results, what is not tested) |
+| Performance | `Documentation/PERFORMANCE.md` |
+| Sound | render pack + measurements in `audio_tests/` (`RENDER_REPORT.md`, `renders/riff_*.wav`) — **awaiting your listening review** |
+| Plugin | VST3 + Standalone, 30 parameters, 8 VANTA presets, PROJECT X editor (`docs/UI_IMPLEMENTATION.md`) |
+| Installer | X Setup (Windows), replaces older X versions |
+| DAW tests (FL Studio, Reaper, Cubase) | **not done — needs your machine** |
 
-Details: `docs/TEST_RESULTS.md`.
-
-## SCME engine work (from 2026-12-02)
-The new sound engine, **State-Coupled Modal Excitation**, is specified in `Documentation/spec/` and tracked in `Documentation/`: `REPOSITORY_AUDIT.md`, `GAP_ANALYSIS.md`, `IMPLEMENTATION_PLAN.md`, `DSP_ARCHITECTURE.md`, `VALIDATION.md`, `PERFORMANCE.md`, `CHANGELOG.md`. **X 0.2.0** ships two engines: **SCME** (new, default for new instances) and **Classic** (the earlier engine, bit-identical; projects saved before 0.2.0 load on it). Install with **X Setup**, which replaces any older X so your DAW sees exactly one. Old-vs-new listening files: `xrender --compare audio_tests/scme_compare` (see `audio_tests/scme_compare/COMPARE.md`). FL Studio / Cubase / Reaper: **not tested yet**.
+History: `Documentation/CHANGELOG.md`, decisions `docs/DECISIONS.md` (VANTA: D-020 … D-026), runs `docs/TEST_RESULTS.md`.
 
 ## Build
 - **Windows:** `git submodule update --init --recursive`, then `.\scripts\build.ps1`, then `.\scripts\install_vst3.ps1 -Source build\X_artefacts\Release\VST3\X.vst3`
-- **Linux:** `./scripts/build.sh`
+- **Linux:** `./scripts/build.sh` (engine tests: `./build/tools/xtests`; renders: `./build/tools/xrender audio_tests`; CPU: `./build/tools/xbench`)
 - **CI:** every push builds the Windows x64 VST3, runs the tests and the Steinberg validator, and uploads `X.vst3` as an artifact.
