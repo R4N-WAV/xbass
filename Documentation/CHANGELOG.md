@@ -2,6 +2,30 @@
 
 Earlier history (VA engine, PROJECT X editor, installer) is in git log and `docs/`.
 
+## 2026-12-04 — X 0.5.1: the 0.5.0 design completed and switched on (owner instruction; no blind round)
+The owner asked for every item of the 0.5.0 design, live in the plugin. Old projects keep their exact sound: they open
+with Engine Model 0.4 and legacy values for every new parameter (legacy library bit-identical to the 0.4.0 and 0.3.1
+golden packs, checked in CI). New instances and the factory library use the 0.5.1 engine.
+- **Low end:** ladder **Hold** (parallel low restore at 8 f0: E1 fundamental within +0.34 dB over resonance 0–100 %;
+  0.4.0 lost up to 6.3 dB) and Sub Lock **Low Band** (fundamental, sub and harmonics to 150 Hz bypass the filter).
+- **Drive:** projection to H48 (taper 0.40→0.45 fs) **after the filter** (fundamental exact); **Saturate** type: true
+  saturation of the residual at 2x with ADAA, aligned with the clean low part on the 16-sample bus; **Dynamic**
+  asymmetry (even harmonics rise with level).
+- **808:** body saturation law (harmonics follow the compressed literal waveform, fundamental exact), level-coupled
+  pitch d (A² − S²) that settles to pitch on a held note, 2–8 ms transient burst (noise + descending sine).
+- **Glide curves:** Linear / Ease (exact endpoint, no overshoot) / Constant Rate (glide time per octave).
+- **Expression:** velocity → cutoff and → filter-envelope amount; per-voice LFO (sine/triangle, delay, fade, key sync)
+  to pitch / cutoff / growl / drive; channel pressure → cutoff / vibrato; mod wheel MOTION or Vibrato (never both).
+- **DIGITAL:** fixed-frequency formants (520 Hz +4 dB, 1250 Hz +3 dB) on the residual.
+- **STRING:** drive antialiasing at 4x with polyphase IIR halfbands inside the 16-sample budget: **96.1 dB at 44.1 kHz**
+  (0.4.0: 59.6), 76.1 dB at +36 dB (48.4); CPU +13 %. Alternating-finger variation on FINGER presets; release noise.
+- **Smooth choke** (raised-cosine 4 ms). Fix: a voice reused before prepare() no longer inherits the last detune.
+- **Presets:** all 100 on the 0.5.1 engine, the ten resonant ANALOG presets with Sub Lock on (round-1 preference),
+  Phone Growl 808 tone time 1500 ms (phone band −15.1 / −19.5 dB, gate ≥ −20); re-levelled, riff peak ≤ −3.00 dBFS.
+  No preset now reaches the safety ceiling across its macro range (0.5.0 audit: 3).
+- **114 parameters** (29 appended), state version 5. Detail pages show the new controls; crowded pages gain a
+  second sheet (MORE key). About plate updated.
+
 ## 2026-12-04 — X 0.5.0 **candidate** (shipping sound identical to 0.4.0; awaiting owner ratings, reference-machine benchmark and DAW checks)
 - **Low end, ladder:** three scalar ladder candidates (A input makeup, B HP in the loop, C parallel low restore) with a
   bisection root oracle, measured in the scalar experiment, a level sweep, small-signal response, the stock-voice E1

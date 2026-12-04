@@ -201,3 +201,20 @@ Format: problem → options → choice → consequences → **what would falsify
 
 ### D-039 Faceplate RELEASE bound per engine — *Accepted, verified in xuitest*
 - Resolves R-18. Rebinding happens on the message thread when no gesture is open on the knob.
+
+### D-040 0.5.1 ships the 0.5.0 design on the owner's instruction, without a blind round — *Accepted (owner)*
+- The design reserved promotion for a blind preference; the owner decided directly. Recorded so later listening can
+  revise any default. Old projects are protected by Engine Model 0.4 and legacy values (D-041).
+
+### D-041 State v5: absent IDs of a v3/v4 state get LEGACY values, not new defaults — *Accepted, verified*
+- `xp::absentValue`: Engine Model 0.4, ladder Classic, lock Fundamental, drive Pre; other new IDs default to off. Tested
+  on a dirty instance (v4 projects of Ladder Growl, Phone Growl 808, Foundation, Hollow Digital render bit-identically).
+
+### D-042 STRING antialiasing: 4x polyphase IIR halfbands, not second-order ADAA — *Accepted, measured*
+- Localised: the 33-tap 2x pair let saturation products above 22 kHz fold back. ADAA2 at 2x: 60.3 dB (no gain; my
+  implementation was also numerically worse, so it is not shipped). IIR 2x: 78.7 dB. IIR 4x: 96.1 dB at 44.1 kHz,
+  impulse centre still 16 samples, high band +0.32 sample at the crossover, non-linear phase near 20 kHz, CPU +13 %.
+
+### D-043 Saturate drive replaces nothing; Harmonic stays the default type — *Accepted*
+- Saturate (residual saturation at 2x) moves the fundamental by −0.25 dB at 18 dB (intermodulation), Harmonic by 0.000 dB:
+  low end first, so Harmonic remains the default and Saturate is a choice.

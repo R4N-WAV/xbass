@@ -419,3 +419,32 @@ All candidates are selected by `Patch::syInternal` (`SynthInternal`, `Source/Eng
 True residual waveshaping with ADAA at 2x (and its latency alignment), the 808 protected body law, level-coupled bend,
 transient burst, glide curves, STRING second-order ADAA / 4x, finger variation, modulation (velocity→filter, LFO,
 pressure), DIGITAL fixed-frequency formants, choke envelope. See `Documentation/RELEASE_STATUS_0.5.0.md`.
+
+---
+
+# Part VII — 0.5.1 (shipping)
+
+Host parameters (state v5, IDs 85–113) map onto the Part VI switches and the new features:
+`x_model` (0.4 | 0.5: H48 projection, STRING 4x IIR, smooth choke, model-1 mip detune), `sy_ladder` (Classic | Hold =
+LadderComp C at 8 f0), `sy_lock_mode` (Fundamental | Low Band), `sy_drive_pos` (Pre | Post), `sy_drive_type`
+(Harmonic | Saturate), `sy_asym_mode` (Static | Dynamic: b = asym·L²/(L²+0.25²)), `sy_body` (body law: drive
+coefficients × ((1−s) + s·B1(a)/(a f'(0)))), `sy_lvl_bend` (cents d·(A²−S²), A = pre-attack reservoir incl. hold level,
+clamped ≥ 0), `sy_trans*` (2–8 ms burst: raised-cosine on/off quarters, e^(−n/(L/2)), 0.6 BP noise + 0.4 sine sweeping
+2·tone → tone), `v_glide_curve` (Linear; Ease u' = expm1(−4u)/expm1(−4); Constant Rate T = |Δp|/12 × glide time),
+`sy_vel_cut` (st × (2v−1)), `sy_vel_fenv` (env × max(0, 1 + d(2v−1))), `m_lfo_*` (per-voice, block-rate, key sync on
+strikes only, delay then linear fade; pitch cents, cutoff st, growl, drive dB), `m_press_*` (channel / poly pressure,
+10 ms smoothing), `m_wheel` (Motion | Vibrato +50 ct·wheel; Vibrato never moves MOTION), `sy_formant` (two RBJ peaking
+sections on table + layer residual, DIGITAL only), `vt_finger` (sign by strike parity: pluck ± 0.008(0.3+0.7v),
+contact release × (1 ± 0.04)), `vt_rel_noise` (release burst, duration 0.25·T60_mute in 3–40 ms).
+
+Saturate path: `high` (residual + layer + pre drive) → 2x FIR up → N(x) = x/√(1+g²x²) with exact ADAA1 → 2x FIR down →
+× makeup; `low` (fundamental + sub + locked harmonics) through a 16-sample delay; post drive, transient and click through
+a second 16-sample delay; the voice sits on the engine's delayed bus (latched per strike) and drains 64 samples before
+retiring. Filter coefficients run 16 samples ahead of the delayed audio (documented, inaudible at control rate).
+
+STRING model 1 (`SplitBandDrive::aa = 5`): host-rate IIR 2x up → IIR 2x up (one filter at 2x, time order) → ADAA1 at 4x →
+IIR down → IIR down → 11-sample pad (low-frequency delay 15.73 vs 16 on the low band). Design: 8 coefficients,
+transition 0.04 (elliptic polyphase halfband); research paths `aa` 1 (0.4.0), 2 (FIR + ADAA2), 3 (IIR 2x), 4 (IIR + ADAA2).
+
+Factory library: `makeFactoryPresets()` applies `applyEngine051` and the `kTrims051` table; `makeFactoryPresets (true)`
+is the 0.4.0 library (`xrender --golden-legacy` must equal `audio_tests/v0.4.0/golden.csv`).

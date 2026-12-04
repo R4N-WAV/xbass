@@ -633,14 +633,16 @@ int macroAudit()
 int cost()
 {
     std::printf ("case,p50_us,p99_us,max_us,deadline_us\n");
-    struct C { const char* id; const char* preset; int comp; double aux; int harm; int place; };
+    struct C { const char* id; const char* preset; int comp; double aux; int harm; int place; int sat = 0; };
     for (const C c : { C { "Ladder Growl 0.4.0", "Ladder Growl", 0, 0, 16, 0 }, C { "Ladder Growl C8", "Ladder Growl", 3, 8, 16, 0 },
                        C { "Ladder Growl A", "Ladder Growl", 1, 0, 16, 0 }, C { "Ladder Growl B0.75", "Ladder Growl", 2, 0.75, 16, 0 },
                        C { "Ladder Growl H48 post", "Ladder Growl", 0, 0, 48, 1 },
-                       C { "Phone Growl 808 0.4.0", "Phone Growl 808", 0, 0, 16, 0 }, C { "Phone Growl 808 H48", "Phone Growl 808", 0, 0, 48, 0 } })
+                       C { "Phone Growl 808 0.4.0", "Phone Growl 808", 0, 0, 16, 0 }, C { "Phone Growl 808 H48", "Phone Growl 808", 0, 0, 48, 0 },
+                       C { "Phone Growl 808 Saturate", "Phone Growl 808", 0, 0, 48, 0, 1 }, C { "Ladder Growl Saturate", "Ladder Growl", 3, 8, 48, 1, 1 } })
     {
         Patch p = preset (c.preset); p.poly = true; p.polyVoices = 8;
         p.syInternal.ladderComp = c.comp; p.syInternal.ladderAuxRatio = c.aux; p.syInternal.driveHarm = c.harm; p.syInternal.drivePlace = c.place;
+        p.sy.ladderHold = false; p.sy.lockMode = 0; p.sy.drivePos = 0; p.model = 0; p.sy.driveType = c.sat;   // the switches above decide
         p.vt.driveDb = std::max (p.vt.driveDb, 24.0f);
         auto e = std::make_unique<Engine>(); e->setPatch (p); e->prepare (48000);
         std::vector<float> l (64), r (64); std::vector<double> t;

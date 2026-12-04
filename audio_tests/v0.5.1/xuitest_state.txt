@@ -1,0 +1,34 @@
+[PASS] host state restore reproduces all 114 parameters
+[PASS] host state restore reproduces the macro maps
+[PASS] preset name restored
+[PASS] restored instance renders bit-identical audio
+[PASS] user preset saved
+[PASS] user preset loads with its values
+[PASS] garbage state ignored safely (instance keeps its default preset)
+[PASS] a new instance starts on the first VANTA preset (Foundation)
+[PASS] engine selector is x_engine (VANTA|SCME); no VA parameters; SCME parameters restored
+[PASS] 114 parameters (31 of 0.3.1 + 54 of 0.4.0 + 29 of 0.5.1, appended)
+[PASS] v3 state loaded over 'Clean 808' -> VANTA / String, same values, legacy 0.5.1 values, bit-identical
+[PASS] v3 state loaded over 'Modal Finger' -> VANTA / String, same values, legacy 0.5.1 values, bit-identical
+[PASS] v3 state loaded over 'Warm Saw' -> VANTA / String, same values, legacy 0.5.1 values, bit-identical
+[PASS] v4 project 'Ladder Growl' opens with legacy 0.5.1 values and its exact 0.4.0 sound
+[PASS] v4 project 'Phone Growl 808' opens with legacy 0.5.1 values and its exact 0.4.0 sound
+[PASS] v4 project 'Foundation' opens with legacy 0.5.1 values and its exact 0.4.0 sound
+[PASS] v4 project 'Hollow Digital' opens with legacy 0.5.1 values and its exact 0.4.0 sound
+[PASS] 'Clean 808': state round trip (all parameters, bit-identical audio); preset kept Tune 436 Hz / Octave 0
+[PASS] 'Warm Saw': state round trip (all parameters, bit-identical audio); preset kept Tune 436 Hz / Octave 0
+[PASS] 'Hollow Digital': state round trip (all parameters, bit-identical audio); preset kept Tune 436 Hz / Octave 0
+[PASS] 'Modal Finger': state round trip (all parameters, bit-identical audio); preset kept Tune 436 Hz / Octave 0
+[PASS] 'Sine Sub': state round trip (all parameters, bit-identical audio); preset kept Tune 436 Hz / Octave 0
+[PASS] all 100 factory presets load and play within bounds 
+[PASS] presets never change Tune (A4 432 Hz kept); no quality parameter exists
+[PASS] default octave -1: key C5 plays C4 (and the display shows the sounding note)
+[PASS] octave change while a key is held leaves no stuck note
+[PASS] pre-VANTA state (version 2) loads the first factory preset instead of misreading parameters
+[PASS] instance after a rejected old state still plays
+[PASS] power off: a played note makes no sound
+[PASS] power state is saved with the project
+[PASS] loading a preset (string, 808, SCME) never switches X back on
+[PASS] power on again: X plays
+[PASS] RELEASE knob binds vt_release on VANTA and sc_release on SCME, and back
+[PASS] host tail derived from the patch and never shrinks within a session (0.54 s -> 3.06 s -> 3.06 s)

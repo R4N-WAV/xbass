@@ -230,7 +230,7 @@ inline const Trim051 kTrims051[] = {
     { "Soft Round 808", 1.78f },
     { "Vintage Boom", 3.13f },
     { "Glide 808", 1.78f },
-    { "Phone Growl 808", 1.40f },
+    { "Phone Growl 808", 1.29f },
     { "Crunch 808", 2.56f },
     { "Clipped 808", 1.48f },
     { "Asym Knock 808", 3.74f },
@@ -291,6 +291,9 @@ inline void applyEngine051 (FactoryPreset& pr)
                                         "Stab Bass", "Brass Mono", "Hollow Pulse", "Filtered Tri" };
         for (const char* n : lockOn) if (pr.name == n) p.sy.subLock = true;
     }
+    // companion gate (phone band >= -20 dB at 0.10 and 0.35 s, E1): the growl darkened within 350 ms; 1500 ms keeps it
+    // (measured -15.1 / -19.5 dB; sub share -0.5 / -0.2 dB). Growl amount unchanged.
+    if (pr.name == "Phone Growl 808") p.sy.toneMs = 1500.0f;
     if (p.engine == EngineKind::vanta && p.generator == Generator::string && pr.category == "FINGER")
         p.vt.finger = 0.6f;       // alternating fingers on the fingerstyle presets
     for (const auto& t : kTrims051)

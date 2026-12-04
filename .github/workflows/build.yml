@@ -118,11 +118,13 @@ jobs:
           ./build/xtests
           ./build/xsynth_tests
           ./build/xlab_tests
-      - name: Golden regression (0.3.1 string presets and all 100 0.4.0 presets bit-identical)
+      - name: Golden regression (0.5.1 library; old projects keep the 0.3.1 / 0.4.0 sound bit for bit)
         run: |
           ./build/xrender --golden > golden_ci.csv
-          python3 -I tools/golden_compare.py audio_tests/baseline_0.3.1/golden.csv golden_ci.csv
-          python3 -I tools/golden_compare.py audio_tests/v0.4.0/golden.csv golden_ci.csv
+          python3 -I tools/golden_compare.py audio_tests/v0.5.1/golden.csv golden_ci.csv
+          ./build/xrender --golden-legacy > golden_legacy_ci.csv
+          python3 -I tools/golden_compare.py audio_tests/baseline_0.3.1/golden.csv golden_legacy_ci.csv
+          python3 -I tools/golden_compare.py audio_tests/v0.4.0/golden.csv golden_legacy_ci.csv
       - name: Render pack + evaluations
         run: |
           ./build/xrender audio_tests_ci

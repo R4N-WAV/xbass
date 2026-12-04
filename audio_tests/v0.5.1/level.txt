@@ -54,7 +54,7 @@ preset short-term max (current trim) -> trim for -16.0 dBFS
   Soft Round 808   -17.78 dBFS -> +1.78 dB (peak after trim -11.65 dBFS)
   Vintage Boom     -19.13 dBFS -> +3.13 dB (peak after trim -11.41 dBFS)
   Glide 808        -17.78 dBFS -> +1.78 dB (peak after trim -12.34 dBFS)
-  Phone Growl 808  -17.40 dBFS -> +1.40 dB (peak after trim -10.20 dBFS)
+  Phone Growl 808  -17.29 dBFS -> +1.29 dB (peak after trim -10.20 dBFS)
   Crunch 808       -18.56 dBFS -> +2.56 dB (peak after trim -10.65 dBFS)
   Clipped 808      -17.48 dBFS -> +1.48 dB (peak after trim -9.89 dBFS)
   Asym Knock 808   -19.74 dBFS -> +3.74 dB (peak after trim -10.87 dBFS)
@@ -99,4 +99,4 @@ preset short-term max (current trim) -> trim for -16.0 dBFS
   Fretless Line     -9.95 dBFS -> -6.05 dB (peak after trim -10.39 dBFS)
   Muted Dub        -12.21 dBFS -> -3.79 dB (peak after trim -7.42 dBFS)
   Iron Strings      -6.34 dBFS -> -9.66 dB (peak after trim -9.66 dBFS)
-kPresetLevel = { 1.23f, 1.37f, 2.20f, 1.89f, 0.53f, 1.98f, -2.27f, 3.91f, 1.67f, 1.68f, -0.34f, 1.22f, 1.47f, -1.08f, 0.68f, -0.39f, 1.38f, 2.53f, 1.30f, 0.55f, 2.26f, -0.59f, 2.14f, -0.09f, 0.66f, 1.76f, 2.03f, 1.63f, -2.93f, -3.21f, -1.35f, 5.59f, 1.54f, 2.52f, 1.69f, 1.70f, 1.33f, 7.14f, 2.09f, -1.58f, 1.54f, 1.74f, 3.67f, 1.18f, 3.18f, 3.24f, -0.63f, 4.89f, 0.62f, 2.07f, 1.06f, 6.02f, 1.78f, 3.13f, 1.78f, 1.40f, 2.56f, 1.48f, 3.74f, 3.44f, 1.62f, 3.38f, 1.39f, 0.11f, -0.11f, -0.49f, -0.27f, 0.01f, 0.09f, -1.33f, 1.71f, -3.33f, -1.35f, -1.56f, -2.31f, 0.01f, -3.83f, 1.83f, -0.21f, -0.30f, -3.18f, -0.30f, -1.97f, 0.93f, -0.57f, 0.96f, 0.06f, -3.26f, -0.15f, 1.53f, -0.60f, -0.35f, 3.06f, 0.12f, -8.68f, -7.87f, -4.26f, -6.05f, -3.79f, -9.66f }
+kPresetLevel = { 1.23f, 1.37f, 2.20f, 1.89f, 0.53f, 1.98f, -2.27f, 3.91f, 1.67f, 1.68f, -0.34f, 1.22f, 1.47f, -1.08f, 0.68f, -0.39f, 1.38f, 2.53f, 1.30f, 0.55f, 2.26f, -0.59f, 2.14f, -0.09f, 0.66f, 1.76f, 2.03f, 1.63f, -2.93f, -3.21f, -1.35f, 5.59f, 1.54f, 2.52f, 1.69f, 1.70f, 1.33f, 7.14f, 2.09f, -1.58f, 1.54f, 1.74f, 3.67f, 1.18f, 3.18f, 3.24f, -0.63f, 4.89f, 0.62f, 2.07f, 1.06f, 6.02f, 1.78f, 3.13f, 1.78f, 1.29f, 2.56f, 1.48f, 3.74f, 3.44f, 1.62f, 3.38f, 1.39f, 0.11f, -0.11f, -0.49f, -0.27f, 0.01f, 0.09f, -1.33f, 1.71f, -3.33f, -1.35f, -1.56f, -2.31f, 0.01f, -3.83f, 1.83f, -0.21f, -0.30f, -3.18f, -0.30f, -1.97f, 0.93f, -0.57f, 0.96f, 0.06f, -3.26f, -0.15f, 1.53f, -0.60f, -0.35f, 3.06f, 0.12f, -8.68f, -7.87f, -4.26f, -6.05f, -3.79f, -9.66f }

@@ -1,4 +1,4 @@
 aa 1: impulse peak at 16; 60 Hz +0.000 dB gd 209.20; 130 Hz -0.000 dB gd 181.96; 300 Hz -0.000 dB gd 51.96; 1000 Hz -0.004 dB gd 19.11; 5000 Hz -0.117 dB gd 16.37; 10000 Hz -0.474 dB gd 16.28; 18000 Hz -1.657 dB gd 16.26;
 aa 5: impulse peak at 16; 60 Hz +0.000 dB gd 209.09; 130 Hz -0.000 dB gd 181.17; 300 Hz -0.000 dB gd 51.38; 1000 Hz -0.001 dB gd 18.59; 5000 Hz -0.029 dB gd 16.05; 10000 Hz -0.117 dB gd 16.70; 18000 Hz -0.382 dB gd 20.89;
-cpu model 0 (Grind, 8 voices, 48k/64): mean 272.6 us, p50 264.0, p99 476.1
-cpu model 1 (Grind, 8 voices, 48k/64): mean 296.4 us, p50 292.0, p99 405.2
+cpu model 0 (Grind, 8 voices, 48k/64): mean 265.1 us, p50 264.5, p99 295.0
+cpu model 1 (Grind, 8 voices, 48k/64): mean 292.5 us, p50 292.5, p99 324.0

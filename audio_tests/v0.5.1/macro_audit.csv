@@ -1,0 +1,101 @@
+preset,category,nominal_fund_early_dbfs,worst_early_change_db,worst_setting,worst_late_change_db,max_peak_dbfs,ceiling_engaged,flag
+Init,INIT,-20.66,-1.01,W1.00 B1.00 M1.00,-1.00,-6.97,no,LOSS>1dB
+Foundation,FINGER,-20.88,-0.96,W1.00 B1.00 M1.00,-1.03,-7.35,no,
+Bridge Pick,PICK,-30.92,-3.19,W1.00 B0.00 M1.00,-3.06,-5.34,no,LOSS>1dB
+Thumb Strike,SLAP,-34.76,-2.15,W1.00 B0.00 M1.00,-2.81,-5.75,no,LOSS>1dB
+Low Authority,FINGER,-20.06,-0.89,W1.00 B1.00 M1.00,-0.79,-7.89,no,
+Fretless Glide,FRETLESS,-21.46,-1.25,W1.00 B1.00 M1.00,-1.35,-7.46,no,LOSS>1dB
+Palm Mute,MUTED,-32.26,-2.00,W1.00 B1.00 M1.00,-1.65,-5.15,no,LOSS>1dB
+Grind,DRIVEN,-27.23,-1.48,W1.00 B1.00 M1.00,-2.06,-7.19,no,LOSS>1dB
+Six Strings,POLY,-23.77,-1.35,W1.00 B1.00 M1.00,-1.21,-6.17,no,LOSS>1dB
+Round Wound,FINGER,-21.98,-1.26,W1.00 B1.00 M1.00,-1.34,-7.29,no,LOSS>1dB
+Flat Wound,FINGER,-21.19,-0.90,W1.00 B1.00 M1.00,-0.71,-7.86,no,
+Jazz Neck,FINGER,-18.27,-0.62,W1.00 B1.00 M1.00,-0.58,-8.69,no,
+Jazz Bridge,FINGER,-29.48,-3.07,W1.00 B1.00 M1.00,-3.21,-4.85,no,LOSS>1dB
+Motown Thumb,FINGER,-21.39,-0.85,W1.00 B1.00 M1.00,-0.59,-7.68,no,
+Deep Pocket,FINGER,-20.02,-0.97,W1.00 B1.00 M1.00,-0.86,-7.41,no,
+Studio Upright,FINGER,-19.37,-0.71,W1.00 B1.00 M1.00,-0.60,-8.93,no,
+Hard Fingers,FINGER,-23.49,-1.51,W1.00 B1.00 M1.00,-1.34,-6.59,no,LOSS>1dB
+Punk Pick,PICK,-28.11,-2.61,W1.00 B1.00 M1.00,-2.42,-6.67,no,LOSS>1dB
+Clean Pick,PICK,-27.54,-2.18,W1.00 B0.00 M1.00,-2.24,-5.43,no,LOSS>1dB
+Felt Pick,PICK,-26.12,-2.04,W1.00 B1.00 M1.00,-1.84,-5.82,no,LOSS>1dB
+Steel Key,PICK,-31.60,-3.37,W1.00 B0.00 M1.00,-3.27,-5.29,no,LOSS>1dB
+Muted Pick,PICK,-32.11,-2.29,W1.00 B0.00 M1.00,-2.24,-4.75,no,LOSS>1dB
+Pop Line,SLAP,-37.75,-6.87,W1.00 B0.00 M0.00,-5.89,-6.24,no,LOSS>1dB
+Muted Slap,SLAP,-37.33,-2.66,W1.00 B0.00 M1.00,-2.47,-4.65,no,LOSS>1dB
+Funk Thumb,SLAP,-31.31,-2.73,W1.00 B0.00 M1.00,-2.59,-4.86,no,LOSS>1dB
+Mwah,FRETLESS,-20.71,-1.29,W1.00 B1.00 M1.00,-1.29,-7.45,no,LOSS>1dB
+Singing Slide,FRETLESS,-22.52,-1.20,W1.00 B1.00 M1.00,-1.50,-7.13,no,LOSS>1dB
+Dark Fretless,FRETLESS,-18.52,-0.95,W1.00 B1.00 M1.00,-0.97,-7.96,no,
+Foam Mute,MUTED,-33.74,-0.80,W1.00 B1.00 M1.00,-0.39,-5.08,no,
+Dead Thump,MUTED,-39.03,-0.59,W1.00 B1.00 M1.00,-0.19,-4.75,no,
+Staccato Pick,MUTED,-38.52,-2.64,W1.00 B0.00 M1.00,-2.46,-3.99,no,LOSS>1dB
+Fuzz Rail,DRIVEN,-26.47,-1.80,W1.00 B0.00 M1.00,-2.02,-6.72,no,LOSS>1dB
+Overdrive Finger,DRIVEN,-22.34,-0.73,W1.00 B0.00 M1.00,-1.36,-7.78,no,
+Tube Growl,DRIVEN,-24.53,-2.45,W1.00 B0.00 M1.00,-1.43,-7.53,no,LOSS>1dB
+Chord Strings,POLY,-21.34,-1.10,W1.00 B1.00 M1.00,-1.07,-7.02,no,LOSS>1dB
+Octave Harp,POLY,-27.28,-1.88,W1.00 B0.00 M1.00,-1.88,-5.40,no,LOSS>1dB
+Square Pluck,SYNTH,-20.59,-2.70,W1.00 B0.00 M1.00,-2.59,-8.31,no,LOSS>1dB
+Saw Pluck,SYNTH,-43.51,-1.30,W0.50 B1.00 M0.00,-1.87,-7.24,no,LOSS>1dB
+Classic Mono Pluck,SYNTH,-21.72,-2.90,W1.00 B0.00 M1.00,-2.87,-8.17,no,LOSS>1dB
+Rubber Pluck,SYNTH,-24.51,-1.76,W1.00 B0.00 M1.00,-1.35,-6.17,no,LOSS>1dB
+Glass Pluck,SYNTH,-29.78,-5.45,W1.00 B0.00 M1.00,-5.44,-4.17,no,LOSS>1dB
+Analog Stab,SYNTH,-27.96,-2.21,W1.00 B0.00 M1.00,-2.13,-8.19,no,LOSS>1dB
+Snap Bass,SYNTH,-34.45,-4.71,W1.00 B1.00 M0.00,-3.27,-4.64,no,LOSS>1dB
+Sub Pluck,SYNTH,-15.05,-0.20,W1.00 B1.00 M1.00,-0.15,-11.91,no,
+Mono Lead Bass,SYNTH,-18.54,-3.53,W1.00 B0.00 M1.00,-3.24,-9.00,no,LOSS>1dB
+Wire Pluck,SYNTH,-54.50,-4.11,W1.00 B0.00 M1.00,-6.03,-6.71,no,LOSS>1dB
+Wooden Synth,SYNTH,-18.63,-0.69,W1.00 B0.00 M1.00,-0.89,-8.62,no,
+Brass Pluck,SYNTH,-21.88,-4.44,W1.00 B1.00 M1.00,-3.32,-10.00,no,LOSS>1dB
+Retro Mono,SYNTH,-19.95,-2.62,W1.00 B0.00 M1.00,-2.53,-8.93,no,LOSS>1dB
+Clean 808,808,-15.78,-2.24,W0.00 B0.00 M1.00,-8.32,-10.21,no,LOSS>1dB
+Long 808,808,-14.35,-0.99,W0.00 B1.00 M1.00,-3.70,-10.15,no,
+Short Punch 808,808,-23.61,-8.27,W0.00 B0.00 M1.00,-29.94,-7.27,no,LOSS>1dB
+Soft Round 808,808,-16.63,-3.11,W0.00 B1.00 M1.00,-11.51,-10.54,no,LOSS>1dB
+Vintage Boom,808,-18.20,-4.28,W0.00 B0.00 M1.00,-15.74,-9.53,no,LOSS>1dB
+Glide 808,808,-15.37,-1.96,W0.00 B1.00 M0.00,-7.30,-9.54,no,LOSS>1dB
+Phone Growl 808,808,-17.13,-2.60,W0.00 B1.00 M1.00,-9.66,-6.67,no,LOSS>1dB
+Crunch 808,808,-18.25,-3.52,W0.00 B0.00 M1.00,-13.01,-8.29,no,LOSS>1dB
+Clipped 808,808,-18.02,-3.11,W0.00 B1.00 M1.00,-11.51,-7.97,no,LOSS>1dB
+Asym Knock 808,808,-19.43,-4.79,W0.00 B1.00 M1.00,-17.59,-8.11,no,LOSS>1dB
+Double Body 808,808,-15.76,-1.32,W0.00 B1.00 M1.00,-4.91,-8.75,no,LOSS>1dB
+Held 808,808,-15.04,-0.86,W0.00 B1.00 M1.00,-0.08,-9.76,no,
+Square Knock 808,808,-20.10,-5.45,W0.00 B1.00 M1.00,-19.92,-8.25,no,LOSS>1dB
+Distant 808,808,-14.91,-1.58,W0.00 B0.00 M1.00,-5.87,-10.20,no,LOSS>1dB
+Sine Sub,SUB,-13.10,+0.00,-,-0.00,-11.93,no,
+Warm Sub,SUB,-13.32,-0.00,W0.50 B0.00 M0.00,-0.00,-11.29,no,
+Fat Sub,SUB,-14.25,-0.00,W0.50 B0.00 M0.00,+0.00,-11.50,no,
+Deep Pulse Sub,SUB,-13.48,-0.00,W0.00 B0.00 M1.00,-0.00,-10.01,no,
+Rounded Tri Sub,SUB,-13.20,-0.00,W0.50 B0.00 M0.00,-0.00,-9.77,no,
+Legato Sub,SUB,-13.12,-0.00,W0.50 B0.00 M0.00,-0.00,-11.69,no,
+Octave Sub,SUB,-14.55,-0.00,W0.50 B0.00 M0.00,-0.00,-10.66,no,
+Pluck Sub,SUB,-15.42,-0.00,W0.50 B0.00 M0.00,-0.00,-10.30,no,
+Reese Sub,SUB,-16.51,-0.02,W0.00 B0.00 M0.00,-0.05,-3.69,no,
+Warm Saw,ANALOG,-15.94,-0.00,W1.00 B1.00 M0.00,-0.00,-5.37,no,
+Hollow Pulse,ANALOG,-15.44,-0.00,W1.00 B0.00 M1.00,-0.00,-3.42,no,
+Ladder Growl,ANALOG,-16.52,-0.01,W1.00 B1.00 M0.00,-0.02,-6.06,no,
+Filtered Tri,ANALOG,-13.20,-0.00,W1.00 B0.00 M0.00,-0.00,-9.05,no,
+Detuned Saw,ANALOG,-17.66,-0.02,W1.00 B1.00 M0.00,-0.02,-4.61,no,
+Elastic Pluck,ANALOG,-19.74,-0.00,W0.00 B0.00 M0.00,-0.00,-4.56,no,
+Acid Line,ANALOG,-18.53,-0.00,W0.00 B1.00 M0.00,-0.00,-4.49,no,
+Square Mono,ANALOG,-14.18,-0.00,W1.00 B1.00 M0.00,-0.00,-9.70,no,
+Brass Mono,ANALOG,-17.32,-0.00,W0.00 B0.00 M0.00,-0.00,-4.95,no,
+Round Ladder,ANALOG,-14.18,-0.00,W1.00 B0.30 M0.00,-0.00,-8.82,no,
+Bite Saw,ANALOG,-15.85,-0.00,W1.00 B0.00 M0.00,-0.00,-1.85,no,
+Stab Bass,ANALOG,-24.17,-0.00,W1.00 B0.00 M1.00,-0.00,-2.90,no,
+Hollow Digital,DIGITAL,-15.56,-0.00,W0.50 B0.00 M0.00,-0.00,-2.98,no,
+Wood Keys,DIGITAL,-16.77,-0.00,W0.50 B0.30 M0.25,-0.00,-6.09,no,
+Nasal Lead Bass,DIGITAL,-14.25,-0.00,W0.50 B0.00 M0.00,-0.00,-6.54,no,
+Glass Octave,DIGITAL,-17.61,-0.00,W0.50 B0.00 M0.00,-0.00,-3.87,no,
+Keyboard Sub,DIGITAL,-15.97,-0.00,W0.00 B0.00 M1.00,+0.00,-3.44,no,
+Workstation Pick,DIGITAL,-17.04,-0.00,W0.50 B0.00 M0.00,-0.00,-6.69,no,
+Lo-Fi Digital,DIGITAL,-14.91,-0.00,W0.50 B0.00 M0.00,-0.00,-5.55,no,
+Bright Keys Bass,DIGITAL,-14.66,-0.00,W0.50 B0.00 M0.00,-0.00,-4.96,no,
+Digital Slap,DIGITAL,-17.58,-0.00,W0.50 B0.00 M0.00,-0.00,-6.49,no,
+Soft Digital,DIGITAL,-14.20,-0.03,W0.00 B0.30 M0.00,-0.03,-7.83,no,
+Modal Finger,MODAL,-22.91,-12.49,W1.00 B1.00 M0.00,-1.55,-10.02,no,LOSS>1dB
+Steel Pick,MODAL,-29.25,-11.96,W1.00 B0.00 M1.00,-1.56,-10.77,no,LOSS>1dB
+Thumb Pop,MODAL,-18.46,-5.29,W1.00 B1.00 M1.00,-1.49,-9.06,no,LOSS>1dB
+Fretless Line,MODAL,-17.11,-1.54,W1.00 B0.00 M0.00,-1.51,-9.79,no,LOSS>1dB
+Muted Dub,MODAL,-24.75,-1.49,W1.00 B0.00 M0.00,-1.50,-7.35,no,LOSS>1dB
+Iron Strings,MODAL,-25.64,-13.73,W1.00 B1.00 M0.00,-1.27,-9.49,no,LOSS>1dB

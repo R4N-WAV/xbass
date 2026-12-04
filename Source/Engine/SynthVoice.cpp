@@ -18,6 +18,7 @@ void SynthVoice::prepare (double sampleRate, uint32_t s) noexcept
     seed = s; strikeCount = 0; age = 0;
     (void) WaveBank::get(); (void) DriveTable::get(); (void) DriveTable48::get(); (void) lnK();   // build the shared tables here, never in render()
     up.init(); down.init();
+    detuneRatio = 1.0;   // 0.5.1 fix (pre-existing): a voice used before prepare() kept its last detune for the first mip choice
     hardReset();
 }
 
@@ -312,6 +313,8 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
     for (int k = kBasis + 1; k <= kTop; ++k) if (rc[(size_t) k] != 0.0 || dc[(size_t) k] != 0.0) kBasis = k;
 
     // ---- tables: spectral-flow position (SUSTAIN) or attack-frame timeline (DIGITAL)
+    if (e.model >= 1 && gen != Generator::resonant)   // model 1: the mip choice uses this patch's detune (0.4.0 used the previous block's)
+        detuneRatio = std::exp2 (std::clamp (e.detuneCents, 0.0, 50.0) / 1200.0);
     mip = chooseMip (fMax * std::max (1.0, detuneRatio), fs);
     auto posAt = [&] (double tt)
     {

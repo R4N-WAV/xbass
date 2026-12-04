@@ -38,6 +38,10 @@ DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& s
         auto& F = g ("FILTER");
         add (F, "sy_filter", "FILTER"); add (F, "sy_cutoff", "CUTOFF"); add (F, "sy_reso", "RESONANCE"); add (F, "sy_fenv", "ENV AMOUNT");
         add (F, "sy_fdecay", "ENV DECAY"); add (F, "sy_key", "KEY TRACK"); add (F, "sy_lock", "SUB LOCK");
+        auto& B = g ("BASS");   // 0.5.1
+        add (B, "sy_ladder", "LADDER"); add (B, "sy_lock_mode", "LOCK RANGE");
+        auto& V = g ("VELOCITY");
+        add (V, "sy_vel_cut", "> CUTOFF"); add (V, "sy_vel_fenv", "> ENV");
     };
     auto velocity = [&] { auto& V = g ("VELOCITY"); add (V, "vt_dynamics", "DYNAMICS"); add (V, "vt_veltone", "VEL TONE"); };
     switch (section)
@@ -63,13 +67,15 @@ DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& s
                 add (B, "sy_decay", "DECAY"); add (B, "sy_sustain", "HOLD LEVEL"); add (B, "sy_punch", "PUNCH"); add (B, "sy_punch_t", "PUNCH TIME");
                 auto& T = g ("TONE");
                 add (T, "sy_wave", "RESIDUAL"); add (T, "sy_shape", "GROWL"); add (T, "sy_shape_env", "BRIGHT ATK"); add (T, "sy_tone_t", "TONE TIME");
+                auto& X = g ("CHARACTER");   // 0.5.1
+                add (X, "sy_body", "BODY SAT"); add (X, "sy_lvl_bend", "LEVEL BEND");
             }
             else
             {
                 auto& S = g ("SOURCE");
                 if (source == 2) add (S, "sy_wave", "WAVE"); else add (S, "sy_table", "TABLE");
                 add (S, "sy_shape", source == 2 ? "SHAPE" : "SUSTAIN TONE"); add (S, "sy_shape_env", "SHAPE ENV"); add (S, "sy_tone_t", "TONE TIME");
-                if (source == 3) add (S, "sy_color", "COLOR");
+                if (source == 3) { add (S, "sy_color", "COLOR"); add (S, "sy_formant", "FORMANT"); }
                 auto& L = g ("LAYERS");
                 add (L, "sy_layer", "LAYER"); add (L, "sy_detune", "DETUNE"); add (L, "sy_sub", "SUB OCT"); add (L, "sy_drift", "DRIFT");
             }
@@ -88,6 +94,8 @@ DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& s
             {
                 auto& X = g ("EXCITATION");
                 add (X, "vt_pluck", "PLUCK POS"); add (X, "vt_contact", "CONTACT"); add (X, "vt_strike", "STRIKE"); add (X, "vt_noise", "NOISE");
+                auto& F = g ("FINGERS");   // 0.5.1
+                add (F, "vt_finger", "VARIATION"); add (F, "vt_rel_noise", "RELEASE NOISE");
                 velocity();
             }
             else
@@ -102,6 +110,7 @@ DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& s
                 }
                 auto& C = g ("STRIKE");
                 add (C, "sy_click", "CLICK"); if (source == 1) add (C, "sy_attack", "ATTACK");
+                add (C, "sy_trans", "TRANSIENT"); add (C, "sy_trans_t", "TRANS TIME"); add (C, "sy_trans_tone", "TRANS TONE");
                 velocity();
             }
             break;
@@ -130,15 +139,34 @@ DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& s
             add (V, "v_legato", "LEGATO"); add (V, "v_oneshot", "ONE-SHOT");
             if (scme) add (V, "sc_release", "RELEASE"); else add (V, "vt_release", "RELEASE");
             if (! scme && source != 0) add (V, "sy_phase", "PHASE");
+            add (V, "v_glide_curve", "GLIDE CURVE");
+            if (! scme && source != 0)
+            {   // 0.5.1 modulation (synth sources)
+                auto& L = g ("LFO");
+                add (L, "m_lfo_rate", "RATE"); add (L, "m_lfo_delay", "DELAY"); add (L, "m_lfo_fade", "FADE"); add (L, "m_lfo_pitch", "> PITCH");
+                add (L, "m_lfo_cut", "> CUTOFF"); add (L, "m_lfo_growl", "> GROWL"); add (L, "m_lfo_drive", "> DRIVE");
+                add (L, "m_lfo_shape", "SHAPE"); add (L, "m_lfo_sync", "SYNC");
+                auto& X = g ("EXPRESSION");
+                add (X, "m_press_cut", "PRESS > CUT"); add (X, "m_press_vib", "PRESS > VIB"); add (X, "m_wheel", "MOD WHEEL");
+            }
             break;
         }
         default:
         {
             auto& D = g (scme ? "MODAL DRIVE" : source == 0 ? "SOURCE DRIVE" : "HARMONIC DRIVE");
             if (scme) { add (D, "sc_sat", "SATURATION"); add (D, "sc_drive", "DRIVE"); }
-            else { add (D, "vt_drive", "DRIVE"); if (source != 0) add (D, "sy_asym", "ASYMMETRY"); }
+            else
+            {
+                add (D, "vt_drive", "DRIVE");
+                if (source != 0)
+                {
+                    add (D, "sy_asym", "ASYMMETRY"); add (D, "sy_asym_mode", "ASYM MODE");
+                    add (D, "sy_drive_type", "TYPE"); add (D, "sy_drive_pos", "POSITION");
+                }
+            }
             auto& O = g ("OUTPUT");
             add (O, scme ? "sc_level" : "vt_level", "LEVEL"); add (O, "out_gain", "OUTPUT"); add (O, "v_mode", "VOICE MODE");
+            if (! scme) add (O, "x_model", "MODEL");
             auto& T = g ("TUNING");
             add (T, "g_tune", "A4 TUNE"); add (T, "g_octave", "OCTAVE");
             break;
@@ -200,8 +228,9 @@ void DetailPanel::resized()
     // flow layout: groups sit side by side while they fit, then wrap
     contentBottom = 0;
     const int unitW = 112, rowH = 112, titleH = 26, gapX = 30;
-    auto area = getLocalBounds().reduced (34, 0).withTrimmedTop (80).withTrimmedBottom (20);
-    int x = area.getX(), y = area.getY(), lineH = 0;
+    maxHeight = juce::jmax (maxHeight, getHeight());   // the owner first lays out at full height, then fits the height
+    auto area = getLocalBounds().withHeight (maxHeight).reduced (34, 0).withTrimmedTop (80).withTrimmedBottom (20);
+    int x = area.getX(), y = area.getY(), lineH = 0, sh = 0; bool first = true;
     for (auto& g : groups)
     {
         // pack this group's items into rows of up to 8 units
@@ -212,7 +241,9 @@ void DetailPanel::resized()
         const int groupRows = (units + maxUnits - 1) / maxUnits;
         const int gw = groupUnits * unitW, gh = titleH + groupRows * rowH;
         if (x > area.getX() && x + gw > area.getRight()) { x = area.getX(); y += lineH + 14; lineH = 0; }
-        g.area = { x, y, gw, gh };
+        if (! first && y + gh > area.getBottom()) { ++sh; x = area.getX(); y = area.getY(); lineH = 0; }   // next sheet
+        first = false;
+        g.area = { x, y, gw, gh }; g.sheet = sh;
         int cx = x, cy = y + titleH;
         for (size_t i = 0; i < g.items.size(); ++i)
         {
@@ -226,7 +257,10 @@ void DetailPanel::resized()
         lineH = juce::jmax (lineH, gh);
         contentBottom = juce::jmax (contentBottom, y + gh);
     }
+    sheets = sh + 1; sheet = juce::jlimit (0, sheets - 1, sheet);
+    for (auto& g : groups) for (auto* c : g.items) c->setVisible (g.sheet == sheet);
     closeR = { getWidth() - 66, 22, 34, 34 };
+    moreR = sheets > 1 ? juce::Rectangle<int> (getWidth() - 186, 22, 110, 34) : juce::Rectangle<int>();
 }
 
 void DetailPanel::paint (juce::Graphics& g)
@@ -251,14 +285,24 @@ void DetailPanel::paint (juce::Graphics& g)
 
     drawAmber (g, pageTitle, juce::Rectangle<float> (34, 20, 520, 40), assets.font (30.0f, true).withExtraKerningFactor (0.06f));
     drawAmber (g, "PAGE 0" + juce::String (section + 1) + "  /  " + (sourceName == "SCME" ? juce::String ("SCME") : "VANTA " + sourceName),
-               { 560, 30, 360, 20 }, assets.font (11.0f, true).withExtraKerningFactor (0.2f), col::amberDim);
+               { sheets > 1 ? 440 : 560, 30, 360, 20 }, assets.font (11.0f, true).withExtraKerningFactor (0.2f), col::amberDim);
     g.setColour (col::amberDim);
     g.fillRect (b.withTrimmedLeft (34).withTrimmedRight (34).withY (64).withHeight (1.5f));
     for (auto& grp : groups)
     {
+        if (grp.sheet != sheet) continue;
         drawAmber (g, grp.title, grp.area.toFloat().withHeight (18), assets.font (12.0f, true).withExtraKerningFactor (0.2f), col::amber);
         g.setColour (col::amberFaint);
         g.drawHorizontalLine (grp.area.getY() + 19, (float) grp.area.getX(), (float) grp.area.getRight() - 10);
+    }
+    if (sheets > 1)
+    {   // MORE key: same steel as the close key, engraved caption with the sheet number
+        const auto k = moreR.toFloat();
+        g.setColour (juce::Colours::black.withAlpha (0.4f)); g.fillRoundedRectangle (k.translated (0, 2), 4.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffE4E2DC), 0, k.getY(), juce::Colour (0xffA6A39C), 0, k.getBottom(), false));
+        g.fillRoundedRectangle (k, 4.0f);
+        g.setColour (col::legend); g.setFont (assets.font (12.0f, true));
+        g.drawText ("MORE  " + juce::String (sheet + 1) + "/" + juce::String (sheets), moreR, juce::Justification::centred, false);
     }
     // close key: a small steel key with an engraved X
     const auto c = closeR.toFloat();
@@ -273,6 +317,7 @@ void DetailPanel::paint (juce::Graphics& g)
 
 void DetailPanel::mouseDown (const juce::MouseEvent& e)
 {
-    if (closeR.contains (e.getPosition()) && onClose) onClose();
+    if (closeR.contains (e.getPosition()) && onClose) { onClose(); return; }
+    if (moreR.contains (e.getPosition())) { sheet = (sheet + 1) % sheets; resized(); repaint(); }
 }
 } // namespace ui

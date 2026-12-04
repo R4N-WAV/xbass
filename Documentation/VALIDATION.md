@@ -1,5 +1,22 @@
 # VANTA — validation
 
+## X 0.5.1 (2026-12-04) — this container (not the reference machine)
+
+| item | result |
+|---|---|
+| xtests / xsynth_tests / xlab_tests (Release) | 47/47, 32/32, 28/28 (`audio_tests/v0.5.1/*.txt`) |
+| ASan/UBSan | `audio_tests/v0.5.1/asan_ubsan.txt` |
+| golden: 0.5.1 library | new baseline `audio_tests/v0.5.1/golden.csv` |
+| golden: legacy library (old projects) | 0.4.0 100/100 and 0.3.1 49/49 bit-identical |
+| xuitest state / soak (Linux) | 34/34 (incl. v4 → v5 migration over a dirty instance, RELEASE binding, tail); soak pass |
+| STRING alias, bright A4 +24 dB, BH 44.1 / 48 kHz | 0.4.0 59.6 / 70.2 → 0.5.1 96.1 / 94.0 dB; +36 dB 48.4 → 76.1 dB |
+| Ladder Hold, stock E1 fixture, r 0–1 | ≤ 0.34 dB fundamental change (0.4.0: −6.3 dB) |
+| Phone Growl 808 phone band (0.10 / 0.35 s) | −15.1 / −19.5 dB (gate ≥ −20) |
+| Riff peak after the 0.5.1 trims (rendered) | max −3.00 dBFS |
+| Macro audit | 54 / 100 presets lose > 1 dB somewhere (0.5.0: 58); 0 hit the ceiling (0.5.0: 3) |
+| Callback p99, 8 voices 48k/64 (container) | Saturate 137–149 µs, H48 106–137 µs, deadline 1333 µs (`cost_container.csv`) |
+| Not run | reference-machine benchmark, owner blind round, FL Studio / Reaper checks |
+
 ## X 0.5.0 candidate (2026-12-04) — this container only
 
 Machine: cloud Linux container, Intel Xeon @ 2.30 GHz (4 logical), GCC 13.3.0, `-O3 -DNDEBUG -ffp-contract=off`
