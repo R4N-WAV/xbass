@@ -50,6 +50,8 @@ void XAudioProcessor::handleMidi (const juce::MidiMessage& m)
     else if (m.isPitchWheel())        engine.setPitchBend ((float) (m.getPitchWheelValue() - 8192) / 8192.0f);
     else if (m.isControllerOfType (1)) engine.setModWheel ((float) m.getControllerValue() / 127.0f);
     else if (m.isControllerOfType (64)) engine.setSustainPedal (m.getControllerValue() >= 64);
+    else if (m.isChannelPressure())   engine.setPressure ((float) m.getChannelPressureValue() / 127.0f);
+    else if (m.isAftertouch())        engine.setPressure ((float) m.getAfterTouchValue() / 127.0f);   // poly pressure: last value (mono expression)
     else if (m.isAllNotesOff() || m.isAllSoundOff()) { engine.allNotesOff (m.isAllSoundOff()); soundingFor.fill (-1); }
 }
 
@@ -225,12 +227,14 @@ void XAudioProcessor::applyStateTree (juce::ValueTree tree)
     // CURRENT value (e.g. an 808 source from the preset loaded before), so every missing parameter is written with its
     // default here: a 0.3.x project opens on VANTA / String with exactly its 0.3.x sound. The same rule makes any
     // incomplete state deterministic. Macro target numbers are append-only, so v3 macro maps keep their meaning.
+    // Version 4 -> 5 (0.5.1): the same rule, with each appended ID's LEGACY value (xp::absentValue): an 0.4.0 project keeps
+    // the 0.4.0 ladder makeup, lock range, drive position and engine model, bit for bit.
     for (const auto& sp : xp::specs())
         if (! tree.getChildWithProperty ("id", juce::String (sp.sid)).isValid())
         {
             juce::ValueTree child ("PARAM");
             child.setProperty ("id", juce::String (sp.sid), nullptr);
-            child.setProperty ("value", sp.def, nullptr);
+            child.setProperty ("value", xp::absentValue (sp, version), nullptr);
             tree.appendChild (child, nullptr);
         }
     const auto macros = macrosFromTree (tree.getChildWithName ("MACROS"));

@@ -658,6 +658,85 @@ int cost()
     }
     return 0;
 }
+
+// ------------------------------------------------------------------------------------------------ --string-alias
+// STRING drive alias (xrender --alias fixture: bright A4, +24 dB), model 0 (ADAA1 at 2x) vs model 1 (ADAA2 at 2x);
+// plus drive 0/12/24/36 at 44.1 kHz and the fundamental / pickup-tone check (E1 fundamental and 1-4 kHz band) per model.
+int stringAlias()
+{
+    Patch base = preset ("Foundation"); base.internal.tension = false; base.internal.noise = false; base.vt.stiffness = 0; base.vt.driveDb = 24;
+    base.vt.contact = 1; base.vt.pluck = 0.06f; base.vt.pickup = 0.06f; base.vt.strike = 0.6f; base.vt.sustainS = 8; base.vt.damping = 0; base.vt.settle = 0;
+    std::printf ("section,model,fs,drive_db,bh_h2a_db\n");
+    for (int aa : { 1, 3, 5 })
+        for (double fs : { 44100.0, 48000.0, 96000.0, 384000.0 })
+        {
+            Patch p = base; p.internal.stringAA = aa;
+            const auto s = xt::renderPhrase (p, { { 0.0, 2.0, 69, 1.0f } }, fs, 2.0);
+            std::printf ("alias_aa%d,%d,%.0f,24,%.1f\n", aa, aa >= 3 ? 1 : 0, fs, h2aBH (s.l, (size_t) (0.5 * fs), fs, noteToHz (69)));
+        }
+    for (int model : { 0, 1 })
+        for (float d : { 0.0f, 12.0f, 24.0f, 36.0f })
+        {
+            Patch p = base; p.model = model; p.vt.driveDb = d;
+            const auto s = xt::renderPhrase (p, { { 0.0, 2.0, 69, 1.0f } }, 44100, 2.0);
+            std::printf ("drive_sweep,%d,44100,%.0f,%.1f\n", model, d, h2aBH (s.l, (size_t) (0.5 * 44100), 44100, noteToHz (69)));
+        }
+    std::printf ("section,model,preset,e1_fund_dbfs,riff_peak_dbfs,band_1k_4k_db\n");
+    for (const char* name : { "Foundation", "Grind", "Punk Pick", "Fuzz Rail" })
+        for (int model : { 0, 1 })
+        {
+            Patch p = preset (name); p.model = model;
+            const auto s = xt::renderPhrase (p, { { 0, 1.2, 28, 1.0f } }, 48000, 1.2);
+            std::vector<std::complex<double>> b (16384);
+            for (size_t i = 0; i < b.size(); ++i) b[i] = bhPeriodic (i, b.size()) * (double) s.l[4800 + i];
+            xt::fft (b); double band = 0, tot = 0;
+            for (size_t k = 1; k < b.size() / 2; ++k) { const double f = (double) k * 48000 / (double) b.size(), pw = std::norm (b[k]); tot += pw; if (f >= 1000 && f < 4000) band += pw; }
+            std::printf ("tone,%d,%s,%.3f,%.2f,%.2f\n", model, name, demodDbF (s.l, 4800, 28800, 48000, noteToHz (28)), 20 * std::log10 (peakAbs (s.l)), 10 * std::log10 (band / tot));
+        }
+    return 0;
+}
+
+// ------------------------------------------------------------------------------------------------ --string-aa-check
+// Model 0 vs 1 STRING drive stage: impulse alignment of low/high bands, magnitude through the crossover with drive near
+// identity, CPU of whole 8-voice string callbacks.
+int stringAaCheck()
+{
+    const double fs = 48000;
+    for (int aa : { 1, 5 })
+    {
+        vanta::SplitBandDrive d; d.prepare (fs, 130.0); d.aa = aa;
+        std::vector<double> y (4096);
+        for (size_t n = 0; n < y.size(); ++n) y[n] = d.process (n == 0 ? 1.0f : 0.0f, 1.0e-3f, 1.0f, 2);
+        // magnitude / group delay of the whole (linearised) stage at 60, 130, 300, 1k, 5k, 10k, 18k Hz
+        std::printf ("aa %d:", aa);
+        size_t pk = 0; for (size_t n = 0; n < y.size(); ++n) if (std::abs (y[n]) > std::abs (y[pk])) pk = n;
+        std::printf (" impulse peak at %zu;", pk);
+        for (double f : { 60.0, 130.0, 300.0, 1000.0, 5000.0, 10000.0, 18000.0 })
+        {
+            std::complex<double> H (0), Hd (0); const double w = kTwoPi * f / fs, dw = kTwoPi * 1.0 / fs;
+            for (size_t n = 0; n < y.size(); ++n) { H += y[n] * std::polar (1.0, -w * (double) n); Hd += y[n] * std::polar (1.0, -(w + dw) * (double) n); }
+            const double gd = -(std::arg (Hd / H)) / dw;
+            std::printf (" %.0f Hz %+.3f dB gd %.2f;", f, 20 * std::log10 (std::abs (H)), gd);
+        }
+        std::printf ("\n");
+    }
+    for (int model : { 0, 1 })
+    {
+        Patch p = preset ("Grind"); p.model = model; p.poly = true; p.polyVoices = 8;
+        auto e = std::make_unique<Engine>(); e->setPatch (p); e->prepare (fs);
+        std::vector<float> l (64), r (64); std::vector<double> t;
+        for (int b = 0; b < (int) (10.5 * fs / 64); ++b)
+        {
+            if (b % 188 == 0) for (int v = 0; v < 8; ++v) { e->noteOff (28 + 5 * v); e->noteOn (28 + 5 * v, 0.9f); }
+            const auto t0 = std::chrono::steady_clock::now(); e->render (l.data(), r.data(), 64);
+            if (b > 375) t.push_back (std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - t0).count());
+        }
+        std::sort (t.begin(), t.end());
+        double mean = 0; for (double v : t) mean += v / (double) t.size();
+        std::printf ("cpu model %d (Grind, 8 voices, 48k/64): mean %.1f us, p50 %.1f, p99 %.1f\n", model, mean, t[t.size() / 2], t[(size_t) (0.99 * (double) t.size())]);
+    }
+    return 0;
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -673,6 +752,8 @@ int main (int argc, char** argv)
     if (m == "--ladder-alias") return ladderAlias();
     if (m == "--ladder-engine") return ladderEngine();
     if (m == "--drive") return drive();
+    if (m == "--string-aa-check") return stringAaCheck();
+    if (m == "--string-alias") return stringAlias();
     if (m == "--cost") return cost();
     if (m == "--macro-audit") return macroAudit();
     if (m == "--round2" && argc > 4) return round2 (argv[2], argv[3], (uint32_t) std::strtoul (argv[4], nullptr, 10));

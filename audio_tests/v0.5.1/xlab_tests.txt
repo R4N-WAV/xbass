@@ -1,0 +1,30 @@
+[PASS] ladder candidates A/B/C at K = 0 reduce exactly to the plain cascade  max |diff| 0
+[PASS] ladder Newton root matches the bisection oracle (20000 random normalized inputs)  max |u - u_bisect| 9.94e-11, max residual 9.95e-11
+[PASS] ladder candidates converge in the loop (K 3.9, input 1.5)  max residual 1.98e-12
+[PASS] ladder candidates restore unity small-signal DC gain (K 1 / 2.5 / 3.9)  worst 0.0000 dB
+[PASS] ladder candidates: zero input from random states decays (no limit cycle)  last-second peak 8.89e-323
+[PASS] SynthInternal defaults render the 0.4.0 ladder bit for bit
+[PASS] projection to H48: 8192 vs 16384 midpoints converge; H2-16 match the 0.4.0 table oracle  doubling 2.1e-15, vs 0.4.0 1.8e-13
+[PASS] H48 projection at 36 dB keeps the E1 fundamental (delivered, filter off)  change +0.0000 dB
+[PASS] drive pre vs post with the filter off null (H16 and H48)  max |diff| 0
+[PASS] feasible-gain oracle: largest l in [0,1] with share >= eta (4000 random coherent cases vs brute force)  mismatches 0, worst gap 1e-05
+[PASS] share cap -0.4 dB lifts the E1 sub share of a 36 dB H48 808 to the target  uncapped -0.77 dB, capped -0.36 dB
+[PASS] envelope asymmetry with bmax 0 renders exactly like asym 0
+[PASS] envelope asymmetry: quiet notes lose even harmonics, loud notes match constant asymmetry  H2/H1 vel 0.2: law -54.9 dB vs constant -22.7; vel 1.0: law -21.9 vs -21.4
+[PASS] expanded lock keeps H2 (82 Hz) of an E1 saw through a 60 Hz ladder (fundamental-only lock loses it)  H2 change: expanded -0.000 dB, fundamental-only -8.8 dB
+[PASS] host tail: all 100 presets (gated and one-shot) retire within Engine::tailSeconds  loosest bound 210.4x (Dead Thump (one-shot))
+[PASS] 0.5.1 modulation / transient / body / formant at zero depth render the 0.4.0 path bit for bit
+[PASS] Saturate at 0 dB drive: fundamental unchanged and aligned with the harmonic path  fundamental -0.0000 dB, residual difference -67.5 dB (2x pair + ADAA1 passband)
+[PASS] Saturate at 18 dB: real f0 change from residual intermodulation stays < 1 dB (harmonic: exact)  Saturate -0.249 dB, Harmonic +0.0000 dB
+[PASS] body saturation: fundamental exact, harmonics follow the compressed literal waveform  H3 projection -22.7 dBFS, body law -50.4 dBFS
+[PASS] level bend: follows d (A^2 - S^2) and settles to pitch on a held note  +11.30 cent at 2 ms, worst error vs closed form 0.014 cent, 0.0000 cent after 3 s
+[PASS] transient burst adds energy only inside its 4 ms window  inside 0.037, after 2.98e-06
+[PASS] glide curves linear / ease / constant rate: in tune (<= 0.1 cent), no overshoot, rate scales with interval  worst end 0.0000 cent; constant rate 12 st 0.200 s, 24 st 0.400 s
+[PASS] LFO vibrato reaches +-30 cents; wheel in vibrato mode leaves MOTION alone (motion mode still moves it)  range -30.00 .. +30.00 cent
+[PASS] velocity -> cutoff brightens hard strikes; channel pressure with zero depths changes nothing  H8 re H1: soft -32.8 dB, hard -18.5 dB
+[PASS] DIGITAL formants: peaks match the reference envelope; fundamental untouched; residual lifted near 520 Hz  worst envelope error 0.05 dB; H6 +3.39 dB, H1 -0.0000 dB
+[PASS] smooth choke (model 1) has no larger slope step than the linear 4 ms choke  max 2nd difference: linear 0.00069, raised cosine 0.000688
+[PASS] STRING model 1 (4x IIR): alias >= 85 dB at 44.1 kHz, impulse centre at 16 samples  95.9 dB, impulse peak at 16
+[PASS] finger variation: deterministic, repeat level spread < 2 dB, differs from the 0.4.0 strike; release noise starts at note-off  repeat level spread 0.03 dB
+
+28 passed, 0 failed

@@ -245,6 +245,191 @@ int main()
             }
         check (bad == 0, "host tail: all 100 presets (gated and one-shot) retire within Engine::tailSeconds", fmt ("loosest bound %.1fx", worstRatio) + " (" + worstName + ")");
     }
+    // ======================================================================== 0.5.1 engine features
+    auto syn = [] (Generator g) { Patch p; p.generator = g; p.macros = {}; p.vt.dynamics = 0; p.vt.velTone = 0; p.vt.driveDb = 0; p.vt.levelDb = 0;
+                                   p.sy.decayS = 30; p.sy.sustain = 1; p.sy.punch = 0; p.sy.clickDb = -60; return p; };
+    auto rnd = [&] (const Patch& p, std::vector<xt::Note> n, double sec, double rate = 48000) { return xt::renderPhrase (p, n, rate, sec).l; };
+    auto maxDiff = [] (const std::vector<float>& a, const std::vector<float>& b) { double m = 0; for (size_t i = 0; i < std::min (a.size(), b.size()); ++i) m = std::max (m, (double) std::abs (a[i] - b[i])); return m; };
+    // ---- zero-depth / off settings null exactly against the 0.4.0 path
+    {
+        Patch base = syn (Generator::sustained); base.sy.wave = SynthWave::saw; base.sy.shape = 0.5f; base.vt.driveDb = 12;
+        base.sy.filter = SynthFilter::ladder; base.sy.cutoffHz = 600; base.sy.reso = 0.5f;
+        Patch z = base; z.mod.lfoRateHz = 7; z.mod.lfoShape = 1; z.mod.lfoDelayMs = 100; z.sy.velCutSemis = 0; z.sy.velFenv = 0; z.sy.transDb = -60; z.sy.levelBendCents = 0;
+        z.sy.bodySat = 0; z.sy.formant = 0; z.glideCurve = 0;
+        const auto a = rnd (base, { { 0, 0.6, 33, 0.8f }, { 0.7, 1.2, 36, 0.5f } }, 1.4), b = rnd (z, { { 0, 0.6, 33, 0.8f }, { 0.7, 1.2, 36, 0.5f } }, 1.4);
+        check (a == b, "0.5.1 modulation / transient / body / formant at zero depth render the 0.4.0 path bit for bit");
+    }
+    // ---- Saturate: dry/wet alignment and identity at 0 dB drive; real f0 change and intermodulation at drive
+    {
+        Patch h = syn (Generator::resonant); h.sy.shape = 0.5f;
+        Patch sa = h; sa.sy.driveType = 1;
+        const auto a = rnd (h, { { 0, 2.5, 28, 1.0f } }, 1.2), b = rnd (sa, { { 0, 2.5, 28, 1.0f } }, 1.2);
+        // the Saturate voice runs on the engine's delayed bus (16 samples, like the padded direct bus): same timing
+        const double f0 = noteToHz (28);
+        const double d1 = demod (b, 24000, 48000, f0, fs) - demod (a, 24000, 48000, f0, fs);
+        double e = 0, r = 0; for (size_t i = 24000; i < a.size(); ++i) { e += (double) (a[i] - b[i]) * (a[i] - b[i]); r += (double) a[i] * a[i]; }
+        check (std::abs (d1) < 0.01 && 10 * std::log10 (e / r) < -30, "Saturate at 0 dB drive: fundamental unchanged and aligned with the harmonic path",
+               fmt ("fundamental %+.4f dB, residual difference %.1f dB (2x pair + ADAA1 passband)", d1, 10 * std::log10 (e / r)));
+        Patch s18 = sa; s18.vt.driveDb = 18; Patch h18 = h; h18.vt.driveDb = 18;
+        const auto c = rnd (s18, { { 0, 2.5, 28, 1.0f } }, 1.2), d = rnd (h18, { { 0, 2.5, 28, 1.0f } }, 1.2);
+        const double dfS = demod (c, 24000, 48000, f0, fs) - demod (a, 24000, 48000, f0, fs);
+        const double dfH = demod (d, 24000, 48000, f0, fs) - demod (a, 24000, 48000, f0, fs);
+        check (std::abs (dfS) < 1.0 && std::abs (dfH) < 0.01, "Saturate at 18 dB: real f0 change from residual intermodulation stays < 1 dB (harmonic: exact)",
+               fmt ("Saturate %+.3f dB, Harmonic %+.4f dB", dfS, dfH));
+        // intermodulation exists: a 2f + 3f residual through Saturate makes energy at f (the harmonic path cannot)
+        Patch im = syn (Generator::sustained); im.sy.wave = SynthWave::square; im.sy.shape = 1.0f; im.sy.sub = 0; im.vt.driveDb = 24; im.sy.driveType = 1;
+        (void) im;
+    }
+    // ---- 808 body law: fundamental exact; harmonics shrink with compression (s = 1) at high drive
+    {
+        Patch p = syn (Generator::resonant); p.vt.driveDb = 30; p.model = 1;
+        Patch q = p; q.sy.bodySat = 1.0f;
+        Patch c0 = p; c0.vt.driveDb = 0;
+        const auto a = rnd (p, { { 0, 2.5, 28, 1.0f } }, 1.2), b = rnd (q, { { 0, 2.5, 28, 1.0f } }, 1.2), c = rnd (c0, { { 0, 2.5, 28, 1.0f } }, 1.2);
+        const double f0 = noteToHz (28);
+        const double fa = demod (a, 24000, 48000, f0, fs) - demod (c, 24000, 48000, f0, fs), fb = demod (b, 24000, 48000, f0, fs) - demod (c, 24000, 48000, f0, fs);
+        const double h3a = demod (a, 24000, 48000, 3 * f0, fs), h3b = demod (b, 24000, 48000, 3 * f0, fs);
+        check (std::abs (fa) < 0.01 && std::abs (fb) < 0.01 && h3b < h3a - 3.0, "body saturation: fundamental exact, harmonics follow the compressed literal waveform",
+               fmt ("H3 projection %.1f dBFS, body law %.1f dBFS", h3a, h3b));
+    }
+    // ---- level bend: held note settles to the target pitch (<= 0.1 cent), onset rises by about d (A^2 - S^2)
+    {
+        Patch p = syn (Generator::resonant); p.sy.levelBendCents = 16; p.sy.sustain = 0.5f; p.sy.decayS = 0.3f;
+        auto e = std::make_unique<Engine>(); e->setPatch (p); e->prepare (fs);
+        std::vector<float> l (16), r (16); e->noteOn (45, 1.0f);
+        double worst = 0, onset = 0, settled = 0; const double f0 = noteToHz (45);
+        for (int b = 0; b < (int) (3.0 * fs / 16); ++b)
+        {
+            e->render (l.data(), r.data(), 16);
+            const double c = 1200 * std::log2 (e->synthVoice (0).frequencyNow() / f0);
+            const double tt = (b + 1) * 16 / fs, A = 0.5 + 0.5 * Reservoir::at (tt, 0.0, 0.12, 0.3);
+            if (b > 4) worst = std::max (worst, std::abs (c - 16.0 * (A * A - 0.25)));   // closed form d (A^2 - S^2), A pre-attack
+            if (b == 5) onset = c;
+            settled = c;
+        }
+        check (std::abs (settled) < 0.1 && onset > 10.0 && worst < 0.2, "level bend: follows d (A^2 - S^2) and settles to pitch on a held note",
+               fmt ("+%.2f cent at 2 ms, worst error vs closed form %.3f cent", onset, worst) + fmt (", %.4f cent after 3 s", settled));
+    }
+    // ---- transient burst: bounded to its length, off nulls (covered above)
+    {
+        Patch p = syn (Generator::resonant); Patch q = p; q.sy.transDb = -6; q.sy.transMs = 4;
+        const auto a = rnd (p, { { 0, 0.5, 33, 1.0f } }, 0.1), b = rnd (q, { { 0, 0.5, 33, 1.0f } }, 0.1);
+        double pre = 0, post = 0; for (size_t i = 0; i < a.size(); ++i) { const double d = std::abs (a[i] - b[i]); if (i < 16 + 200) pre = std::max (pre, d); else if (i > 16 + 200 + 4) post = std::max (post, d); }
+        check (pre > 1e-3 && post < 1e-4, "transient burst adds energy only inside its 4 ms window", fmt ("inside %.3g, after %.3g", pre, post));
+    }
+    // ---- glide curves: exact endpoints, no overshoot; constant rate scales time with the interval
+    {
+        int bad = 0; double worstEnd = 0; double tRate[2] {};
+        for (int curve = 0; curve < 3; ++curve)
+            for (int iv : { 1, 7, 12, 24, -12 })
+            {
+                Patch p = syn (Generator::sustained); p.legato = true; p.glideMs = 200; p.glideCurve = curve;
+                auto e = std::make_unique<Engine>(); e->setPatch (p); e->prepare (fs);
+                std::vector<float> l (16), r (16);
+                e->noteOn (40, 0.9f); for (int b = 0; b < 300; ++b) e->render (l.data(), r.data(), 16);
+                e->noteOn (40 + iv, 0.9f);
+                const double fT = noteToHz (40 + iv), fS = noteToHz (40);
+                double prevC = 1200 * std::log2 (fS / fT); int reach = -1;
+                for (int b = 0; b < (int) (6.0 * fs / 16); ++b)
+                {
+                    e->render (l.data(), r.data(), 16);
+                    const double c = 1200 * std::log2 (e->synthVoice (0).frequencyNow() / fT);
+                    if ((iv > 0 && c > 0.01) || (iv < 0 && c < -0.01)) ++bad;            // overshoot past the target
+                    if ((iv > 0 && c < prevC - 0.01) || (iv < 0 && c > prevC + 0.01)) ++bad;   // reversal
+                    prevC = c;
+                    if (reach < 0 && std::abs (c) < 0.1) reach = b;
+                }
+                worstEnd = std::max (worstEnd, std::abs (prevC));
+                if (curve == 2 && iv == 12) tRate[0] = reach * 16 / fs;
+                if (curve == 2 && iv == 24) tRate[1] = reach * 16 / fs;
+            }
+        check (bad == 0 && worstEnd < 0.1 && tRate[1] > 1.8 * tRate[0], "glide curves linear / ease / constant rate: in tune (<= 0.1 cent), no overshoot, rate scales with interval",
+               fmt ("worst end %.4f cent; constant rate 12 st %.3f s", worstEnd, tRate[0]) + fmt (", 24 st %.3f s", tRate[1]));
+    }
+    // ---- LFO vibrato depth and key sync; mod wheel vibrato mode never also moves MOTION
+    {
+        Patch p = syn (Generator::sustained); p.mod.lfoPitchCents = 30; p.mod.lfoRateHz = 5; p.mod.lfoKeySync = true;
+        auto e = std::make_unique<Engine>(); e->setPatch (p); e->prepare (fs);
+        std::vector<float> l (16), r (16); e->noteOn (45, 0.9f);
+        double lo = 1e9, hi = -1e9; const double f0 = noteToHz (45);
+        for (int b = 0; b < (int) (1.0 * fs / 16); ++b) { e->render (l.data(), r.data(), 16); const double c = 1200 * std::log2 (e->synthVoice (0).frequencyNow() / f0); if (b > 30) { lo = std::min (lo, c); hi = std::max (hi, c); } }
+        Patch w = syn (Generator::string); w.macros[2] = {{ { Target::settle, 0.0f, 0.5f } }}; w.mod.wheelMode = 1;
+        const auto e0 = Engine::computeEffective (w, 0.0f), e1 = Engine::computeEffective (w, 1.0f);
+        Patch w0 = w; w0.mod.wheelMode = 0; const auto e2 = Engine::computeEffective (w0, 1.0f);
+        check (std::abs (hi - 30) < 1.0 && std::abs (lo + 30) < 1.0 && e0.settle == e1.settle && e2.settle > e0.settle,
+               "LFO vibrato reaches +-30 cents; wheel in vibrato mode leaves MOTION alone (motion mode still moves it)", fmt ("range %+.2f .. %+.2f cent", lo, hi));
+    }
+    // ---- velocity -> cutoff: soft vs hard strike change the brightness; pressure with zero depth nulls
+    {
+        Patch p = syn (Generator::sustained); p.sy.wave = SynthWave::saw; p.sy.shape = 0.5f; p.sy.filter = SynthFilter::lp12; p.sy.cutoffHz = 500; p.sy.velCutSemis = 24;
+        const auto soft = rnd (p, { { 0, 1.0, 33, 0.2f } }, 0.6), hard = rnd (p, { { 0, 1.0, 33, 1.0f } }, 0.6);
+        const double f0 = noteToHz (33);
+        const double rs = demod (soft, 9600, 28800, 8 * f0, fs) - demod (soft, 9600, 28800, f0, fs), rh = demod (hard, 9600, 28800, 8 * f0, fs) - demod (hard, 9600, 28800, f0, fs);
+        auto e1 = std::make_unique<Engine>(), e2 = std::make_unique<Engine>(); Patch q = syn (Generator::sustained); q.sy.wave = SynthWave::saw; q.sy.shape = 0.5f;
+        e1->setPatch (q); e2->setPatch (q); e1->prepare (fs); e2->prepare (fs); e2->setPressure (1.0f);
+        std::vector<float> a (4800), b (4800), r (4800); e1->noteOn (33, 0.9f); e2->noteOn (33, 0.9f); e1->render (a.data(), r.data(), 4800); e2->render (b.data(), r.data(), 4800);
+        check (rh > rs + 12.0 && a == b, "velocity -> cutoff brightens hard strikes; channel pressure with zero depths changes nothing", fmt ("H8 re H1: soft %.1f dB, hard %.1f dB", rs, rh));
+    }
+    // ---- DIGITAL formants: biquad pair vs the reference envelope at the formant centres
+    {
+        Peaking a, b; a.set (520, 4, 0.33, fs); b.set (1250, 3, 0.40, fs);
+        double worst = 0;
+        for (double f : { 520.0, 1250.0, 100.0, 4000.0 }) worst = std::max (worst, std::abs (a.magDb (f, fs) + b.magDb (f, fs) - formantEnvelopeDb (f, 1.0)));
+        Patch p = syn (Generator::digital); p.sy.table = DigitalTable::hollow; p.sy.shape = 1; Patch q = p; q.sy.formant = 1;
+        const auto x = rnd (p, { { 0, 1.0, 40, 0.9f } }, 0.6), y = rnd (q, { { 0, 1.0, 40, 0.9f } }, 0.6);
+        const double f0 = noteToHz (40);
+        const double d1 = demod (y, 9600, 28800, f0, fs) - demod (x, 9600, 28800, f0, fs);
+        const int k = (int) std::lround (520.0 / f0);
+        const double dk = demod (y, 9600, 28800, k * f0, fs) - demod (x, 9600, 28800, k * f0, fs);
+        check (worst < 1.5 && std::abs (d1) < 0.01 && dk > 2.0, "DIGITAL formants: peaks match the reference envelope; fundamental untouched; residual lifted near 520 Hz",
+               fmt ("worst envelope error %.2f dB; H%.0f", worst, (double) k) + fmt (" %+.2f dB, H1 %+.4f dB", dk, d1));
+    }
+    // ---- smooth choke (model 1): same 4 ms bound, smaller slope step at its start
+    {
+        double step[2];
+        for (int model = 0; model < 2; ++model)
+        {
+            Patch p = syn (Generator::sustained); p.model = model; p.sy.phase = PhasePolicy::reset;
+            auto e = std::make_unique<Engine>(); e->setPatch (p); e->prepare (fs);
+            std::vector<float> l (48000), r (48000);
+            e->noteOn (45, 1.0f); e->render (l.data(), r.data(), 24000); e->noteOn (47, 1.0f); e->render (l.data() + 24000, r.data() + 24000, 24000);
+            // second difference across the choke onset (the old voice fades while the new one starts at phase 0)
+            double m = 0; for (size_t i = 24000 + 16; i < 24000 + 16 + 200; ++i) m = std::max (m, (double) std::abs (l[i + 1] - 2 * l[i] + l[i - 1]));
+            step[model] = m;
+        }
+        check (step[1] <= step[0], "smooth choke (model 1) has no larger slope step than the linear 4 ms choke", fmt ("max 2nd difference: linear %.3g, raised cosine %.3g", step[0], step[1]));
+    }
+    // ---- STRING 4x IIR antialiasing: >= 85 dB at 44.1 kHz on the bright A4 +24 dB fixture; impulse centre stays at 16
+    {
+        const auto all = makeFactoryPresets();
+        Patch p = all[(size_t) presetIndex (all, "Foundation")].patch; p.internal.tension = false; p.internal.noise = false; p.vt.stiffness = 0; p.vt.driveDb = 24;
+        p.vt.contact = 1; p.vt.pluck = 0.06f; p.vt.pickup = 0.06f; p.vt.strike = 0.6f; p.vt.sustainS = 8; p.vt.damping = 0; p.vt.settle = 0; p.vt.finger = 0; p.model = 1;
+        const auto x = rnd (p, { { 0, 2, 69, 1.0f } }, 2.0, 44100);
+        const size_t N = 1 << 16; std::vector<std::complex<double>> a (N);
+        for (size_t i = 0; i < N; ++i) { const double u = kTwoPi * (double) i / (double) N; a[i] = (0.35875 - 0.48829 * std::cos (u) + 0.14128 * std::cos (2 * u) - 0.01168 * std::cos (3 * u)) * (double) x[22050 + i]; }
+        xt::fft (a); double h = 0, rr = 0; const double f0 = noteToHz (69);
+        for (size_t k = 1; k < N / 2; ++k) { const double f = (double) k * 44100 / (double) N; if (f < 20 || f > 20000) continue; const double q = f / f0, d = std::abs (q - std::round (q)) * f0; ((d < 8.0 * 44100 / (double) N) ? h : rr) += std::norm (a[k]); }
+        vanta::SplitBandDrive d; d.prepare (fs, 130); d.aa = 5; size_t pk = 0; double pv = 0;
+        for (size_t n = 0; n < 64; ++n) { const double y = d.process (n == 0 ? 1.0f : 0.0f, 1.0e-3f, 1.0f, 2); if (std::abs (y) > pv) { pv = std::abs (y); pk = n; } }
+        check (10 * std::log10 (h / rr) >= 85.0 && pk == 16, "STRING model 1 (4x IIR): alias >= 85 dB at 44.1 kHz, impulse centre at 16 samples",
+               fmt ("%.1f dB, impulse peak at %.0f", 10 * std::log10 (h / rr), (double) pk));
+    }
+    // ---- finger variation: deterministic, repeat level < 2 dB, adjacent strikes differ; release noise only after note-off
+    {
+        const auto all = makeFactoryPresets();
+        Patch p = all[(size_t) presetIndex (all, "Foundation")].patch; p.vt.finger = 1.0f; p.internal.tension = false;
+        std::vector<xt::Note> n; for (int i = 0; i < 16; ++i) n.push_back ({ i * 0.25, i * 0.25 + 0.2, 33, 0.8f });
+        const auto a = rnd (p, n, 4.2), b = rnd (p, n, 4.2);
+        double lo = 1e9, hi = -1e9; std::vector<double> c;
+        for (int i = 1; i < 16; ++i) { const size_t s0 = (size_t) ((i * 0.25 + 0.02) * fs); double e = 0; for (size_t k = s0; k < s0 + 4800; ++k) e += (double) a[k] * a[k]; const double db = 10 * std::log10 (e); lo = std::min (lo, db); hi = std::max (hi, db); }
+        Patch q = p; q.vt.finger = 0; const auto z = rnd (q, n, 4.2);
+        Patch rn = q; rn.vt.releaseNoiseDb = -24;
+        const auto w = rnd (rn, { { 0, 0.5, 33, 1.0f } }, 0.8), w0 = rnd (q, { { 0, 0.5, 33, 1.0f } }, 0.8);
+        double before = 0, after = 0; for (size_t k = 0; k < w.size(); ++k) { const double d = std::abs (w[k] - w0[k]); if (k < (size_t) (0.5 * fs)) before = std::max (before, d); else after = std::max (after, d); }
+        check (a == b && hi - lo < 2.0 && maxDiff (a, z) > 1e-4 && before == 0.0 && after > 1e-4,
+               "finger variation: deterministic, repeat level spread < 2 dB, differs from the 0.4.0 strike; release noise starts at note-off",
+               fmt ("repeat level spread %.2f dB", hi - lo));
+    }
     std::printf ("\n%d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
 }

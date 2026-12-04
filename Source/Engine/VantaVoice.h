@@ -21,6 +21,7 @@ struct VantaEffective
     double t60Low = 4.5, damping = 0.3, inharmonicity = 1.0e-4, tension = 0.3, settle = 0.4, settleS = 0.06;
     double pluck = 0.23, contact = 0.35, strike = 0.15, dynamics = 0.6, velTone = 0.5, noiseGain = 0.01;
     double pickup = 0.155, pickupWidth = 0.04, pickupToneHz = 3500.0, driveDb = 6.0, releaseS = 0.18, level = 1.0;
+    double finger = 0.0, releaseNoiseGain = 0.0;   // 0.5.1
 };
 
 class VantaVoice
@@ -125,5 +126,8 @@ private:
     int stealFade = 0, stealLen = 1; float stealGain = 1;
     static constexpr int kTail = 64;   // samples rendered after the last layer ends: flushes the 2x stage, block-size independent
     int tailLeft = 0;
+    // 0.5.1 release noise (seeded, band-passed, duration and level coupled to the mute speed)
+    float relNoiseEnv = 0, relNoiseCoef = 0, relNoiseGain = 0, relNoiseG = 0.1f; vanta::Svf relNoiseBp; Rng relRng;
+    double relNoiseLevel = 0;
 };
 } // namespace xe

@@ -25,6 +25,7 @@ void Engine::updateEffective() noexcept
 {
     eff = computeEffective (p, modWheel);
     syEff = computeSynthEffective (p, modWheel);
+    syEff.pressure = pressure;
     scEff = computeScmeEffective (p, modWheel);
 }
 
@@ -33,7 +34,8 @@ namespace
 std::array<float, (size_t) Target::count> macroOffsets (const Patch& p, float modWheel) noexcept
 {
     std::array<float, (size_t) Target::count> off {};
-    const float m[3] = { p.weight, p.bite, std::clamp (p.motion + modWheel, 0.0f, 1.0f) };
+    const float wheelToMotion = p.mod.wheelMode == 1 ? 0.0f : modWheel;   // 0.5.1: vibrato mode never also moves MOTION
+    const float m[3] = { p.weight, p.bite, std::clamp (p.motion + wheelToMotion, 0.0f, 1.0f) };
     for (int i = 0; i < 3; ++i)
         for (const auto& s : p.macros[(size_t) i])
             if (s.target != Target::none && s.target != Target::count)
@@ -68,6 +70,9 @@ VantaEffective Engine::computeEffective (const Patch& p, float modWheel) noexcep
     e.driveDb      = std::clamp (fin (v.driveDb, 6.0f) + o (Target::driveDb), 0.0, 36.0);
     e.releaseS     = std::clamp (fin (v.releaseMs, 180.0f), 10.0, 3000.0) * 0.001;
     e.level        = std::pow (10.0, std::clamp (fin (v.levelDb, 0.0f), -24.0, 12.0) / 20.0);
+    e.finger       = std::clamp (fin (v.finger, 0.0f), 0.0, 1.0);
+    const double rn = fin (v.releaseNoiseDb, -60.0f);
+    e.releaseNoiseGain = rn <= -60.0 ? 0.0 : std::pow (10.0, std::min (rn, -12.0) / 20.0);
     return e;
 }
 
@@ -114,6 +119,23 @@ SynthEffective Engine::computeSynthEffective (const Patch& p, float modWheel) no
     e.dynamics  = std::clamp (fin (v.dynamics, 0.6f), 0.0, 1.0);
     e.velTone   = std::clamp (fin (v.velTone, 0.5f), 0.0, 1.0);
     e.in = p.syInternal;
+    // 0.5.1 host parameters (their defaults leave the internal research switches untouched)
+    if (s.ladderHold) { e.in.ladderComp = (int) synth::LadderComp::parallelRestore; e.in.ladderAuxRatio = 8.0; }
+    if (s.lockMode == 1) e.in.lockPolicy = 1;
+    if (s.drivePos == 1) e.in.drivePlace = 1;
+    if (s.asymMode == 1) { e.in.asymEnvMax = e.asym; e.in.asymA50 = 0.25; }
+    if (p.model >= 1) e.in.driveHarm = synth::kDriveHarmMax;
+    e.model = p.model; e.driveType = std::clamp (s.driveType, 0, 1); e.glideCurve = std::clamp (p.glideCurve, 0, 2);
+    e.bodySat = std::clamp (fin (s.bodySat, 0.0f), 0.0, 1.0);
+    e.levelBendCents = std::clamp (fin (s.levelBendCents, 0.0f), 0.0, 16.0);
+    e.transGain = fin (s.transDb, -60.0f) <= -60.0 ? 0.0 : std::pow (10.0, std::min (fin (s.transDb, -60.0f), 0.0) / 20.0);
+    e.transS = std::clamp (fin (s.transMs, 4.0f), 2.0, 8.0) * 0.001;
+    e.transToneHz = std::clamp (fin (s.transToneHz, 2500.0f), 500.0, 8000.0);
+    e.velCutSemis = std::clamp (fin (s.velCutSemis, 0.0f), -24.0, 24.0);
+    e.velFenv = std::clamp (fin (s.velFenv, 0.0f), -1.0, 1.0);
+    e.formant = std::clamp (fin (s.formant, 0.0f), 0.0, 1.0);
+    e.mod = p.mod;
+    e.wheel = p.mod.wheelMode == 1 ? (double) modWheel : 0.0;
     return e;
 }
 
@@ -440,7 +462,7 @@ void Engine::renderChunk (float* left, float* right, int numSamples) noexcept
     for (auto& v : strings)
         if (v.isActive()) v.render (v.usesDelayedPath() ? delayed : direct, numSamples, p, eff, bendSemis);
     for (auto& v : synths)
-        if (v.isActive()) v.render (direct, numSamples, p, syEff, bendSemis);
+        if (v.isActive()) v.render (v.usesDelayedPath() ? delayed : direct, numSamples, p, syEff, bendSemis);   // 0.5.1: Saturate voices carry the 2x stage's 16 samples
     bool scmeSounding = false;
     for (const auto& v : scmes) scmeSounding = scmeSounding || v.isActive();
     if (scmeSounding || scmeTail > 0)

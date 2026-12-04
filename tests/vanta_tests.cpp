@@ -73,6 +73,7 @@ static Patch linearPatch()   // tension, drive, noise off: the voice is a linear
 {
     Patch p = defaultPatch();
     p.internal.tension = false; p.internal.drive = false; p.internal.noise = false;
+    p.vt.finger = 0.0f;   // 0.5.1: alternating fingers deliberately differ per strike; the linear layer tests isolate layers
     return p;
 }
 

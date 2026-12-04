@@ -270,6 +270,34 @@ inline double saturateAdaa (double a, double b, double g) noexcept
     return (a + b) / (std::sqrt (1.0 + g * g * a * a) + std::sqrt (1.0 + g * g * b * b));
 }
 
+// 0.5.1: second-order ADAA (Bilbao et al. 2017) for N. F1' = N, F2' = F1:
+//   F1(x) = (sqrt(1+(gx)^2) - 1) / g^2 = x^2 / (sqrt(1+(gx)^2) + 1)
+//   F2(x) = [x sqrt(1+(gx)^2) + asinh(gx)/g - 2x] / (2 g^2)           (g -> 0: x^3/6; small gx: series)
+//   y[n] = 2 / (x0 - x2) [ F2[x0,x1] - F2[x1,x2] ],  F2[a,b] = (F2(a) - F2(b)) / (a - b)  (centred on x1: 1 sample delay)
+// Ill-conditioned nodes fall back to the first divided difference F1 at the midpoint / N at the weighted centre.
+inline double adaaF1 (double x, double g) noexcept { return x * x / (std::sqrt (1.0 + g * g * x * x) + 1.0); }
+inline double adaaF2 (double x, double g) noexcept
+{
+    const double u = g * x;
+    if (std::abs (u) < 2.0e-3) return x * x * x * (1.0 / 6.0 - u * u / 40.0);
+    return (x * std::sqrt (1.0 + u * u) + std::asinh (u) / g - 2.0 * x) / (2.0 * g * g);
+}
+struct Adaa2
+{
+    double x1 = 0, x2 = 0, f21 = 0, f22 = 0;
+    void reset() noexcept { x1 = x2 = f21 = f22 = 0; }
+    inline double process (double x0, double g) noexcept
+    {
+        const double f20 = adaaF2 (x0, g);
+        auto d1 = [&] (double a, double b, double fa, double fb) { return std::abs (a - b) > 1.0e-5 ? (fa - fb) / (a - b) : adaaF1 (0.5 * (a + b), g); };
+        double y;
+        if (std::abs (x0 - x2) > 1.0e-3) y = 2.0 * (d1 (x0, x1, f20, f21) - d1 (x1, x2, f21, f22)) / (x0 - x2);
+        else y = saturate ((x0 + 4.0 * x1 + x2) / 6.0, g);   // same smoothing kernel as the linear limit of ADAA2
+        x2 = x1; f22 = f21; x1 = x0; f21 = f20;
+        return y;
+    }
+};
+
 // Make-up gain: half of the RMS lost by a sine of amplitude aRef in dB (geometric compensation), so drive adds
 // density without a large loudness jump and without restoring peaks the stage removed (spec 10.5).
 constexpr double kDriveRef = 0.12;

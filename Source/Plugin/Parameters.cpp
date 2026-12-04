@@ -94,8 +94,48 @@ const std::array<Spec, numParams>& specs()
         { scAttack,     "sc_attack",  "Modal Attack",       K::real, 0.5f, 100, 1, 10, nullptr, "ms" },
         { scRelease,    "sc_release", "Modal Release",      K::real, 5, 5000, 250, 300, nullptr, "ms" },
         { scLevel,      "sc_level",   "Modal Level",        K::real, -24, 12, 0, 0, nullptr, "dB" },
+        // ---- state version 5 (0.5.1). Defaults = new instances; legacy values for older states in absentValue()
+        { xModel,       "x_model",      "Engine Model",       K::choice, 0, 1, 1, 0, "0.4|0.5", "" },
+        { syLadder,     "sy_ladder",    "Ladder Bass",        K::choice, 0, 1, 1, 0, "Classic|Hold", "" },
+        { syLockMode,   "sy_lock_mode", "Lock Range",         K::choice, 0, 1, 1, 0, "Fundamental|Low Band", "" },
+        { syDrivePos,   "sy_drive_pos", "Drive Position",     K::choice, 0, 1, 1, 0, "Pre Filter|Post Filter", "" },
+        { syDriveType,  "sy_drive_type","Drive Type",         K::choice, 0, 1, 0, 0, "Harmonic|Saturate", "" },
+        { syAsymMode,   "sy_asym_mode", "Asymmetry Mode",     K::choice, 0, 1, 0, 0, "Static|Dynamic", "" },
+        { syBody,       "sy_body",      "Body Saturation",    K::real, 0, 100, 0, 0, nullptr, "%" },
+        { syLevelBend,  "sy_lvl_bend",  "Level Bend",         K::real, 0, 16, 0, 0, nullptr, "ct" },
+        { syTrans,      "sy_trans",     "Transient",          K::real, -60, 0, -60, -24, nullptr, "dB" },
+        { syTransTime,  "sy_trans_t",   "Transient Time",     K::real, 2, 8, 4, 0, nullptr, "ms" },
+        { syTransTone,  "sy_trans_tone","Transient Tone",     K::real, 500, 8000, 2500, 2000, nullptr, "Hz" },
+        { vGlideCurve,  "v_glide_curve","Glide Curve",        K::choice, 0, 2, 0, 0, "Linear|Ease|Constant Rate", "" },
+        { syVelCut,     "sy_vel_cut",   "Velocity > Cutoff",  K::real, -24, 24, 0, 0, nullptr, "st" },
+        { syVelFEnv,    "sy_vel_fenv",  "Velocity > Filter Env", K::real, -100, 100, 0, 0, nullptr, "%" },
+        { mLfoRate,     "m_lfo_rate",   "LFO Rate",           K::real, 0.05f, 20, 5, 3, nullptr, "Hz" },
+        { mLfoShape,    "m_lfo_shape",  "LFO Shape",          K::choice, 0, 1, 0, 0, "Sine|Triangle", "" },
+        { mLfoDelay,    "m_lfo_delay",  "LFO Delay",          K::real, 0, 2000, 0, 300, nullptr, "ms" },
+        { mLfoFade,     "m_lfo_fade",   "LFO Fade",           K::real, 0, 2000, 0, 300, nullptr, "ms" },
+        { mLfoSync,     "m_lfo_sync",   "LFO Sync",           K::choice, 0, 1, 1, 0, "Free|Key", "" },
+        { mLfoPitch,    "m_lfo_pitch",  "LFO > Pitch",        K::real, 0, 100, 0, 20, nullptr, "ct" },
+        { mLfoCut,      "m_lfo_cut",    "LFO > Cutoff",       K::real, 0, 24, 0, 0, nullptr, "st" },
+        { mLfoGrowl,    "m_lfo_growl",  "LFO > Growl",        K::real, 0, 100, 0, 0, nullptr, "%" },
+        { mLfoDrive,    "m_lfo_drive",  "LFO > Drive",        K::real, 0, 12, 0, 0, nullptr, "dB" },
+        { mPressCut,    "m_press_cut",  "Pressure > Cutoff",  K::real, 0, 24, 0, 0, nullptr, "st" },
+        { mPressVib,    "m_press_vib",  "Pressure > Vibrato", K::real, 0, 100, 0, 20, nullptr, "ct" },
+        { mWheel,       "m_wheel",      "Mod Wheel",          K::choice, 0, 1, 0, 0, "Motion|Vibrato", "" },
+        { syFormant,    "sy_formant",   "Formant",            K::real, 0, 100, 0, 0, nullptr, "%" },
+        { vtFinger,     "vt_finger",    "Finger Variation",   K::real, 0, 100, 0, 0, nullptr, "%" },
+        { vtRelNoise,   "vt_rel_noise", "Release Noise",      K::real, -60, -12, -60, -30, nullptr, "dB" },
     }};
     return s;
+}
+
+float absentValue (const Spec& s, int stateVersion) noexcept
+{
+    if (stateVersion >= 5 || s.id < kFirstV5Param) return s.def;
+    switch (s.id)
+    {
+        case xModel: case syLadder: case syLockMode: case syDrivePos: return 0.0f;   // 0.4 arithmetic, sqrt makeup, fundamental lock, pre
+        default: return s.def;   // the other v5 defaults are 0.4.0 behaviour already (off / zero depth)
+    }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
@@ -166,6 +206,18 @@ void ParamReader::read (xe::Patch& p) const noexcept
     y.cutoffHz = v (syCutoff); y.reso = v (syReso) * 0.01f; y.fenvSemis = v (syFEnv); y.fdecayMs = v (syFDecay); y.keyTrack = v (syKey) * 0.01f;
     y.subLock = v (syLock) > 0.5f; y.detuneCents = v (syDetune); y.layer = v (syLayer) * 0.01f; y.sub = v (sySub) * 0.01f;
     y.drift = v (syDrift) * 0.01f; y.phase = v (syPhase) > 0.5f ? PhasePolicy::free : PhasePolicy::reset; y.color = v (syColor) * 0.01f;
+    // 0.5.1
+    p.model = v (xModel) > 0.5f ? 1 : 0;
+    y.ladderHold = v (syLadder) > 0.5f; y.lockMode = v (syLockMode) > 0.5f ? 1 : 0; y.drivePos = v (syDrivePos) > 0.5f ? 1 : 0;
+    y.driveType = v (syDriveType) > 0.5f ? 1 : 0; y.asymMode = v (syAsymMode) > 0.5f ? 1 : 0;
+    y.bodySat = v (syBody) * 0.01f; y.levelBendCents = v (syLevelBend); y.transDb = v (syTrans); y.transMs = v (syTransTime); y.transToneHz = v (syTransTone);
+    p.glideCurve = std::clamp ((int) std::lround (v (vGlideCurve)), 0, 2);
+    y.velCutSemis = v (syVelCut); y.velFenv = v (syVelFEnv) * 0.01f; y.formant = v (syFormant) * 0.01f;
+    auto& m = p.mod;
+    m.lfoRateHz = v (mLfoRate); m.lfoShape = v (mLfoShape) > 0.5f ? 1 : 0; m.lfoDelayMs = v (mLfoDelay); m.lfoFadeMs = v (mLfoFade);
+    m.lfoKeySync = v (mLfoSync) > 0.5f; m.lfoPitchCents = v (mLfoPitch); m.lfoCutSemis = v (mLfoCut); m.lfoGrowl = v (mLfoGrowl) * 0.01f;
+    m.lfoDriveDb = v (mLfoDrive); m.pressCutSemis = v (mPressCut); m.pressVibCents = v (mPressVib); m.wheelMode = v (mWheel) > 0.5f ? 1 : 0;
+    t.finger = v (vtFinger) * 0.01f; t.releaseNoiseDb = v (vtRelNoise);
     auto& c = p.sc;
     c.modes = (int) std::lround (v (scModes)); c.inharmonicity = v (scInharm) * 1.0e-4f;
     c.t60Base = v (scT60); c.t60Min = v (scT60Min); c.damping = v (scDamp); c.dampingCurve = v (scDampCurve);
@@ -209,6 +261,17 @@ std::array<float, numParams> ParamReader::fromPatch (const xe::Patch& p)
     set (scSat, c.saturation ? 1.f : 0.f); set (scDrive, c.driveDb); set (scFType, (float) (int) c.filter);
     set (scCutoff, c.cutoffHz); set (scRes, c.resonance * 100); set (scKey, c.keyTrack * 100);
     set (scAttack, c.attackMs); set (scRelease, c.releaseMs); set (scLevel, c.levelDb);
+    // 0.5.1
+    set (xModel, (float) p.model);
+    set (syLadder, y.ladderHold ? 1.f : 0.f); set (syLockMode, (float) y.lockMode); set (syDrivePos, (float) y.drivePos);
+    set (syDriveType, (float) y.driveType); set (syAsymMode, (float) y.asymMode); set (syBody, y.bodySat * 100); set (syLevelBend, y.levelBendCents);
+    set (syTrans, y.transDb); set (syTransTime, y.transMs); set (syTransTone, y.transToneHz); set (vGlideCurve, (float) p.glideCurve);
+    set (syVelCut, y.velCutSemis); set (syVelFEnv, y.velFenv * 100); set (syFormant, y.formant * 100);
+    const auto& m = p.mod;
+    set (mLfoRate, m.lfoRateHz); set (mLfoShape, (float) m.lfoShape); set (mLfoDelay, m.lfoDelayMs); set (mLfoFade, m.lfoFadeMs);
+    set (mLfoSync, m.lfoKeySync ? 1.f : 0.f); set (mLfoPitch, m.lfoPitchCents); set (mLfoCut, m.lfoCutSemis); set (mLfoGrowl, m.lfoGrowl * 100);
+    set (mLfoDrive, m.lfoDriveDb); set (mPressCut, m.pressCutSemis); set (mPressVib, m.pressVibCents); set (mWheel, (float) m.wheelMode);
+    set (vtFinger, t.finger * 100); set (vtRelNoise, t.releaseNoiseDb);
     return a;
 }
 } // namespace xp

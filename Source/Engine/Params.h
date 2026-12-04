@@ -65,6 +65,9 @@ struct VantaParams
     float driveDb = 6.0f;       // 0 .. 36 dB on the band above the crossover
     float releaseMs = 180.0f;   // 10 .. 3000 ms: T60 of the string mute on note-off
     float levelDb = 0.0f;       // -24 .. +12 dB
+    // ---- 0.5.1
+    float finger = 0.0f;        // 0..1: alternating-finger variation of pluck position / contact release (0 = 0.4.0)
+    float releaseNoiseDb = -60.0f; // -60 (off) .. -12 dB: seeded release-noise burst coupled to mute speed
 };
 
 // Internal switches: not host parameters. The plugin always uses the defaults; tests and the comparison tools
@@ -75,6 +78,7 @@ struct VantaInternal
     double crossoverHz = 130.0;   // chosen from `xrender --crossover` (70-160 Hz candidates; Documentation/VALIDATION.md)
     double splitRho = 0.0;        // 0.4.0 ablation: > 0 -> note-aware crossover clamp(rho f0, 50, 400) Hz per voice (`xrender --character`)
     bool tension = true, settle = true, noise = true, drive = true;
+    int stringAA = 0;             // 0.5.1 research switch: 0 = by model, 1 FIR+ADAA1, 2 FIR+ADAA2, 3 IIR+ADAA1
 };
 
 // ---- 0.4.0: VANTA source generators (one engine, specialised sources under shared voice/control/gain infrastructure)
@@ -114,6 +118,30 @@ struct SynthParams
     float drift = 0.0f;         // 0..1: slow seeded pitch drift (log frequency, low-passed noise)
     PhasePolicy phase = PhasePolicy::reset;
     float color = 0.0f;         // 0..1: DIGITAL bandwidth model (key-tracked low-pass on the residual)
+    // ---- 0.5.1 (defaults = 0.4.0 behaviour; factory presets and new instances set them, v4 states load these legacy values)
+    bool ladderHold = false;    // ladder: parallel low restore K/(1+K) LP2(x) at 8 f0 (false: 0.4.0 sqrt(1+K) makeup)
+    int lockMode = 0;           // Sub Lock range: 0 fundamental + sub, 1 + low harmonics to 150 Hz
+    int drivePos = 0;           // 0 projection before the filter (0.4.0), 1 after the filter
+    int driveType = 0;          // 0 harmonic projection, 1 projection + true saturation of the residual (2x, ADAA)
+    int asymMode = 0;           // 0 static asymmetric share, 1 dynamic: share rises with level (A50 = 0.25)
+    float bodySat = 0.0f;       // 0..1: 808 body law: projection -> protected literal waveform (harmonics follow compression)
+    float levelBendCents = 0.0f;// 0..16 cents x (A^2 - S^2): level-coupled pitch (settles to 0 on a held note)
+    float transDb = -60.0f;     // -60 (off) .. 0 dB: pitched noise burst at the strike
+    float transMs = 4.0f;       // 2..8 ms
+    float transToneHz = 2500.0f;// 500..8000 Hz
+    float velCutSemis = 0.0f;   // -24..24 st x (2v - 1) on the filter cutoff
+    float velFenv = 0.0f;       // -1..1: filter-envelope amount x (1 + d (2v - 1))
+    float formant = 0.0f;       // 0..1: DIGITAL fixed-frequency formants (520 Hz +4 dB 0.33 oct, 1250 Hz +3 dB 0.40 oct) x amount
+};
+
+// 0.5.1 modulation (synth sources). Zero depths null exactly.
+struct ModParams
+{
+    float lfoRateHz = 5.0f; int lfoShape = 0; bool lfoKeySync = true;   // 0 sine, 1 triangle
+    float lfoDelayMs = 0.0f, lfoFadeMs = 0.0f;
+    float lfoPitchCents = 0.0f, lfoCutSemis = 0.0f, lfoGrowl = 0.0f, lfoDriveDb = 0.0f;
+    float pressCutSemis = 0.0f, pressVibCents = 0.0f;
+    int wheelMode = 0;          // 0 MOTION macro (0.4.0), 1 vibrato (+50 cents x wheel; MOTION untouched)
 };
 
 // SCME (State-Coupled Modal Excitation, X 0.2) restored as a selectable engine. Parameter IDs sc_* as in 0.2.
@@ -164,6 +192,9 @@ struct Patch
     ScmeParams sc;
     ScmeAblation ablate;
     SynthInternal syInternal;   // 0.5.0 candidates (internal, defaults = 0.4.0)
+    ModParams mod;              // 0.5.1 modulation
+    int model = 0;              // engine model revision: 0 = 0.4 arithmetic (saved v3/v4 states), 1 = 0.5.1 (H48 drive, string ADAA2, smooth choke)
+    int glideCurve = 0;         // 0 linear in semitones (0.4.0), 1 ease (exp time response, exact endpoint), 2 constant rate (glide time per octave)
     VantaParams vt;
     VantaInternal internal;
     // macros 0..1 and output

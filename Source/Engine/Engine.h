@@ -31,6 +31,7 @@ public:
     void setPitchBend (float normalized) noexcept { bendNorm = std::isfinite (normalized) ? std::clamp (normalized, -1.0f, 1.0f) : 0.0f; }
     void setModWheel (float v) noexcept { modWheel = std::isfinite (v) ? std::clamp (v, 0.0f, 1.0f) : 0.0f; updateEffective(); }
     void setSustainPedal (bool down) noexcept;
+    void setPressure (float v) noexcept { pressure = std::isfinite (v) ? std::clamp ((double) v, 0.0, 1.0) : 0.0; syEff.pressure = pressure; }   // channel pressure 0..1
     void render (float* left, float* right, int numSamples) noexcept;
 
     // Play-aware dynamics for sources without velocity (e.g. a computer keyboard: every note arrives with the same
@@ -88,7 +89,7 @@ private:
     int monoIndex = -1, lastPolyNote = -1, lastNote = -1;
     int64_t samplePos = 0, lastOnSample = std::numeric_limits<int64_t>::min() / 2; float lastVelIn = -1.0f; int sameVelStreak = 0;
     uint64_t ageCounter = 0;
-    float bendNorm = 0, modWheel = 0;
+    float bendNorm = 0, modWheel = 0; double pressure = 0;
     std::array<float, 32> padBuf {}; int padPos = 0;   // direct bus (string Eco/Normal, synth): 16-sample pad -> constant latency
     // SCME runs at 2x. The 0.2 decimator consumed (even, odd) pairs, so its output sat on the odd 2x instant: 15.5 host
     // samples of delay (measured). Pairing (previous odd, even) puts the centre tap on the host instant: exactly 16.

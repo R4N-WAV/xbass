@@ -17,6 +17,7 @@ void SynthVoice::prepare (double sampleRate, uint32_t s) noexcept
     fs = sampleRate > 0.0 && std::isfinite (sampleRate) ? sampleRate : 48000.0;
     seed = s; strikeCount = 0; age = 0;
     (void) WaveBank::get(); (void) DriveTable::get(); (void) DriveTable48::get(); (void) lnK();   // build the shared tables here, never in render()
+    up.init(); down.init();
     hardReset();
 }
 
@@ -28,6 +29,18 @@ void SynthVoice::hardReset() noexcept
     rc.fill (0); rcInc.fill (0); dc.fill (0); dcInc.fill (0); kResid = kDrive = kBasis = 0;
     lkS.fill (0); lkC.fill (0); lkSInc.fill (0); lkCInc.fill (0); kLock = 0; driveLambda = 1;
     driftState[0] = driftState[1] = 0; driftCents = 0;
+    satOn = false; satDrain = 0; up.reset(); down.reset(); sat2x.reset(); lowDelay.reset(); extraDelay.reset();
+    lbCents = 0; lastResA = 1; transLeft = 0; transBp.reset(); fm1.reset(); fm2.reset(); formantOn = 0;
+    lfoVal = 0; wheelSm = 0; pressSm = 0;
+}
+
+void SynthVoice::startGlide (double from, int target, double glideMs) noexcept
+{
+    glideFrom = from; glideTarget = target; glideT = 0.0;
+    // constant rate: glide time is the time per octave; T = |dp| / 12 x glide time
+    const double T = glideCurve == 2 ? std::abs ((double) target - from) / 12.0 * glideMs * 0.001 : glideMs * 0.001;
+    if (T * fs < 1.0) { pitch = glideFrom = glideTarget = target; glideT = 1.0; return; }   // T = 0 / repeated target: snap pitch only
+    glideInc = 1.0 / (T * fs);
 }
 
 void SynthVoice::strike (int note, float velocity, const Patch& p, const SynthEffective& e, double fromPitch, float glideMs) noexcept
@@ -40,8 +53,8 @@ void SynthVoice::strike (int note, float velocity, const Patch& p, const SynthEf
     gen = e.gen == Generator::string ? Generator::resonant : e.gen;
     family = e.family; frames = kFramesPerFamily[std::clamp (family, 0, (int) Family::count - 1)];
     currentNote = note;
-    if (fromPitch >= 0.0 && glideMs > 0.0f)
-    { pitch = glideFrom = fromPitch; glideTarget = note; glideT = 0.0; glideInc = 1.0 / (glideMs * 0.001 * fs); }
+    glideCurve = e.glideCurve;
+    if (fromPitch >= 0.0 && glideMs > 0.0f) { pitch = fromPitch; startGlide (fromPitch, note, glideMs); }
     else
     { pitch = glideFrom = glideTarget = note; glideT = 1.0; }
     t = 0.0;
@@ -56,6 +69,29 @@ void SynthVoice::strike (int note, float velocity, const Patch& p, const SynthEf
         phase2 = 0.5 * (r.next() + 1.0);          // the layer carries residual only: its phase never beats the low end
         bendSm = bend; fPrev = 0.0;
         driftRng.s = seed ^ 0x27D4EB2Fu;
+    }
+    // ---- 0.5.1 per-strike state: drive type latched for the voice's life (its bus cannot change mid-note), choke shape,
+    // raw velocity for expression, LFO key sync / delay restart, transient burst, DIGITAL formants
+    if (fresh)
+    {
+        satOn = e.driveType == 1; satDrain = 0; smoothChoke = e.model >= 1;
+    }
+    if (e.mod.lfoKeySync) lfoPhase = 0.0;   // key sync on real strikes only (a legato glide is not a strike); free: phase runs on
+    lfoAge = 0.0;
+    strikeVel = v;
+    levelBend = e.levelBendCents;
+    transGain = e.transGain; transLeft = 0;
+    if (transGain > 0.0)
+    {
+        transLen = std::max (8, (int) std::lround (e.transS * fs)); transLeft = transLen; transPh = 0.0; transTone = e.transToneHz;
+        transRng.s = seed ^ (0xA54FF53Au * (strikeCount + 3u)); transBp.reset();
+        transG = (float) std::tan (kPi * std::min (transTone, 0.45 * fs) / fs);
+    }
+    formantOn = (e.gen == Generator::digital && e.formant > 0.0) ? e.formant : 0.0;
+    if (formantOn > 0.0)
+    {
+        fm1.set (520.0, 4.0 * formantOn, 0.33, fs); fm2.set (1250.0, 3.0 * formantOn, 0.40, fs);
+        if (fresh) { fm1.reset(); fm2.reset(); }
     }
     traj.start (e.dropCents, e.dropS, e.tailCents, e.tailS, fs);
     res.start (e.punch, e.punchT60, e.decayT60, fs);
@@ -97,7 +133,7 @@ void SynthVoice::glideTo (int note, float glideMs) noexcept
 {
     currentNote = note; gated = true;
     if (glideMs <= 0.0f) { pitch = glideFrom = glideTarget = note; glideT = 1.0; return; }
-    glideFrom = pitch; glideTarget = note; glideT = 0.0; glideInc = 1.0 / (glideMs * 0.001 * fs);
+    startGlide (pitch, note, glideMs);   // mid-slide retarget starts at the current interpolated pitch; phase never resets
 }
 
 void SynthVoice::release (bool choke, double releaseS) noexcept
@@ -123,6 +159,7 @@ void SynthVoice::beginStealFade() noexcept
 double SynthVoice::envelope() noexcept
 {
     const double dec = res.amp(); res.advance();
+    lastResA = sustainLevel + (1.0 - sustainLevel) * dec;   // pre-attack normalised reservoir incl. the held level (level bend)
     double a;
     if (gated) a = sustainLevel + (1.0 - sustainLevel) * dec;
     else if (oneShot) a = sustainLevel * rel + (1.0 - sustainLevel) * dec;
@@ -138,7 +175,34 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
     const double dtBlock = N / fs;
 
     // ---- pitch: glide (semitones), smoothed bend, drift (low-passed seeded noise on log frequency, 6.2)
-    if (glideT < 1.0) { glideT = std::min (1.0, glideT + glideInc * N); pitch = glideFrom + (glideTarget - glideFrom) * glideT; }
+    glideCurve = e.glideCurve;
+    if (glideT < 1.0)
+    {
+        glideT = std::min (1.0, glideT + glideInc * N);
+        const double u = glideCurve == 1 ? std::expm1 (-4.0 * glideT) / std::expm1 (-4.0) : glideT;   // ease: exact endpoint, no overshoot
+        pitch = glideFrom + (glideTarget - glideFrom) * u;
+    }
+    // ---- 0.5.1 modulation: one LFO per voice (control rate, block midpoint), smoothed pressure and wheel
+    {
+        const auto& m = e.mod;
+        const double sm = std::exp (-dtBlock / 0.010);
+        wheelSm = e.wheel + sm * (wheelSm - e.wheel); pressSm = e.pressure + sm * (pressSm - e.pressure);
+        if (snap) { wheelSm = e.wheel; pressSm = e.pressure; }
+        const bool any = m.lfoPitchCents > 0 || m.lfoCutSemis > 0 || m.lfoGrowl > 0 || m.lfoDriveDb > 0 || m.pressVibCents > 0 || wheelSm > 0;
+        if (any)
+        {
+            const double ph = lfoPhase + 0.5 * std::clamp ((double) m.lfoRateHz, 0.01, 40.0) * dtBlock;
+            const double fr = ph - std::floor (ph);
+            const double wv = m.lfoShape == 1 ? (fr < 0.5 ? 4.0 * fr - 1.0 : 3.0 - 4.0 * fr) : std::sin (kTwoPi * fr);
+            const double dl = std::max (0.0, (double) m.lfoDelayMs) * 0.001, fd = std::max (0.0, (double) m.lfoFadeMs) * 0.001;
+            const double amt = lfoAge < dl ? 0.0 : fd > 0.0 ? std::min (1.0, (lfoAge - dl) / fd) : 1.0;
+            lfoVal = wv * amt;
+        }
+        else lfoVal = 0.0;
+        lfoPhase += std::clamp ((double) m.lfoRateHz, 0.01, 40.0) * dtBlock; lfoPhase -= std::floor (lfoPhase);
+        lfoAge += dtBlock;
+    }
+    const double modPitchCents = lfoVal * (e.mod.lfoPitchCents + e.mod.pressVibCents * pressSm + 50.0 * wheelSm);
     const double cb = snap ? 0.0 : std::exp (-dtBlock / 0.004);
     bendSm = bend + cb * (bendSm - bend);
     if (e.drift > 0.0)
@@ -149,18 +213,19 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
         driftCents = e.drift * 6.0 * driftState[1];
     }
     else driftCents = 0.0;
-    const double semisEnd = pitch + bendSm + p.tuningSemis + driftCents * 0.01;
+    const double semisEnd = pitch + bendSm + p.tuningSemis + (driftCents + modPitchCents) * 0.01;
     if (snap) semis = semisEnd;
     semisInc = (semisEnd - semis) / N;
 
     // frequency at the start of this block (pitch drop included) for mip and taper choices; the drop only falls
     const double fNow = noteToHz (semis) * std::exp2 (traj.cents() / 1200.0);
-    const double fMax = std::max (fNow, noteToHz (semisEnd) * std::exp2 (traj.cents() / 1200.0));
+    const double fMax = std::max (fNow, noteToHz (semisEnd) * std::exp2 (traj.cents() / 1200.0)) * std::exp2 (levelBend / 1200.0);
+    const double shapeEff = std::clamp (e.shape + lfoVal * e.mod.lfoGrowl, 0.0, 1.0);   // LFO -> growl (normalised units)
 
     // ---- 808 residual (5.4): a_k = amount k^-beta(t) W(k f / fs) / n_ref, alternating sign (saw phase)
     const double tMid = t + 0.5 * dtBlock;
     kResid = 0;
-    residAmount = gen == Generator::resonant ? 0.6 * std::clamp (e.shape, 0.0, 1.0) : 0.0;
+    residAmount = gen == Generator::resonant ? 0.6 * shapeEff : 0.0;
     std::array<double, kBasisHarmMax + 1> rEnd {};
     if (residAmount > 0.0)
     {
@@ -175,7 +240,8 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
     }
     // ---- drive projection (8.2): T_k(g A) at the block's envelope; A multiplies per sample
     const double vDrive = 8.0 * std::clamp (e.velTone, 0.0, 1.0) * (std::sqrt (velAmp) - 0.5);
-    const double g = std::max (0.0, std::pow (10.0, std::clamp (e.driveDb + vDrive, 0.0, 48.0) / 20.0) - 1.0);
+    const double g = std::max (0.0, std::pow (10.0, std::clamp (e.driveDb + vDrive + lfoVal * e.mod.lfoDriveDb, 0.0, 48.0) / 20.0) - 1.0);
+    satG = g; satMk = vanta::driveMakeup (g);
     kDrive = 0;
     std::array<double, kBasisHarmMax + 1> dEnd {};
     const bool cand48 = e.in.driveHarm > kDriveHarm;
@@ -203,6 +269,15 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
             dEnd[(size_t) k] = (double) T[k - 2] * taper45 (k * fMax / fs);
             kDrive = k;
         }
+    }
+    // 0.5.1 body law: harmonics move from the normalised projection (fundamental-relative) toward the protected literal
+    // waveform (absolute B_k / g: they shrink as the shaper compresses the fundamental). Fundamental stays exact.
+    if (kDrive >= 2 && e.bodySat > 0.0)
+    {
+        const double as = e.in.asymEnvMax >= 0.0 ? asymForLevel (envNow * velAmp, e.in.asymEnvMax, e.in.asymA50) : e.asym;
+        const double c = DriveTable48::get().compression (g * std::max (envNow, 1.0e-6) * velAmp, as);
+        const double sc = (1.0 - e.bodySat) + e.bodySat * c;
+        for (int k = 2; k <= kDrive; ++k) dEnd[(size_t) k] *= sc;
     }
     // weight-preserving share cap (808 only: its residual is analytic). Bins: fundamental (+ sub octave) and residual k
     // (sine phase, signed amplitude) as v; drive k as d (odd k sine, even k cosine). Largest l in [0,1] keeping the
@@ -241,11 +316,11 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
     auto posAt = [&] (double tt)
     {
         if (gen == Generator::sustained)
-            return 2.0 * smoothstep (std::clamp (e.shape + e.shapeEnv * std::exp (-tt / std::max (e.toneS, 1.0e-4)), 0.0, 1.0));
+            return 2.0 * smoothstep (std::clamp (shapeEff + e.shapeEnv * std::exp (-tt / std::max (e.toneS, 1.0e-4)), 0.0, 1.0));
         const double sc = std::max (e.toneS, 0.005) / 0.040;
         const double ms = tt * 1000.0 / sc;
         const double x = ms < 8 ? ms / 8 : ms < 40 ? 1 + (ms - 8) / 32 : ms < 120 ? 2 + (ms - 40) / 80 : 3.0;
-        return std::min (x, 3.0 - std::clamp (e.shape, 0.0, 1.0));
+        return std::min (x, 3.0 - shapeEff);
     };
     if (gen != Generator::resonant)
     {
@@ -291,7 +366,10 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
     if (e.filter != SynthFilter::off)
     {
         const double fenv = std::exp (-tMid / std::max (e.fdecayS, 0.001));
-        const double cs = e.cutoffSemis + e.fenvSemis * fenv + e.keyTrack * (pitch - 36.0);
+        const double vb = 2.0 * strikeVel - 1.0;   // raw strike velocity, bipolar
+        const double fenvAmt = e.fenvSemis * std::max (0.0, 1.0 + e.velFenv * vb);
+        const double cs = e.cutoffSemis + fenvAmt * fenv + e.keyTrack * (pitch - 36.0)
+                        + e.velCutSemis * vb + lfoVal * e.mod.lfoCutSemis + e.mod.pressCutSemis * pressSm;
         const double fc = std::clamp (440.0 * std::exp2 (cs / 12.0), 20.0, 0.45 * fs);
         const float gT = (float) std::tan (kPi * fc / fs);
         if (snap) fg = gT;
@@ -344,7 +422,8 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
             const double th = kTwoPi * phase, thSub = kTwoPi * phaseSub;
             semis += semisInc;
             traj.advance();
-            const double fNext = 440.0 * std::exp2 ((semis - 69.0) / 12.0 + traj.cents() / 1200.0);
+            if (levelBend > 0.0) lbCents = std::max (0.0, levelBend * (lastResA * lastResA - sustainLevel * sustainLevel));   // clamped >= 0 on release
+            const double fNext = 440.0 * std::exp2 ((semis - 69.0) / 12.0 + (traj.cents() + lbCents) / 1200.0);
             const double fAvg = 0.5 * (fPrev + fNext);
             fPrev = fNext;
             const double phaseNow = phase;
@@ -393,6 +472,7 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
                 {
                     float lp, bp, hp; colorSvf.tick ((float) table, colorG, 1.4142f, lp, bp, hp); table = lp;
                 }
+                if (formantOn > 0.0) { const double tl = fm2.tick (fm1.tick (table + layerOut)); table = tl; layerOut = 0.0; }   // fixed-Hz formants on the residual only
             }
             const double A = envelope();
             envNow = A;
@@ -408,20 +488,42 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
             const double low = kLock >= 2 ? A * (s1 + subLevel * std::sin (thSub) + protect) : A * (s1 + subLevel * std::sin (thSub));
             const double high = kLock >= 2 ? A * (resid + table + layerOut + (post ? 0.0 : drv) - protect)
                                            : A * (resid + table + layerOut + (post ? 0.0 : drv));
+            // 0.5.1 Saturate: true saturation of the residual (fundamental + sub stay outside) at 2x with exact first-order ADAA;
+            // the clean low part is delayed by the same 16 samples, so dry and wet stay aligned
+            double lowIn = low, highIn = high;
+            if (satOn)
+            {
+                float u0, u1;
+                up.process ((float) high, u0, u1);
+                const float d0 = sat2x.process (u0, (float) satG, true), d1 = sat2x.process (u1, (float) satG, true);
+                highIn = satMk * (double) down.process (d0, d1);
+                lowIn = (double) lowDelay.process ((float) low);
+            }
             double y;
-            if (e.filter == SynthFilter::off) y = low + high;
+            if (e.filter == SynthFilter::off) y = lowIn + highIn;
             else
             {
                 fg += fgInc;
-                const double x = e.subLock ? high : low + high;
+                const double x = e.subLock ? highIn : lowIn + highIn;
                 double fy;
                 if (e.filter == SynthFilter::ladder)
                     fy = e.in.ladderComp == 0 ? ladder.tick (x, fg, ladK) * std::sqrt (1.0 + ladK)
                                               : ladCand.tick ((LadderComp) e.in.ladderComp, x, fg, ladK, ladAuxG);
                 else { float lp, bp, hp; svf.tick ((float) x, fg, fk, lp, bp, hp); fy = e.filter == SynthFilter::bp ? (double) (fk * bp) : (double) lp; }
-                y = e.subLock ? low + fy : fy;
+                y = e.subLock ? lowIn + fy : fy;
             }
-            if (post) y += A * drv;   // post: oscillator-synchronous drive bank injected after the filter (not waveshaping)
+            double extra = post ? A * drv : 0.0;   // post: oscillator-synchronous drive bank injected after the filter (not waveshaping)
+            if (transLeft > 0)
+            {   // 0.5.1 transient: 2-8 ms raised-cosine onset/fade, seeded band-passed noise + phase-zero descending sinusoid
+                const int k = transLen - transLeft; const double L = transLen, q = 0.25 * L;
+                const double on = k < q ? 0.5 - 0.5 * std::cos (kPi * k / q) : 1.0;
+                const double off = k > L - q ? 0.5 + 0.5 * std::cos (kPi * (k - (L - q)) / q) : 1.0;
+                float lp, bp, hp; transBp.tick (transRng.next(), transG, 0.7f, lp, bp, hp);
+                const double f = transTone * (2.0 - (double) k / L);
+                transPh += f / fs;
+                extra += transGain * on * off * std::exp (-k / (0.5 * L)) * (0.6 * bp + 0.4 * std::sin (kTwoPi * transPh));
+                --transLeft;
+            }
             if (clickEnv > 1.0e-6)
             {
                 double c;
@@ -429,12 +531,22 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
                 else { const double r = clickRe * clickCr - clickIm * clickCi, im = clickRe * clickCi + clickIm * clickCr; clickRe = r; clickIm = im; c = clickRe; }
                 const double on = clickOn < 1.0 ? 0.5 - 0.5 * std::cos (kPi * clickOn) : 1.0;
                 clickOn += clickOnInc;
-                y += clickGain * clickEnv * on * c * (clickNoise ? 2.0 : 1.0);
+                extra += clickGain * clickEnv * on * c * (clickNoise ? 2.0 : 1.0);
                 clickEnv *= clickDecay;
             }
+            y += satOn ? (double) extraDelay.process ((float) extra) : extra;
             lev += levInc;
             float o = (float) (y * velAmp * lev);
-            if (stealFade > 0) { stealGain = std::max (0.0f, stealGain - 1.0f / (float) stealLen); o *= stealGain; }
+            if (stealFade > 0)
+            {
+                if (smoothChoke)
+                {   // 0.5.1: raised-cosine 4 ms choke (same bound, no slope step at either end)
+                    const int k = stealLen - stealFade + s + 1;
+                    stealGain = (float) (0.5 + 0.5 * std::cos (kPi * std::min (1.0, (double) k / stealLen)));
+                }
+                else stealGain = std::max (0.0f, stealGain - 1.0f / (float) stealLen);
+                o *= stealGain;
+            }
             out[i + s] += o;
         }
         t += len / fs;
@@ -442,8 +554,11 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
         i += len;
         // deterministic retirement: once the gate is open and the envelope is below -100 dB the voice ends
         // (evaluated on the strike-relative control grid only, so the end sample is the same for every host block size)
-        if (ctrlLeft == 0 && stealFade == 0 && clickEnv < 1.0e-6 && envNow < kRetire && (! gated || (sustainLevel <= 0.0 && t > 0.01)))
-        { hardReset(); break; }
+        if (ctrlLeft == 0 && stealFade == 0 && clickEnv < 1.0e-6 && transLeft == 0 && envNow < kRetire && (! gated || (sustainLevel <= 0.0 && t > 0.01)))
+        {
+            if (satOn && satDrain < 64) satDrain += len;   // drain the 2x stage and delays (16 host samples + margin)
+            else { hardReset(); break; }
+        }
         if (stealFade > 0 && (stealFade -= len) == 0)
         {
             const int pn = pendingNote; const float pv = pendingVel; const bool chk = chokeOnly;

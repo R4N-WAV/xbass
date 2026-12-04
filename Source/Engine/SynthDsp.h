@@ -476,6 +476,7 @@ struct DriveTable48
 {
     static constexpr int kA = DriveTable::kA;
     std::vector<float> t;   // [shape][kA][kDriveHarmMax - 1]
+    std::vector<float> b1;  // [shape][kA]: B1(a) / (a f'(0)) (fundamental compression of the shaped sine re its small-signal slope; 0.5.1 body law)
     double uMax = 0;
     static void project (int shape, double a, int K, int N, double* out) noexcept
     {
@@ -498,6 +499,7 @@ struct DriveTable48
     {
         uMax = std::log2 (1.0 + DriveTable::kAMax / DriveTable::kA0);
         t.assign ((size_t) (2 * kA * (kDriveHarmMax - 1)), 0.0f);
+        b1.assign ((size_t) (2 * kA), 1.0f);
         double B[kDriveHarmMax + 1];
         for (int s = 0; s < 2; ++s)
             for (int i = 0; i < kA; ++i)
@@ -506,9 +508,19 @@ struct DriveTable48
                 if (a <= 0.0) continue;
                 project (s, a, kDriveHarmMax, Nq, B);
                 for (int k = 2; k <= kDriveHarmMax; ++k) t[(size_t) ((s * kA + i) * (kDriveHarmMax - 1) + (k - 2))] = (float) (B[k] / B[1]);
+                b1[(size_t) (s * kA + i)] = (float) (B[1] / (a * (s == 0 ? 1.0 : 1.0 / std::pow (std::cosh (DriveTable::kAsymBias), 2.0))));   // re the small-signal slope
             }
     }
     static const DriveTable48& get() { static const DriveTable48 d; return d; }
+    // B1(a) / (a f'(0)): 1 at a -> 0, falls as the shaper compresses the fundamental
+    double compression (double a, double asym) const noexcept
+    {
+        const double u = std::clamp (std::log2 (1.0 + std::max (a, 0.0) / DriveTable::kA0) / uMax * (kA - 1), 0.0, (double) (kA - 1));
+        const int i0 = std::min ((int) u, kA - 2); const double fr = u - i0;
+        auto at = [&] (int sh, int i) { return i == 0 ? 1.0 : (double) b1[(size_t) (sh * kA + i)]; };
+        const double sy = at (0, i0) + fr * (at (0, i0 + 1) - at (0, i0)), an = at (1, i0) + fr * (at (1, i0 + 1) - at (1, i0));
+        return sy + std::clamp (asym, 0.0, 1.0) * (an - sy);
+    }
     // T_k for k = 2..K (K <= 48), symmetric/asymmetric mixed by `asym`
     void lookup (double a, double asym, int K, float* out) const noexcept
     {
@@ -572,6 +584,33 @@ inline double feasibleGain (const ShareBin* bins, int n, double eta) noexcept
     for (int i = 0; i < np; ++i) if (q (pts[i]) >= -tol) best = std::max (best, pts[i]);
     for (int i = 0; i + 1 < np; ++i) if (q (0.5 * (pts[i] + pts[i + 1])) >= -tol) best = std::max (best, pts[i + 1]);
     return best;
+}
+
+// RBJ peaking section (minimum phase), transposed direct form II in double. Gain 0 dB -> exact identity (bypassed by callers).
+struct Peaking
+{
+    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+    void reset() noexcept { z1 = z2 = 0; }
+    void set (double f, double gainDb, double octaves, double fs) noexcept
+    {
+        const double A = std::pow (10.0, gainDb / 40.0), w = kTwoPi * std::min (f, 0.45 * fs) / fs, sn = std::sin (w), cs = std::cos (w);
+        const double alpha = sn * std::sinh (0.5 * std::log (2.0) * octaves * w / sn);
+        const double a0 = 1.0 + alpha / A;
+        b0 = (1.0 + alpha * A) / a0; b1 = -2.0 * cs / a0; b2 = (1.0 - alpha * A) / a0; a1 = -2.0 * cs / a0; a2 = (1.0 - alpha / A) / a0;
+    }
+    inline double tick (double x) noexcept { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
+    // |H(f)| in dB (oracle)
+    double magDb (double f, double fs) const noexcept
+    {
+        const std::complex<double> z = std::polar (1.0, -kTwoPi * f / fs);
+        return 20.0 * std::log10 (std::abs ((b0 + b1 * z + b2 * z * z) / (1.0 + a1 * z + a2 * z * z)));
+    }
+};
+// Reference formant envelope M(f) = 10^(sum g_j exp(-0.5 (log2(f/F_j)/b_j)^2) / 20) (companion section 4, DIGITAL)
+inline double formantEnvelopeDb (double f, double amount) noexcept
+{
+    auto pk = [&] (double F, double g, double b) { const double x = std::log2 (std::max (f, 1.0) / F) / b; return g * std::exp (-0.5 * x * x); };
+    return amount * (pk (520.0, 4.0, 0.33) + pk (1250.0, 3.0, 0.40));
 }
 
 // Expanded lock weight: 1 at <= 90 Hz, raised cosine to 0 at 150 Hz.

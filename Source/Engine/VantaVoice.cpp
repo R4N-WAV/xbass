@@ -29,6 +29,7 @@ void VantaVoice::hardReset() noexcept
 {
     for (auto& md : modes) { std::fill (std::begin (md.re), std::end (md.re), 0.0f); std::fill (std::begin (md.im), std::end (md.im), 0.0f); }
     for (auto& l : layers) { l.active = false; l.h = 0.0; l.noiseEnv = 0.0f; l.noiseBp.reset(); }
+    relNoiseEnv = 0.0f; relNoiseBp.reset();
     drive.reset();
     gated = false; stealFade = 0; stealGain = 1.0f; ctrlLeft = 0; snap = true; tailLeft = 0; tablesValid = false;
     tensionDelta = 0.0; muteSigma = muteTarget = 0.0; pendingNote = -1;
@@ -214,6 +215,7 @@ void VantaVoice::strike (int note, float velocity, const Patch& p, const VantaEf
         quality = std::clamp ((int) p.quality, 0, 2);
         drive.prepare (fs, p.internal.splitRho > 0.0 ? std::clamp (p.internal.splitRho * noteToHz (note + p.tuningSemis), 50.0, 400.0)
                                                      : p.internal.crossoverHz);
+        drive.aa = p.internal.stringAA > 0 ? p.internal.stringAA : (p.model >= 1 ? 5 : 1);   // 0.5.1: 4x IIR halfband stages (v3/v4 states keep model 0: the 0.4.0 FIR pair)
     }
     // a new strike lifts the finger mute at once: a still-fading mute would also damp the new strike (-1.4 dB in 0.3.0)
     currentNote = note; gated = true; muteTarget = 0.0; muteSigma = 0.0;
@@ -245,10 +247,19 @@ void VantaVoice::strike (int note, float velocity, const Patch& p, const VantaEf
     auto& Z = modes[(size_t) j];
     StrikeShape sh;
     sh.pluck = e.pluck; sh.strike = e.strike;
+    // 0.5.1 finger variation: alternating finger (sign by strike parity; the strike counter restarts in prepare(), never
+    // per block): pluck position moves by sign 0.008 (0.3 + 0.7 v) string lengths, contact release time x (1 + sign 0.04).
+    // Calibration below uses the varied shape, so loudness stays matched (repeat level < 2 dB); 0 = 0.4.0 exactly.
+    double fingerSign = 0.0;
+    if (e.finger > 0.0)
+    {
+        fingerSign = (strikeCount & 1u) ? 1.0 : -1.0;
+        sh.pluck = std::clamp (e.pluck + e.finger * fingerSign * 0.008 * (0.3 + 0.7 * v), vanta::kPluckMin, vanta::kPluckMax);
+    }
     sh.contact = contactWidth (e.contact, v, e.velTone);
     sh.contactRef = contactWidth (e.contact, 1.0, e.velTone);
-    sh.releaseT = contactTimeSeconds (e.contact, v, e.velTone);
-    sh.releaseTRef = contactTimeSeconds (e.contact, 1.0, e.velTone);
+    sh.releaseT = contactTimeSeconds (e.contact, v, e.velTone) * (1.0 + e.finger * fingerSign * 0.04);
+    sh.releaseTRef = contactTimeSeconds (e.contact, 1.0, e.velTone) * (1.0 + e.finger * fingerSign * 0.04);
     int nEx = 0;
     while (nEx < m && freq[(size_t) nEx] < kModeLimit * fs) ++nEx;
     cplx z0[kMaxModes], zr[kMaxModes], c[kMaxModes];
@@ -283,6 +294,7 @@ void VantaVoice::strike (int note, float velocity, const Patch& p, const VantaEf
     L.noiseG = (float) std::tan (kPi * std::min (0.45 * fs, 1500.0 * std::pow (4.0, std::clamp (e.contact, 0.0, 1.0))) / fs);
     L.noiseK = 1.0f;
     layerCoefficients (j);
+    relNoiseLevel = e.releaseNoiseGain * std::pow (v, 1.5);
     ++strikeCount;
     ctrlLeft = 0;   // the control grid restarts at the strike: identical result for any host block size
 }
@@ -299,6 +311,14 @@ void VantaVoice::release (bool fretChange, double releaseS) noexcept
     gated = false;
     const double t = fretChange ? std::min (releaseS, 0.04) : releaseS;   // a fret change mutes within 40 ms
     muteTarget = kLn1000 / std::max (0.005, t);
+    if (! fretChange && relNoiseLevel > 0.0 && anyLayer())
+    {   // finger lifting off the string: faster mutes are shorter and louder
+        const double dur = std::clamp (0.25 * t, 0.003, 0.040);
+        relNoiseGain = (float) (relNoiseLevel * (0.5 + 0.5 * std::min (1.0, 0.05 / std::max (t, 0.005))));
+        relNoiseEnv = 1.0f; relNoiseCoef = (float) std::exp (-1.0 / (dur * fs));
+        relRng.s = seed ^ (0xC2B2AE35u * (strikeCount + 11u)); relNoiseBp.reset();
+        relNoiseG = (float) std::tan (kPi * std::min (0.45 * fs, 1800.0) / fs);
+    }
 }
 
 void VantaVoice::beginStealFade() noexcept
@@ -343,6 +363,12 @@ void VantaVoice::render (float* out, int n, const Patch& p, const VantaEffective
             }
             L.t += (double) len / fs;
         }
+        if (relNoiseEnv > 1.0e-6f)
+            for (int s = 0; s < len; ++s)
+            {
+                float lp, bp, hp; relNoiseBp.tick (relRng.next(), relNoiseG, 1.2f, lp, bp, hp);
+                sum[s] += bp * relNoiseEnv * relNoiseGain; relNoiseEnv *= relNoiseCoef;
+            }
         for (int s = 0; s < len; ++s)
         {
             g += gInc; mk += mkInc; lev += levInc;

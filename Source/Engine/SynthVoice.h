@@ -33,7 +33,11 @@ struct SynthEffective
     double detuneCents = 0, layer = 0, sub = 0, drift = 0, color = 0;
     PhasePolicy phase = PhasePolicy::reset;
     double driveDb = 0, releaseS = 0.18, level = 1, dynamics = 0.6, velTone = 0.5;
-    SynthInternal in;                // 0.5.0 candidates (defaults: 0.4.0 behaviour)
+    SynthInternal in;                // 0.5.0 candidates (defaults: 0.4.0 behaviour); 0.5.1 host parameters map onto it
+    // ---- 0.5.1
+    int driveType = 0, model = 0, glideCurve = 0;
+    double bodySat = 0, levelBendCents = 0, transGain = 0, transS = 0.004, transToneHz = 2500, velCutSemis = 0, velFenv = 0, formant = 0;
+    ModParams mod; double wheel = 0, pressure = 0;
 };
 
 class SynthVoice
@@ -57,7 +61,7 @@ public:
     bool isGated() const noexcept { return gated; }
     int note() const noexcept { return currentNote; }
     double pitchNow() const noexcept { return pitch; }
-    bool usesDelayedPath() const noexcept { return false; }
+    bool usesDelayedPath() const noexcept { return satOn; }   // 0.5.1 Saturate: the 2x stage carries 16 samples (latched per strike)
     bool monoInPlace (const Patch& p, bool) const noexcept { return p.sy.phase == PhasePolicy::free; }
     bool polySameNoteInPlace() const noexcept { return false; }
     uint64_t age = 0;
@@ -107,5 +111,15 @@ private:
     double lev = 1, levInc = 0;
     double driveLambda = 1;
     int stealFade = 0, stealLen = 1; float stealGain = 1; bool chokeOnly = false;
+    // ---- 0.5.1
+    bool satOn = false, smoothChoke = false; int satDrain = 0;
+    vanta::Upsampler2x up; vanta::Downsampler2x down; vanta::Saturator sat2x; vanta::Delay16 lowDelay, extraDelay;
+    double satG = 0, satMk = 1;
+    double strikeVel = 1, lastResA = 1, lbCents = 0, levelBend = 0;
+    int glideCurve = 0; double glideMsReq = 0;
+    double lfoPhase = 0, lfoAge = 0, lfoVal = 0, wheelSm = 0, pressSm = 0;
+    int transLeft = 0, transLen = 1; double transGain = 0, transPh = 0, transTone = 2500; Rng transRng; vanta::Svf transBp; float transG = 0.1f;
+    synth::Peaking fm1, fm2; double formantOn = 0;
+    void startGlide (double from, int target, double glideMs) noexcept;
 };
 } // namespace xe

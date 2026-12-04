@@ -169,7 +169,138 @@ inline const ScmeSpec kScmeSpecs[] = {
 };
 } // namespace presetdata
 
-inline std::vector<FactoryPreset> makeFactoryPresets()
+// ---- 0.5.1 engine settings and trims. The tables above keep the 0.4.0 values (their `out` column is the 0.4.0 trim):
+// makeFactoryPresets (true) rebuilds the exact 0.4.0 library (the legacy golden pack proves old projects keep their sound).
+// 0.5.1 trims: measured by `xrender --level` on the 0.5.1 engine, written by `tools/apply_levels.py --v051`. Never by hand.
+struct Trim051 { const char* name; float out; };
+// BEGIN kTrims051
+inline const Trim051 kTrims051[] = {
+    { "Init", 1.23f },
+    { "Foundation", 1.37f },
+    { "Bridge Pick", 2.20f },
+    { "Thumb Strike", 1.89f },
+    { "Low Authority", 0.53f },
+    { "Fretless Glide", 1.98f },
+    { "Palm Mute", -2.27f },
+    { "Grind", 3.91f },
+    { "Six Strings", 1.67f },
+    { "Round Wound", 1.68f },
+    { "Flat Wound", -0.34f },
+    { "Jazz Neck", 1.22f },
+    { "Jazz Bridge", 1.47f },
+    { "Motown Thumb", -1.08f },
+    { "Deep Pocket", 0.68f },
+    { "Studio Upright", -0.39f },
+    { "Hard Fingers", 1.38f },
+    { "Punk Pick", 2.53f },
+    { "Clean Pick", 1.30f },
+    { "Felt Pick", 0.55f },
+    { "Steel Key", 2.26f },
+    { "Muted Pick", -0.59f },
+    { "Pop Line", 2.14f },
+    { "Muted Slap", -0.09f },
+    { "Funk Thumb", 0.66f },
+    { "Mwah", 1.76f },
+    { "Singing Slide", 2.03f },
+    { "Dark Fretless", 1.63f },
+    { "Foam Mute", -2.93f },
+    { "Dead Thump", -3.21f },
+    { "Staccato Pick", -1.35f },
+    { "Fuzz Rail", 5.59f },
+    { "Overdrive Finger", 1.54f },
+    { "Tube Growl", 2.52f },
+    { "Chord Strings", 1.69f },
+    { "Octave Harp", 1.70f },
+    { "Square Pluck", 1.33f },
+    { "Saw Pluck", 7.14f },
+    { "Classic Mono Pluck", 2.09f },
+    { "Rubber Pluck", -1.58f },
+    { "Glass Pluck", 1.54f },
+    { "Analog Stab", 1.74f },
+    { "Snap Bass", 3.67f },
+    { "Sub Pluck", 1.18f },
+    { "Mono Lead Bass", 3.18f },
+    { "Wire Pluck", 3.24f },
+    { "Wooden Synth", -0.63f },
+    { "Brass Pluck", 4.89f },
+    { "Retro Mono", 0.62f },
+    { "Clean 808", 2.07f },
+    { "Long 808", 1.06f },
+    { "Short Punch 808", 6.02f },
+    { "Soft Round 808", 1.78f },
+    { "Vintage Boom", 3.13f },
+    { "Glide 808", 1.78f },
+    { "Phone Growl 808", 1.40f },
+    { "Crunch 808", 2.56f },
+    { "Clipped 808", 1.48f },
+    { "Asym Knock 808", 3.74f },
+    { "Double Body 808", 3.44f },
+    { "Held 808", 1.62f },
+    { "Square Knock 808", 3.38f },
+    { "Distant 808", 1.39f },
+    { "Sine Sub", 0.11f },
+    { "Warm Sub", -0.11f },
+    { "Fat Sub", -0.49f },
+    { "Deep Pulse Sub", -0.27f },
+    { "Rounded Tri Sub", 0.01f },
+    { "Legato Sub", 0.09f },
+    { "Octave Sub", -1.33f },
+    { "Pluck Sub", 1.71f },
+    { "Reese Sub", -3.33f },
+    { "Warm Saw", -1.35f },
+    { "Hollow Pulse", -1.56f },
+    { "Ladder Growl", -2.31f },
+    { "Filtered Tri", 0.01f },
+    { "Detuned Saw", -3.83f },
+    { "Elastic Pluck", 1.83f },
+    { "Acid Line", -0.21f },
+    { "Square Mono", -0.30f },
+    { "Brass Mono", -3.18f },
+    { "Round Ladder", -0.30f },
+    { "Bite Saw", -1.97f },
+    { "Stab Bass", 0.93f },
+    { "Hollow Digital", -0.57f },
+    { "Wood Keys", 0.96f },
+    { "Nasal Lead Bass", 0.06f },
+    { "Glass Octave", -3.26f },
+    { "Keyboard Sub", -0.15f },
+    { "Workstation Pick", 1.53f },
+    { "Lo-Fi Digital", -0.60f },
+    { "Bright Keys Bass", -0.35f },
+    { "Digital Slap", 3.06f },
+    { "Soft Digital", 0.12f },
+    { "Modal Finger", -8.68f },
+    { "Steel Pick", -7.87f },
+    { "Thumb Pop", -4.26f },
+    { "Fretless Line", -6.05f },
+    { "Muted Dub", -3.79f },
+    { "Iron Strings", -9.66f }
+};
+// END kTrims051
+inline void applyEngine051 (FactoryPreset& pr)
+{
+    Patch& p = pr.patch;
+    p.model = 1;   // H48 projection, STRING 4x IIR antialiasing, smooth 4 ms choke
+    if (p.engine == EngineKind::vanta && p.generator != Generator::string)
+    {
+        p.sy.ladderHold = true;   // ladder keeps its fundamental through resonance (measured: <= 0.34 dB, 0.4.0: -6.3 dB)
+        p.sy.lockMode = 1;        // Sub Lock range: fundamental + sub + low harmonics to 150 Hz
+        p.sy.drivePos = 1;        // projection after the filter (fundamental exact; drive no longer pushes the resonance)
+        // the owner's round-1 preference (Sub Lock on, strongly) applied to the resonant ANALOG / SUB presets the handoff named
+        static const char* lockOn[] = { "Warm Saw", "Ladder Growl", "Acid Line", "Elastic Pluck", "Square Mono", "Round Ladder",
+                                        "Stab Bass", "Brass Mono", "Hollow Pulse", "Filtered Tri" };
+        for (const char* n : lockOn) if (pr.name == n) p.sy.subLock = true;
+    }
+    if (p.engine == EngineKind::vanta && p.generator == Generator::string && pr.category == "FINGER")
+        p.vt.finger = 0.6f;       // alternating fingers on the fingerstyle presets
+    for (const auto& t : kTrims051)
+        if (pr.name == t.name)
+        {
+            if (p.engine == EngineKind::scme) p.outputDb = t.out; else p.vt.levelDb = t.out;
+        }
+}
+
+inline std::vector<FactoryPreset> makeFactoryPresets (bool legacy040 = false)
 {
     using namespace presetdata;
     std::vector<FactoryPreset> out;
@@ -241,6 +372,7 @@ inline std::vector<FactoryPreset> makeFactoryPresets()
         p.legato = (s.flags & kLegato) != 0; p.glideMs = s.glideMs;
         out.push_back ({ s.name, "MODAL", s.desc, p });
     }
+    if (! legacy040) for (auto& pr : out) applyEngine051 (pr);
     return out;
 }
 // Index of a factory preset by name (-1 if absent). Startup and tests refer to presets by name, never by position.

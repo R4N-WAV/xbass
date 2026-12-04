@@ -162,26 +162,112 @@ struct Delay16
     inline float process (float x) noexcept { const float y = buf[pos]; buf[pos] = x; pos = (pos + 1) & 15; return y; }
 };
 
+// 0.5.1 (model 1): polyphase IIR halfband pair (two first-order allpass chains in z^-2 at the low rate; elliptic design,
+// 8 coefficients, transition 0.04). Measured: decimator rejection -103 dB at 25 kHz (44.1 kHz host), image rejection
+// -101 dB for a 19 kHz tone; round-trip low-frequency group delay 3.07 host samples (+0.25 for first-order ADAA at 2x).
+// The high band is padded by 13 host samples: 16.32 vs the low band's 16 (0.006 rad at the 130 Hz crossover).
+// Non-linear phase in the high band (group delay rises toward 20 kHz; xlab --string-alias reports it).
+struct IirHalfband
+{
+    static constexpr int kCoefs = 8;
+    double c[kCoefs] {};
+    IirHalfband()
+    {
+        const double tbw = 0.04;
+        double k = std::tan ((1.0 - tbw * 2.0) * kPi / 4.0); k *= k;
+        const double kk = std::pow (1.0 - k * k, 0.25), e = 0.5 * (1.0 - kk) / (1.0 + kk), e2 = e * e, e4 = e2 * e2;
+        const double q = e * (1.0 + e4 * (2.0 + e4 * (15.0 + 150.0 * e4)));
+        const int order = kCoefs * 2 + 1;
+        for (int idx = 0; idx < kCoefs; ++idx)
+        {
+            const int cc = idx + 1;
+            double num = 0, den = 0;
+            { int i = 0, j = 1; double t; do { t = std::pow (q, i * (i + 1)) * std::sin ((i * 2 + 1) * cc * kPi / order) * j; num += t; j = -j; ++i; } while (std::abs (t) > 1e-100); }
+            { int i = 1, j = -1; double t; do { t = std::pow (q, i * i) * std::cos (i * 2 * cc * kPi / order) * j; den += t; j = -j; ++i; } while (std::abs (t) > 1e-100); }
+            num *= std::pow (q, 0.25); den += 0.5;
+            const double ww = num / den, w2 = ww * ww;
+            const double x = std::sqrt ((1.0 - w2 * k) * (1.0 - w2 / k)) / (1.0 + w2);
+            c[idx] = (1.0 - x) / (1.0 + x);
+        }
+    }
+    static const IirHalfband& get() { static const IirHalfband h; return h; }
+};
+struct IirChain
+{
+    double x[IirHalfband::kCoefs / 2] {}, y[IirHalfband::kCoefs / 2] {};
+    void reset() noexcept { for (auto& v : x) v = 0; for (auto& v : y) v = 0; }
+    inline double run (double s, int start) noexcept
+    {
+        const auto& H = IirHalfband::get();
+        for (int i = 0; i < IirHalfband::kCoefs / 2; ++i)
+        {
+            const double t = (s - y[i]) * H.c[start + 2 * i] + x[i];
+            x[i] = s; y[i] = t; s = t;
+            if (std::abs (y[i]) < 1.0e-30) y[i] = 0.0;   // no subnormal states
+        }
+        return s;
+    }
+};
+struct IirUp2x { IirChain a, b; void reset() noexcept { a.reset(); b.reset(); } inline void process (double in, double& o0, double& o1) noexcept { o0 = a.run (in, 0); o1 = b.run (in, 1); } };
+struct IirDown2x { IirChain a, b; void reset() noexcept { a.reset(); b.reset(); } inline double process (double i0, double i1) noexcept { return 0.5 * (a.run (i1, 0) + b.run (i0, 1)); } };
+template <int N> struct DelayN
+{
+    float buf[N] {}; int pos = 0;
+    void reset() noexcept { std::fill (std::begin (buf), std::end (buf), 0.0f); pos = 0; }
+    inline float process (float x) noexcept { const float y = buf[pos]; buf[pos] = x; pos = (pos + 1) % N; return y; }
+};
+
 struct SplitBandDrive
 {
     static constexpr int kLatency = 16;   // host samples, High quality path (engine pads the others to match)
     Lr4Crossover xover;
     Saturator sat, sat2x;
+    Adaa2 sat2x2;                 // 0.5.1 candidate: second-order ADAA at 2x (measured, not shipped: 60.3 dB vs 59.6)
+    int aa = 1;                   // 1: FIR pair + first-order ADAA (0.4.0); 2: FIR + second-order ADAA; 3: IIR pair + ADAA1 (model 1)
+    IirUp2x iup; IirDown2x idown; DelayN<13> hiPad; DelayN<12> hiPad2; Saturator satI;
+    IirUp2x iup2a, iup2b; IirDown2x idown2a, idown2b; DelayN<11> hiPad4; Saturator sat4;   // aa 5: 4x (two IIR stages)
     Upsampler2x up; Downsampler2x down; Delay16 lowDelay;
 
     void prepare (double fs, double crossoverHz) noexcept { xover.setup (crossoverHz, fs); up.init(); down.init(); reset(); }
-    void reset() noexcept { xover.reset(); sat.reset(); sat2x.reset(); up.reset(); down.reset(); lowDelay.reset(); }
+    void reset() noexcept { xover.reset(); sat.reset(); sat2x.reset(); sat2x2.reset(); up.reset(); down.reset(); lowDelay.reset(); iup.reset(); idown.reset(); hiPad.reset(); hiPad2.reset(); satI.reset(); iup2a.reset(); iup2b.reset(); idown2a.reset(); idown2b.reset(); hiPad4.reset(); sat4.reset(); }
 
     // quality: 0 Eco, 1 Normal, 2 High. g = drive gain, makeup = driveMakeup(g).
     inline float process (float x, float g, float makeup, int quality) noexcept
     {
         float lo, hi;
         xover.process (x, lo, hi);
+        if (quality == 2 && aa == 5)
+        {   // 4x: IIR 2x stage at the host rate, a second IIR 2x stage at 2x, first-order ADAA at 4x.
+            // Low-frequency delay 3.07 + 1.54 + 0.125 = 4.73 host samples; pad 11 -> 15.73 vs 16 (low band)
+            double u0, u1, a0, a1, b0, b1;
+            iup.process (hi, u0, u1);
+            iup2a.process (u0, a0, a1); iup2a.process (u1, b0, b1);   // one inner filter at the 2x rate, fed in time order
+            const float s0 = sat4.process ((float) a0, g, true), s1 = sat4.process ((float) a1, g, true);
+            const float s2 = sat4.process ((float) b0, g, true), s3 = sat4.process ((float) b1, g, true);
+            const double v0 = idown2a.process (s0, s1), v1 = idown2a.process (s2, s3);
+            return lowDelay.process (lo) + makeup * hiPad4.process ((float) idown.process (v0, v1));
+        }
+        if (quality == 2 && aa == 4)
+        {   // IIR pair + second-order ADAA (1 sample at 2x = 0.5 host): 3.07 + 0.5 + 12 = 15.57 host samples
+            double u0, u1;
+            iup.process (hi, u0, u1);
+            const double d0 = sat2x2.process (u0, g), d1 = sat2x2.process (u1, g);
+            return lowDelay.process (lo) + makeup * hiPad2.process ((float) idown.process (d0, d1));
+        }
+        if (quality == 2 && aa == 3)
+        {
+            double u0, u1;
+            iup.process (hi, u0, u1);
+            const float d0 = satI.process ((float) u0, g, true), d1 = satI.process ((float) u1, g, true);
+            return lowDelay.process (lo) + makeup * hiPad.process ((float) idown.process (d0, d1));
+        }
         if (quality == 2)
         {
             float u0, u1;
             up.process (hi, u0, u1);
-            const float d0 = sat2x.process (u0, g, true), d1 = sat2x.process (u1, g, true);
+            float d0, d1;
+            if (aa == 2) { d0 = (float) sat2x2.process (u0, g); d1 = (float) sat2x2.process (u1, g); }
+            else { d0 = sat2x.process (u0, g, true); d1 = sat2x.process (u1, g, true); }
             return lowDelay.process (lo) + makeup * down.process (d0, d1);
         }
         return lo + makeup * sat.process (hi, g, quality == 1);
