@@ -5,7 +5,7 @@
 | item | result |
 |---|---|
 | xtests / xsynth_tests / xlab_tests (Release) | 47/47, 32/32, 28/28 (`audio_tests/v0.5.1/*.txt`) |
-| ASan/UBSan | `audio_tests/v0.5.1/asan_ubsan.txt` |
+| ASan/UBSan | 47/47, 32/32, 28/28; 0.5.1 golden 100/100 and legacy 100/100 bit-identical under sanitizers |
 | golden: 0.5.1 library | new baseline `audio_tests/v0.5.1/golden.csv` |
 | golden: legacy library (old projects) | 0.4.0 100/100 and 0.3.1 49/49 bit-identical |
 | xuitest state / soak (Linux) | 34/34 (incl. v4 → v5 migration over a dirty instance, RELEASE binding, tail); soak pass |
