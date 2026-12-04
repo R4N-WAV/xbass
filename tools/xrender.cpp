@@ -363,6 +363,129 @@ static int listen (const char* dir, bool subset)
     return 0;
 }
 
+
+// ------------------------------------------------------------------------------------------------ --listentest (0.4)
+// Listening test material for docs/listening_test/index.html. 16-bit TPDF-dithered mono WAV, 48 kHz.
+// ab/      decision pairs, level-matched to -16 dBFS short-term max (100 ms RMS) on the riff; file names carry no identity.
+// presets/ every 0.4.0 preset + 3 string references on the riff at their factory trim (raw level, as shipped).
+// checks/  behaviour clips. manifest.json describes everything; the A/B identities are in it (the page randomises sides).
+static void writeWav16 (const std::string& path, const std::vector<float>& x, double fs, uint32_t seed)
+{
+    FILE* f = std::fopen (path.c_str(), "wb"); if (! f) return;
+    const uint32_t n = (uint32_t) x.size(), sr = (uint32_t) fs, bytes = n * 2;
+    auto u32 = [&] (uint32_t v) { std::fwrite (&v, 4, 1, f); }; auto u16 = [&] (uint16_t v) { std::fwrite (&v, 2, 1, f); };
+    std::fwrite ("RIFF", 1, 4, f); u32 (36 + bytes); std::fwrite ("WAVEfmt ", 1, 8, f); u32 (16); u16 (1); u16 (1); u32 (sr); u32 (sr * 2); u16 (2); u16 (16);
+    std::fwrite ("data", 1, 4, f); u32 (bytes);
+    uint32_t r = seed;
+    auto rnd = [&] { r = r * 1664525u + 1013904223u; return (double) (r >> 8) / 16777216.0; };
+    for (float v : x)
+    {
+        const double d = (rnd() - rnd());   // TPDF, +-1 LSB
+        const int16_t q = (int16_t) std::clamp (std::lround (std::clamp ((double) v, -1.0, 1.0) * 32767.0 + d), -32768L, 32767L);
+        std::fwrite (&q, 2, 1, f);
+    }
+    std::fclose (f);
+}
+static std::string jesc (const std::string& t) { std::string o; for (char c : t) { if (c == '"' || c == '\\') o += '\\'; o += c; } return o; }
+static int listenTest (const char* dir)
+{
+    const auto all = makeFactoryPresets();
+    const double sr = 48000;
+    const fs::path root (dir);
+    for (const char* d : { "ab", "presets", "checks" }) fs::create_directories (root / d);
+    auto pp = [&] (const char* n) { return all[(size_t) presetIndex (all, n)].patch; };
+    auto match = [&] (std::vector<float> x) { xt::Stereo s; s.l = x; s.r = x; s.fs = sr; const double g = std::pow (10.0, (-16.0 - shortTermMaxDb (s)) / 20.0); for (auto& v : x) v = (float) (v * g); return x; };
+    auto riffOf = [&] (const Patch& p) { return xt::renderPhrase (p, riff(), sr, kRiffSeconds).l; };
+    // split-band drive (0.3.1 string method) applied to a clean synth render at the same drive amount
+    auto splitDrive = [&] (Patch p, float driveDb)
+    {
+        p.vt.driveDb = 0; auto x = riffOf (p);
+        vanta::SplitBandDrive sd; sd.prepare (sr, 130.0);
+        const float g = (float) std::pow (10.0, driveDb / 20.0), mk = (float) vanta::driveMakeup (g);
+        std::vector<float> y (x.size());
+        for (size_t i = 0; i < x.size(); ++i) y[i] = sd.process (x[i] / 0.95f * 4.0f, g, mk, 2) * 0.95f / 4.0f;
+        return y;
+    };
+    std::ostringstream js; js << std::fixed << std::setprecision (3);
+    js << "{\n\"build\": \"" << jesc (X_BUILD_ID) << "\",\n\"riff\": \"E1 x2 (v 1.0 / 0.55), E2, E1, G1 held, A1 x2, B1 -> D2 overlap, long E1; 100 BPM eighths, 4.8 s\",\n\"ab\": [\n";
+    struct Pair { std::string id, decision, question, xLabel, yLabel; std::vector<float> x, y; };
+    std::vector<Pair> pairs;
+    { Patch p = pp ("Clean 808"); p.vt.driveDb = 18; p.sy.shape = 0.0f;
+      pairs.push_back ({ "drive808", "D-029 drive method", "Which driven 808 sounds better: weight, grit, clarity on the low notes?",
+                         "projection drive (0.4.0 synth method)", "split-band drive above 130 Hz (0.3.1 string method)", riffOf (p), splitDrive (p, 18) }); }
+    { Patch p = pp ("Warm Saw"); p.vt.driveDb = 30;
+      pairs.push_back ({ "drivesaw", "D-029 drive method", "Driven saw bass: which is better? Listen for harshness, a hollow low end, or a grainy top.",
+                         "projection drive (0.4.0 synth method)", "split-band drive above 130 Hz (0.3.1 string method)", riffOf (p), splitDrive (p, 30) }); }
+    { Patch a = pp ("Grind"), b = a; b.internal.splitRho = 1.8;
+      pairs.push_back ({ "stringsplit", "D-034 string crossover candidate", "Driven string bass: which keeps a steadier, fuller low end without losing bite?",
+                         "fixed 130 Hz crossover (shipping)", "note-aware crossover 1.8 x f0 (candidate)", riffOf (a), riffOf (b) }); }
+    pairs.push_back ({ "engine1", "D-027 SCME vs VANTA string", "Fingerstyle: which sounds more like a real, playable bass?",
+                       "VANTA STRING: Foundation", "SCME: Modal Finger", riffOf (pp ("Foundation")), riffOf (pp ("Modal Finger")) });
+    pairs.push_back ({ "engine2", "D-027 SCME vs VANTA string", "Pick near the bridge: which sounds better?",
+                       "VANTA STRING: Bridge Pick", "SCME: Steel Pick", riffOf (pp ("Bridge Pick")), riffOf (pp ("Steel Pick")) });
+    { Patch a = pp ("Ladder Growl"), b = a; b.sy.subLock = true;
+      pairs.push_back ({ "sublock", "Sub Lock default for resonant analog presets", "Resonant filter bass: which low end do you prefer?",
+                         "Sub Lock off (fundamental through the filter)", "Sub Lock on (fundamental bypasses the filter)", riffOf (a), riffOf (b) }); }
+    { Patch a = pp ("Clean 808"), b = a; b.sy.punch = 0.0f;
+      pairs.push_back ({ "punch", "R5.3 two-stage energy decay", "808 body: which has the better attack-to-tail shape?",
+                         "punch + body (two-stage decay, shipping)", "single exponential decay", riffOf (a), riffOf (b) }); }
+    { Patch a = pp ("Long 808"), b = a; b.sy.tailCents = 0.0f;
+      pairs.push_back ({ "tailbend", "R5.2 slow pitch settle", "808 pitch: which sounds more natural after the initial drop?",
+                         "fast drop + slow 25-cent settle (shipping)", "fast drop only", riffOf (a), riffOf (b) }); }
+    { Patch a = pp ("Glass Octave");
+      pairs.push_back ({ "control", "reliability check", "Which do you prefer?", "Glass Octave", "Glass Octave (identical file)", riffOf (a), riffOf (a) }); }
+    for (size_t i = 0; i < pairs.size(); ++i)
+    {
+        auto& q = pairs[i];
+        const auto x = match (q.x), y = match (q.y);
+        const std::string fx = "ab/p" + std::to_string (i + 1) + "_1.wav", fy = "ab/p" + std::to_string (i + 1) + "_2.wav";
+        writeWav16 ((root / fx).string(), x, sr, 11u + (uint32_t) i); writeWav16 ((root / fy).string(), y, sr, 101u + (uint32_t) i);
+        js << " {\"id\":\"" << q.id << "\",\"decision\":\"" << jesc (q.decision) << "\",\"question\":\"" << jesc (q.question) << "\",\"files\":[\"" << fx << "\",\"" << fy
+           << "\"],\"labels\":[\"" << jesc (q.xLabel) << "\",\"" << jesc (q.yLabel) << "\"]}" << (i + 1 < pairs.size() ? ",\n" : "\n");
+    }
+    js << "],\n\"presets\": [\n";
+    bool first = true; int k = 0;
+    for (const auto& pr : all)
+    {
+        const bool string = pr.patch.engine == EngineKind::vanta && pr.patch.generator == Generator::string;
+        if (string && pr.name != "Foundation" && pr.name != "Grind" && pr.name != "Classic Mono Pluck") continue;
+        const auto x = riffOf (pr.patch);
+        const std::string f = "presets/" + slug (pr.name) + ".wav";
+        writeWav16 ((root / f).string(), x, sr, 1000u + (uint32_t) k++);
+        xt::Stereo st; st.l = x; st.r = x; st.fs = sr;
+        js << (first ? " " : ",\n ") << "{\"name\":\"" << jesc (pr.name) << "\",\"cat\":\"" << jesc (string ? "STRING (0.3.1 reference)" : pr.category) << "\",\"desc\":\"" << jesc (pr.description)
+           << "\",\"file\":\"" << f << "\",\"peakDb\":" << peakDb (x) << ",\"stDb\":" << shortTermMaxDb (st) << "}";
+        first = false;
+    }
+    js << "\n],\n\"checks\": [\n";
+    struct Check { std::string id, title, listen, file; std::vector<float> x; };
+    std::vector<Check> cs;
+    cs.push_back ({ "held", "Held sub never fades", "E1 then A1 held 8 s each (Sine Sub). The level must stay constant while held and stop cleanly on release, no click.", "",
+                    xt::renderPhrase (pp ("Sine Sub"), { { 0.0, 8.0, 28, 0.9f }, { 8.5, 16.5, 33, 0.9f } }, sr, 17.5).l });
+    cs.push_back ({ "slides", "808 slides", "Overlapping notes glide (Glide 808). Slides should be smooth, land in tune, no restrike or click.", "",
+                    xt::renderPhrase (pp ("Glide 808"), { { 0.0, 0.9, 28, 0.9f }, { 0.7, 1.7, 35, 0.9f }, { 1.5, 2.4, 31, 0.9f }, { 2.2, 4.0, 40, 0.9f } }, sr, 5.0).l });
+    { std::vector<xt::Note> n; for (int i = 0; i < 16; ++i) n.push_back ({ i * 0.15, i * 0.15 + 0.15, i % 4 == 3 ? 31 : 28, i % 2 ? 0.7f : 1.0f });
+      cs.push_back ({ "repeats", "Fast repeats and chokes", "16th-note 808s, note-off and next note-on on the same sample (Short Punch 808). Listen for clicks, flams or level jumps.", "", xt::renderPhrase (pp ("Short Punch 808"), n, sr, 3.0).l }); }
+    { std::vector<float> x;
+      for (float d : { 0.0f, 12.0f, 24.0f, 36.0f }) { Patch p = pp ("Crunch 808"); p.vt.driveDb = d; p.vt.levelDb = 0; const auto y = xt::renderPhrase (p, { { 0.0, 1.2, 28, 1.0f } }, sr, 1.5).l; x.insert (x.end(), y.begin(), y.end()); }
+      cs.push_back ({ "drivesweep", "Drive keeps the sub", "E1 808 four times: drive 0, 12, 24, 36 dB. The deep fundamental should stay equally heavy while grit is added on top.", "", x }); }
+    { std::vector<xt::Note> n; int t = 0; for (int note : { 23, 26, 28, 31, 33, 35, 38, 40 }) n.push_back ({ t++ * 0.6, t * 0.6 - 0.1, note, 0.9f });
+      cs.push_back ({ "range", "Low range evenness", "Clean 808 from B0 up to E2. Notes should feel even in weight; none should vanish or boom.", "", xt::renderPhrase (pp ("Clean 808"), n, sr, 5.8).l }); }
+    cs.push_back ({ "phone", "Small-speaker translation", "Play this on a phone or laptop speaker: Phone Growl 808 riff. The bass line should still be followable.", "", riffOf (pp ("Phone Growl 808")) });
+    { std::vector<xt::Note> n { { 0.0, 3.0, 28, 0.9f }, { 3.2, 6.0, 33, 0.9f } };
+      cs.push_back ({ "reese", "Detuned layer without low-end beating", "Reese Sub held notes. The top should move, the sub underneath should stay steady (no slow volume wobble).", "", xt::renderPhrase (pp ("Reese Sub"), n, sr, 6.5).l }); }
+    for (size_t i = 0; i < cs.size(); ++i)
+    {
+        cs[i].file = "checks/" + cs[i].id + ".wav";
+        writeWav16 ((root / cs[i].file).string(), cs[i].x, sr, 5000u + (uint32_t) i);
+        js << " {\"id\":\"" << cs[i].id << "\",\"title\":\"" << jesc (cs[i].title) << "\",\"listen\":\"" << jesc (cs[i].listen) << "\",\"file\":\"" << cs[i].file << "\"}" << (i + 1 < cs.size() ? ",\n" : "\n");
+    }
+    js << "]\n}\n";
+    std::ofstream (root / "manifest.json") << js.str();
+    std::printf ("wrote listening test to %s (%zu pairs, %d preset clips, %zu checks)\n", dir, pairs.size(), k, cs.size());
+    return 0;
+}
+
 // ------------------------------------------------------------------------------------------------ --golden
 // Regression pack: every factory preset on the reference riff plus held E1 / A2 notes (48 kHz, block 256, 32-bit float).
 // CSV: FNV-1a 64 hash of the float samples (bit-exact identity), peak, short-term max, early (0-50 ms) peak,
@@ -414,6 +537,7 @@ int main (int argc, char** argv)
     if (argc > 1 && std::string (argv[1]) == "--level") return level();
     if (argc > 1 && std::string (argv[1]) == "--character") return character();
     if (argc > 1 && std::string (argv[1]) == "--alias") return alias();
+    if (argc > 2 && std::string (argv[1]) == "--listentest") return listenTest (argv[2]);
     if (argc > 2 && std::string (argv[1]) == "--listen") return listen (argv[2], argc > 3 && std::string (argv[3]) == "subset");
     if (argc > 1 && std::string (argv[1]) == "--golden") return golden (argc > 2 ? argv[2] : nullptr);
     if (argc > 1 && std::string (argv[1]) == "--crossover") return crossover();

@@ -19,3 +19,4 @@ design/installer/*.blend1
 audio_tests/scme_compare/*.wav
 design/installer/_render/
 build-*/
+docs/listening_test/**/*.wav

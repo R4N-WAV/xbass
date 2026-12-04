@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>X 0.4.0 Listening Test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a studio listening session, careful and quiet
+   IDEA the X unit's smoked-glass amber readout and keyed transport, used as a session score sheet
+   PICTURE the live A/B transport: riff waveform drawn large with the playhead, two big keys that switch in sync
+   COLOUR enamel cream ground / smoked brown-black at night, amber readout, teal and coral keys from the chassis
+   TYPE Chakra Petch for readouts and titles + IBM Plex Sans for text
+   LAYOUT tabs on one line; transport full width on top of each view; questions in one calm column; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ece6d8,#14110d);--panel:light-dark(#f7f3ea,#1d1914);--ink:light-dark(#1c1813,#ede6d6);--soft:light-dark(#5d554a,#a99f8e);--rule:light-dark(#cfc6b4,#362f26);--glass:#17130e;--amber:#f4a940;--amberDim:#9a6a2a;--a:#4fae9b;--b:#e0634a;--accent:light-dark(#a85c00,#f4a940)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1040px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,16px) 64px}
+h1{font:600 clamp(30px,4.4vw,44px)/1.05 "Chakra Petch",sans-serif;letter-spacing:-.02em;margin:0 0 6px;text-wrap:balance}
+h2{font:600 24px/1.15 "Chakra Petch",sans-serif;margin:0 0 4px}
+p{margin:0 0 10px;max-width:68ch}
+.lead{color:var(--soft)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end;margin-bottom:18px}
+.meter{background:var(--glass);color:var(--amber);font:600 15px/1.2 "Chakra Petch",sans-serif;border-radius:8px;padding:10px 14px;white-space:nowrap;box-shadow:inset 0 2px 8px #000a}
+.meter b{font-size:26px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}
+nav a{flex:none;text-decoration:none;color:var(--ink);border:1px solid var(--rule);background:var(--panel);border-radius:6px;padding:10px 14px;font:500 15px "Chakra Petch",sans-serif;min-height:44px;display:flex;align-items:center;gap:8px}
+nav a[aria-current=page]{background:var(--glass);color:var(--amber);border-color:var(--glass)}
+nav small{font:500 13px "IBM Plex Sans";opacity:.75}
+.deck{background:var(--glass);border-radius:12px;padding:14px;color:var(--amber);box-shadow:0 1px 0 #fff3 inset,0 8px 24px #0004;margin-bottom:20px}
+.deckhead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;font:600 15px "Chakra Petch",sans-serif;margin-bottom:8px}
+.deckhead span:last-child{color:var(--amberDim)}
+.fig{position:relative;height:150px}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.keys{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin-top:12px}
+.key{min-height:56px;border:0;border-radius:8px;font:600 20px "Chakra Petch",sans-serif;color:#14110d;cursor:pointer;box-shadow:0 4px 0 #0007;transition:transform .05s}
+.key:active,.key.on{transform:translateY(3px);box-shadow:0 1px 0 #0007}
+.key.on{outline:3px solid var(--amber);outline-offset:2px}
+.ka{background:var(--a)}.kb{background:var(--b)}.ks{background:#d8d2c4;padding:0 18px;font-size:16px}
+.hint{color:var(--amberDim);font-size:13px;margin-top:8px}
+.card{background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:16px;margin-bottom:14px}
+.card.cur{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
+.qh{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.qn{font:600 15px "Chakra Petch",sans-serif;color:var(--accent);white-space:nowrap}
+.scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:10px 0 8px}
+.scale button,.chip,.pf button,.stars button,.btn{min-height:44px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:6px;font:500 14px "IBM Plex Sans";cursor:pointer;padding:6px 8px}
+.scale button[aria-pressed=true],.pf button[aria-pressed=true],.stars button[aria-pressed=true],.chip[aria-pressed=true]{background:var(--glass);color:var(--amber);border-color:var(--glass)}
+button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+textarea{width:100%;min-height:44px;font:16px "IBM Plex Sans";color:var(--ink);background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:8px}
+.reveal{margin-top:8px;font-size:14px;color:var(--soft)}
+.reveal b{color:var(--ink)}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start}
+.play{width:48px;height:48px;border-radius:50%;border:0;background:var(--glass);color:var(--amber);font-size:18px;cursor:pointer}
+.play.on{background:var(--amber);color:var(--glass)}
+.meta{font-size:13px;color:var(--soft)}
+.stars,.pf{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.stars button{width:44px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.chip{min-height:36px;font-size:13px;border-radius:18px;padding:4px 12px}
+.cat{font:600 18px "Chakra Petch",sans-serif;margin:22px 0 8px;color:var(--accent)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px}
+pre{background:var(--glass);color:var(--amber);border-radius:8px;padding:14px;overflow-x:auto;font:13px/1.5 ui-monospace,monospace;max-height:420px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.btn.main{background:var(--glass);color:var(--amber);border-color:var(--glass);font-weight:600}
+ol.how{padding-left:20px;margin:0 0 10px}ol.how li{margin-bottom:4px}
+.note{font-size:13px;color:var(--soft)}
+.err{color:var(--b);font-size:14px}
+@media(max-width:600px){.top{grid-template-columns:1fr}.keys{grid-template-columns:1fr 1fr}.ks{grid-column:1/-1}.scale{grid-template-columns:1fr 1fr}.scale button:nth-child(3){grid-column:1/-1;order:-1}}
+@media(prefers-reduced-motion:reduce){.key{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>X 0.4.0 listening test</h1>
+      <p class="lead">About 30 minutes. Your answers decide which 0.4.0 choices stay. Nothing is sent anywhere: when you finish, copy the results and paste them into the chat.</p>
+    </div>
+    <div class="meter" aria-live="polite">answered <b id="done">0</b> / <span id="total">0</span></div>
+  </div>
+  <nav id="nav">
+    <a href="#setup">Setup</a>
+    <a href="#pairs">1 Blind pairs <small id="nPairs"></small></a>
+    <a href="#presets">2 Presets <small id="nPresets"></small></a>
+    <a href="#checks">3 Behaviour <small id="nChecks"></small></a>
+    <a href="#results">Results</a>
+  </nav>
+
+  <section class="deck" aria-label="Player">
+    <div class="deckhead"><span id="nowTitle">Nothing playing</span><span id="nowTime">0.0 s</span></div>
+    <div class="fig"><canvas id="wave" aria-label="Waveform of the clip, click to jump"></canvas></div>
+    <div class="keys" id="abKeys" hidden>
+      <button class="key ka" id="keyA">A</button>
+      <button class="key kb" id="keyB">B</button>
+      <button class="key ks" id="keyStop">Stop</button>
+    </div>
+    <div class="hint" id="hint">Choose a question below. Keys: A, B, space to stop.</div>
+  </section>
+
+  <main id="views">
+    <section id="v-setup">
+      <h2>Before you start</h2>
+      <ol class="how">
+        <li>Use headphones or monitors that reproduce 40 Hz. The lowest note in these clips is E1 (41 Hz), some go to B0 (31 Hz). Laptop speakers are only for the "small speaker" check.</li>
+        <li>Play the reference below and set a comfortable, fairly loud level. Then leave the volume alone.</li>
+        <li>Blind pairs are level-matched and the sides are shuffled for you. Switch A and B while they loop; they stay in sync. Answer what you hear, not what you expect. "No difference" is a valid answer.</li>
+        <li>Preset clips play at their shipped level, so loudness differences there are part of what you judge.</li>
+      </ol>
+      <div class="card"><div class="row"><button class="play" data-file="presets/foundation.wav" data-title="Reference: Foundation (0.3.1 string)" aria-label="Play reference">&#9654;</button>
+        <div><b>Level reference</b><div class="meta">Foundation, the 0.3.1 default sound, on the test riff. Set your volume here.</div></div></div></div>
+      <p class="note" id="riffInfo"></p>
+      <p><a class="btn main" href="#pairs" style="display:inline-flex;align-items:center;text-decoration:none">Start with the blind pairs</a></p>
+    </section>
+    <section id="v-pairs" hidden><h2>1 Blind pairs</h2><p class="lead">Each pair differs in one design decision. Which one is better? Identities are shown once you answer.</p><div id="pairList"></div></section>
+    <section id="v-presets" hidden><h2>2 Presets</h2><p class="lead">Rate each sound as a bass you would use. Tick anything that is wrong. Three 0.3.1 string presets are included as anchors.</p><div id="presetList"></div></section>
+    <section id="v-checks" hidden><h2>3 Behaviour checks</h2><p class="lead">Each clip tests one promise of the engine. Pass, fail or unsure, with a note if anything sounds off.</p><div id="checkList" class="grid2"></div></section>
+    <section id="v-results" hidden>
+      <h2>Results</h2>
+      <p class="lead">Copy this and paste it into the chat. It includes what each blind side really was.</p>
+      <div class="actions"><button class="btn main" id="copy">Copy results</button><button class="btn" id="reset">Clear all answers</button><span id="copyMsg" class="note" aria-live="polite"></span></div>
+      <pre id="out"></pre>
+    </section>
+  </main>
+  <p class="err" id="err" hidden></p>
+</div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const FLAGS = ["thin low end", "boomy", "harsh top", "clicks", "too quiet", "too loud", "sounds like another preset", "great"];
+const SCALE = ["A much better", "A slightly better", "No difference", "B slightly better", "B much better"];
+let M = null, S = { seed: 0, ab: {}, pr: {}, ck: {} };
+try { const d = JSON.parse(localStorage.getItem("x040lt") || "null"); if (d) S = Object.assign(S, d); } catch (e) {}
+if (!S.seed) S.seed = 1 + Math.floor(Math.random() * 2147483646);
+const save = () => { try { localStorage.setItem("x040lt", JSON.stringify(S)); } catch (e) {} render(); };
+window.claude?.hot?.snapshot?.(() => S);
+const swapped = i => { let s = (S.seed + i * 7919) % 2147483647; for (let k = 0; k < 3; k++) s = s * 16807 % 2147483647; return s % 2 === 1; };
+
+/* ---------- audio ---------- */
+let ctx = null, srcs = [], gains = [], t0 = 0, cur = null, raf = 0;
+const cache = new Map();
+const audio = () => { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); return ctx; };
+const load = f => { if (!cache.has(f)) cache.set(f, fetch(f).then(r => { if (!r.ok) throw new Error(f + " " + r.status); return r.arrayBuffer(); }).then(b => audio().decodeAudioData(b))); return cache.get(f); };
+function stop() { srcs.forEach(s => { try { s.stop(); } catch (e) {} }); srcs = []; gains = []; cur = null; cancelAnimationFrame(raf); document.querySelectorAll(".play.on").forEach(b => { b.classList.remove("on"); b.innerHTML = "&#9654;"; }); $("#keyA").classList.remove("on"); $("#keyB").classList.remove("on"); draw(); }
+async function play(files, title, opts = {}) {
+  const c = audio(); stop();
+  $("#nowTitle").textContent = "Loading " + title + " ...";
+  let bufs;
+  try { bufs = await Promise.all(files.map(load)); } catch (e) { $("#nowTitle").textContent = "Could not load audio: " + e.message; return; }
+  const at = c.currentTime + 0.05, off = Math.max(0, Math.min(opts.offset || 0, bufs[0].duration - 0.01));
+  bufs.forEach((b, i) => {
+    const s = c.createBufferSource(), g = c.createGain();
+    s.buffer = b; s.loop = !!opts.loop; g.gain.value = i === (opts.side || 0) ? 1 : 0;
+    s.connect(g).connect(c.destination); s.start(at, off); srcs.push(s); gains.push(g);
+    if (!opts.loop) s.onended = () => { if (srcs[0] === s) stop(); };
+  });
+  t0 = at - off; cur = { bufs, title, side: opts.side || 0, loop: !!opts.loop, files, opts };
+  $("#nowTitle").textContent = title;
+  if (opts.btn) { opts.btn.classList.add("on"); opts.btn.innerHTML = "&#9632;"; }
+  markKeys(); tick();
+}
+function side(i) { if (!cur || cur.bufs.length < 2) return; cur.side = i; const now = audio().currentTime; gains.forEach((g, k) => g.gain.setTargetAtTime(k === i ? 1 : 0, now, 0.003)); markKeys(); }
+function markKeys() { $("#keyA").classList.toggle("on", !!cur && cur.bufs.length > 1 && cur.side === 0); $("#keyB").classList.toggle("on", !!cur && cur.bufs.length > 1 && cur.side === 1); }
+function pos() { if (!cur) return 0; const d = cur.bufs[0].duration, t = audio().currentTime - t0; return cur.loop ? ((t % d) + d) % d : Math.min(t, d); }
+function tick() { draw(); $("#nowTime").textContent = pos().toFixed(1) + " s"; raf = requestAnimationFrame(tick); }
+const cv = $("#wave");
+function draw() {
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const cs = getComputedStyle(document.documentElement), amber = cs.getPropertyValue("--amber").trim(), dim = cs.getPropertyValue("--amberDim").trim();
+  g.strokeStyle = dim; g.globalAlpha = .5; g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke(); g.globalAlpha = 1;
+  if (!cur) return;
+  const b = cur.bufs[cur.side] || cur.bufs[0], d = b.getChannelData(0), n = d.length, step = n / W, p = pos() / b.duration;
+  for (let x = 0; x < W; x++) {
+    let mn = 0, mx = 0; const a = Math.floor(x * step), e = Math.min(n, Math.floor((x + 1) * step));
+    for (let i = a; i < e; i += 4) { const v = d[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    g.fillStyle = x / W < p ? amber : dim; g.fillRect(x, H / 2 - mx * H * 1.3, 1, Math.max(1, (mx - mn) * H * 1.3));
+  }
+  g.fillStyle = amber; g.fillRect(p * W, 0, 2, H);
+}
+new ResizeObserver(draw).observe(cv);
+cv.addEventListener("click", e => { if (!cur) return; const r = cv.getBoundingClientRect(); const s = cur.side; play(cur.files, cur.title, Object.assign({}, cur.opts, { offset: (e.clientX - r.left) / r.width * cur.bufs[0].duration, side: s })); });
+$("#keyA").onclick = () => side(0); $("#keyB").onclick = () => side(1); $("#keyStop").onclick = stop;
+document.addEventListener("keydown", e => {
+  if (e.target.closest("textarea")) return;
+  if (e.key === "a" || e.key === "A") side(0); else if (e.key === "b" || e.key === "B") side(1); else if (e.key === " " && cur) { e.preventDefault(); stop(); }
+});
+
+/* ---------- views ---------- */
+const views = ["setup", "pairs", "presets", "checks", "results"];
+function route() {
+  const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : "setup";
+  views.forEach(x => { $("#v-" + x).hidden = x !== v; });
+  document.querySelectorAll("nav a").forEach(a => { if (a.getAttribute("href") === "#" + v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  $("#abKeys").hidden = v !== "pairs";
+  if (v === "results") writeOut();
+}
+addEventListener("hashchange", route);
+
+function render() {
+  if (!M) return;
+  const nAb = M.ab.filter((q, i) => S.ab[i]?.v != null).length, nPr = M.presets.filter(p => S.pr[p.name]?.r).length, nCk = M.checks.filter(c => S.ck[c.id]?.v).length;
+  $("#done").textContent = nAb + nPr + nCk; $("#total").textContent = M.ab.length + M.presets.length + M.checks.length;
+  $("#nPairs").textContent = nAb + "/" + M.ab.length; $("#nPresets").textContent = nPr + "/" + M.presets.length; $("#nChecks").textContent = nCk + "/" + M.checks.length;
+  document.querySelectorAll("[data-ab]").forEach(el => {
+    const i = +el.dataset.ab, a = S.ab[i] || {}, q = M.ab[i], sw = swapped(i);
+    el.querySelectorAll(".scale button").forEach((b, k) => b.setAttribute("aria-pressed", a.v === k));
+    const r = el.querySelector(".reveal");
+    r.innerHTML = a.v == null ? "Answer to see what A and B were." : "A was <b>" + esc(q.labels[sw ? 1 : 0]) + "</b>; B was <b>" + esc(q.labels[sw ? 0 : 1]) + "</b>. Decision: " + esc(q.decision) + ".";
+  });
+  document.querySelectorAll("[data-pr]").forEach(el => {
+    const p = S.pr[el.dataset.pr] || {};
+    el.querySelectorAll(".stars button").forEach((b, k) => b.setAttribute("aria-pressed", (p.r || 0) === k + 1));
+    el.querySelectorAll(".chip").forEach(b => b.setAttribute("aria-pressed", !!(p.f || []).includes(b.dataset.f)));
+  });
+  document.querySelectorAll("[data-ck]").forEach(el => {
+    const c = S.ck[el.dataset.ck] || {};
+    el.querySelectorAll(".pf button").forEach(b => b.setAttribute("aria-pressed", c.v === b.dataset.v));
+  });
+}
+
+function build() {
+  $("#riffInfo").textContent = "Test riff: " + M.riff + ". Engine build: " + M.build + ".";
+  $("#pairList").innerHTML = M.ab.map((q, i) => `
+    <div class="card" data-ab="${i}">
+      <div class="qh"><span class="qn">Pair ${i + 1} of ${M.ab.length}</span><button class="btn main" data-listen="${i}">Listen to this pair</button></div>
+      <p style="margin-top:8px"><b>${esc(q.question)}</b></p>
+      <div class="scale" role="group" aria-label="Preference">${SCALE.map((t, k) => `<button data-k="${k}">${t}</button>`).join("")}</div>
+      <textarea placeholder="What did you hear? (optional)" data-note="ab" data-i="${i}">${esc(S.ab[i]?.n || "")}</textarea>
+      <div class="reveal"></div>
+    </div>`).join("");
+  let lastCat = "";
+  $("#presetList").innerHTML = M.presets.map(p => {
+    const head = p.cat !== lastCat ? `<div class="cat">${esc(p.cat)}</div>` : ""; lastCat = p.cat;
+    return head + `<div class="card" data-pr="${esc(p.name)}"><div class="row">
+      <button class="play" data-file="${esc(p.file)}" data-title="${esc(p.name)}" aria-label="Play ${esc(p.name)}">&#9654;</button>
+      <div><b>${esc(p.name)}</b> <span class="meta">${esc(p.desc)}. Riff peak ${p.peakDb.toFixed(1)} dBFS.</span>
+        <div class="stars" role="group" aria-label="Rating 1 to 5">${[1, 2, 3, 4, 5].map(k => `<button data-r="${k}" aria-label="${k} of 5">${k}</button>`).join("")}</div>
+        <div class="chips">${FLAGS.map(f => `<button class="chip" data-f="${f}">${f}</button>`).join("")}</div>
+        <textarea placeholder="Notes (optional)" data-note="pr" data-i="${esc(p.name)}">${esc(S.pr[p.name]?.n || "")}</textarea>
+      </div></div></div>`;
+  }).join("");
+  $("#checkList").innerHTML = M.checks.map(c => `
+    <div class="card" data-ck="${esc(c.id)}"><div class="row">
+      <button class="play" data-file="${esc(c.file)}" data-title="${esc(c.title)}" aria-label="Play ${esc(c.title)}">&#9654;</button>
+      <div><b>${esc(c.title)}</b><p class="meta">${esc(c.listen)}</p>
+        <div class="pf">${["pass", "unsure", "fail"].map(v => `<button data-v="${v}">${v}</button>`).join("")}</div>
+        <textarea placeholder="What went wrong, where? (optional)" data-note="ck" data-i="${esc(c.id)}">${esc(S.ck[c.id]?.n || "")}</textarea>
+      </div></div></div>`).join("");
+  render();
+}
+
+document.addEventListener("click", e => {
+  const pb = e.target.closest(".play");
+  if (pb) { if (pb.classList.contains("on")) stop(); else play([pb.dataset.file], pb.dataset.title, { btn: pb }); return; }
+  const li = e.target.closest("[data-listen]");
+  if (li) {
+    const i = +li.dataset.listen, q = M.ab[i], f = swapped(i) ? [q.files[1], q.files[0]] : q.files;
+    document.querySelectorAll("[data-ab]").forEach(c => c.classList.toggle("cur", +c.dataset.ab === i));
+    play(f, "Pair " + (i + 1) + ": switch A / B", { loop: true, side: 0 }); $("#hint").textContent = "Pair " + (i + 1) + " loops. Switch with the A and B keys (or keys A / B); they stay in sync."; return;
+  }
+  const sb = e.target.closest(".scale button");
+  if (sb) { const i = +sb.closest("[data-ab]").dataset.ab; S.ab[i] = Object.assign(S.ab[i] || {}, { v: +sb.dataset.k }); save(); return; }
+  const st = e.target.closest(".stars button");
+  if (st) { const n = st.closest("[data-pr]").dataset.pr; S.pr[n] = Object.assign(S.pr[n] || {}, { r: +st.dataset.r }); save(); return; }
+  const ch = e.target.closest(".chip");
+  if (ch) { const n = ch.closest("[data-pr]").dataset.pr, p = S.pr[n] = S.pr[n] || {}; p.f = p.f || []; const f = ch.dataset.f; p.f = p.f.includes(f) ? p.f.filter(x => x !== f) : p.f.concat(f); save(); return; }
+  const pf = e.target.closest(".pf button");
+  if (pf) { const id = pf.closest("[data-ck]").dataset.ck; S.ck[id] = Object.assign(S.ck[id] || {}, { v: pf.dataset.v }); save(); }
+});
+document.addEventListener("input", e => {
+  const t = e.target; if (!t.dataset.note) return;
+  const box = { ab: S.ab, pr: S.pr, ck: S.ck }[t.dataset.note]; const k = t.dataset.note === "ab" ? +t.dataset.i : t.dataset.i;
+  box[k] = Object.assign(box[k] || {}, { n: t.value }); try { localStorage.setItem("x040lt", JSON.stringify(S)); } catch (er) {}
+});
+
+function writeOut() {
+  if (!M) return;
+  const L = ["X 0.4.0 listening test results (" + new Date().toLocaleDateString() + ", build " + M.build + ")", "", "BLIND PAIRS (score -2 = first label much better ... +2 = second label much better)"];
+  M.ab.forEach((q, i) => {
+    const a = S.ab[i]; if (!a || a.v == null) { L.push((i + 1) + ". " + q.id + ": not answered"); return; }
+    const sc = (a.v - 2) * (swapped(i) ? -1 : 1);
+    L.push((i + 1) + ". " + q.id + " [" + q.decision + "]: " + SCALE[a.v] + " -> score " + (sc > 0 ? "+" : "") + sc + " (" + q.labels[0] + " vs " + q.labels[1] + ")" + (a.n ? " | " + a.n : ""));
+  });
+  L.push("", "PRESETS (rating 1-5, flags, notes)");
+  M.presets.forEach(p => { const r = S.pr[p.name]; if (r && (r.r || (r.f || []).length || r.n)) L.push(p.cat + " / " + p.name + ": " + (r.r || "-") + (r.f && r.f.length ? " [" + r.f.join(", ") + "]" : "") + (r.n ? " | " + r.n : "")); });
+  L.push("", "BEHAVIOUR CHECKS");
+  M.checks.forEach(c => { const r = S.ck[c.id]; L.push(c.id + ": " + (r?.v || "not answered") + (r?.n ? " | " + r.n : "")); });
+  $("#out").textContent = L.join("\n");
+}
+$("#copy").onclick = async () => { writeOut(); try { await navigator.clipboard.writeText($("#out").textContent); $("#copyMsg").textContent = "Copied. Paste it into the chat."; } catch (e) { $("#copyMsg").textContent = "Copy was blocked: select the text below and copy it."; } };
+$("#reset").onclick = () => {
+  const m = $("#copyMsg");
+  if (m.dataset.arm !== "1") { m.dataset.arm = "1"; m.textContent = "Press again to clear every answer."; setTimeout(() => { m.dataset.arm = ""; m.textContent = ""; }, 4000); return; }
+  S = { seed: S.seed, ab: {}, pr: {}, ck: {} }; m.dataset.arm = ""; m.textContent = "Cleared."; build(); writeOut(); save();
+};
+
+fetch("manifest.json").then(r => { if (!r.ok) throw new Error("manifest " + r.status); return r.json(); })
+  .then(m => { M = m; build(); route(); })
+  .catch(e => { const x = $("#err"); x.hidden = false; x.textContent = "Could not load the test material: " + e.message; });
+route();
+}
+</script>
+</body>
+</html>
