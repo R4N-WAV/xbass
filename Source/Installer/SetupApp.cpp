@@ -20,65 +20,67 @@ namespace
 {
 constexpr int W = 900, H = 560;
 
+// The chassis is a Blender render of the same physical unit as the plugin (design/installer/installer_unit.py):
+// worn enamel, a smoked-glass SETUP SEQUENCE window, a printed card in a steel holder, three bakelite keys.
+// Everything below draws the live layer onto it at the rectangles used by that scene.
+namespace pal
+{
+    const juce::Colour ink { 0xff24221F }, inkSoft { 0xff5D574E }, card { 0xffECE6D3 }, amber { 0xffF0A43A }, amberDim { 0xff7A5022 },
+                       glass { 0xff0E0D0B }, red { 0xffB8402F }, green { 0xff2E6D50 }, keyInk { 0xffF1EDE0 }, band { 0xffC2BCAF };
+}
+constexpr float X0 = 328.0f, CW = 500.0f;   // page content column, on the printed card (card inner 308..848 x 48..448)
+
 struct Look
 {
     Look()
     {
-        slabTf = juce::Typeface::createSystemTypefaceFor (InstallerData::AlfaSlabOneRegular_ttf, InstallerData::AlfaSlabOneRegular_ttfSize);
-        semiTf = juce::Typeface::createSystemTypefaceFor (InstallerData::IBMPlexMonoSemiBold_ttf, InstallerData::IBMPlexMonoSemiBold_ttfSize);
-        boldTf = juce::Typeface::createSystemTypefaceFor (InstallerData::IBMPlexMonoBold_ttf, InstallerData::IBMPlexMonoBold_ttfSize);
-        medTf  = juce::Typeface::createSystemTypefaceFor (InstallerData::IBMPlexMonoMedium_ttf, InstallerData::IBMPlexMonoMedium_ttfSize);
+        regTf  = juce::Typeface::createSystemTypefaceFor (InstallerData::XPantographRegular_ttf, InstallerData::XPantographRegular_ttfSize);
+        boldTf = juce::Typeface::createSystemTypefaceFor (InstallerData::XPantographBold_ttf, InstallerData::XPantographBold_ttfSize);
         bg = juce::ImageFileFormat::loadFrom (InstallerData::bg_up_jpg, InstallerData::bg_up_jpgSize);
         const auto down = juce::ImageFileFormat::loadFrom (InstallerData::bg_down_jpg, InstallerData::bg_down_jpgSize);
         for (int i = 0; i < 3; ++i)
-            if (down.isValid()) keyDown[(size_t) i] = down.getClippedImage (keyRect (i) * 2).createCopy();
+            if (down.isValid()) keyDown[(size_t) i] = down.getClippedImage (keyRect (i).expanded (4) * 2).createCopy();
     }
-    juce::Font slab (float px) const { return juce::Font (juce::FontOptions (slabTf).withPointHeight (px)); }
-    juce::Font mono (float px, int w = 1) const { return juce::Font (juce::FontOptions (w == 0 ? medTf : w == 1 ? semiTf : boldTf).withPointHeight (px)); }
-    static juce::Rectangle<int> keyRect (int i) { const int xs[3] = { 312, 596, 748 }; return { xs[i], 488, 140, 52 }; }   // CANCEL, BACK, NEXT
+    juce::Font font (float px, bool bold) const { return juce::Font (juce::FontOptions (bold ? boldTf : regTf).withPointHeight (px)); }
+    juce::Font slab (float px) const { return font (px, true); }
+    juce::Font mono (float px, int w = 1) const { return font (px, w >= 1); }
+    static juce::Rectangle<int> keyRect (int i) { const int xs[3] = { 300, 560, 716 }; return { xs[i], 488, 136, 46 }; }   // CANCEL, BACK, NEXT
 
-    juce::Typeface::Ptr slabTf, semiTf, boldTf, medTf;
+    juce::Typeface::Ptr regTf, boldTf;
     juce::Image bg;
     std::array<juce::Image, 3> keyDown;
 };
 
-void label (juce::Graphics& g, const Look& lk, const juce::String& t, juce::Rectangle<float> r, juce::Colour c = col::inkDark,
+void label (juce::Graphics& g, const Look& lk, const juce::String& t, juce::Rectangle<float> r, juce::Colour c = pal::ink,
             float px = 10.0f, juce::Justification j = juce::Justification::centredLeft)
 {
     g.setColour (c);
-    g.setFont (lk.mono (px, 2).withExtraKerningFactor (0.2f));
+    g.setFont (lk.font (px, true).withExtraKerningFactor (0.18f));
     g.drawText (t, r, j, false);
 }
 
-void trefoil (juce::Graphics& g, juce::Point<float> c, float size, juce::Colour colour)
+// amber readout behind smoked glass (same as the plugin's readout windows)
+void amberText (juce::Graphics& g, const juce::String& t, juce::Rectangle<float> r, const juce::Font& f, juce::Colour c,
+                juce::Justification j = juce::Justification::centredLeft)
 {
-    const float r = size * 0.5f;
-    g.setColour (colour);
-    g.drawEllipse (juce::Rectangle<float> (r * 2, r * 2).withCentre (c), juce::jmax (1.0f, size * 0.07f));
-    for (int i = 0; i < 3; ++i)
-    {
-        juce::Path p;
-        const float s = juce::degreesToRadians (-30.0f + 120.0f * (float) i);
-        p.addPieSegment (juce::Rectangle<float> (r * 1.64f, r * 1.64f).withCentre (c), s, s + juce::MathConstants<float>::pi / 3.0f, 0.0f);
-        g.fillPath (p);
-    }
-    g.fillEllipse (juce::Rectangle<float> (r * 0.4f, r * 0.4f).withCentre (c));
+    g.setFont (f);
+    g.setColour (c.withAlpha (0.18f));
+    for (auto d : { juce::Point<float> (-1, 0), { 1, 0 }, { 0, -1 }, { 0, 1 } }) g.drawText (t, r.translated (d.x, d.y), j, false);
+    g.setColour (c); g.drawText (t, r, j, false);
 }
 
 void counter (juce::Graphics& g, const Look& lk, juce::Rectangle<float> r, const juce::String& text, float px)
 {
-    g.setColour (col::counter); g.fillRect (r);
-    g.setColour (juce::Colours::black); g.drawRect (r, 1.0f);
-    const int n = juce::jmax (1, text.length());
-    const float cw = (r.getWidth() - 8.0f) / (float) n;
-    g.setFont (lk.mono (px, 1));
-    for (int k = 0; k < n; ++k)
-    {
-        const float x = r.getX() + 4.0f + (float) k * cw;
-        if (k > 0) { g.setColour (juce::Colour (0xff2E2B27)); g.drawVerticalLine ((int) x, r.getY() + 3, r.getBottom() - 3); }
-        g.setColour (col::counterTxt);
-        g.drawText (juce::String::charToString (text[k]), juce::Rectangle<float> (x, r.getY(), cw, r.getHeight()), juce::Justification::centred, false);
-    }
+    g.setColour (juce::Colour (0xffB3B1AC)); g.fillRoundedRectangle (r.expanded (3), 4.0f);     // steel bezel
+    g.setColour (pal::glass); g.fillRoundedRectangle (r, 3.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.06f)); g.fillRoundedRectangle (r.withHeight (r.getHeight() * 0.45f), 3.0f);
+    amberText (g, text.trimEnd(), r.reduced (10, 0), lk.font (px, true).withExtraKerningFactor (0.08f), pal::amber);
+}
+
+void lampDot (juce::Graphics& g, juce::Point<float> c, float d, juce::Colour on)
+{
+    g.setColour (on.withAlpha (0.3f)); g.fillEllipse (juce::Rectangle<float> (d * 2.0f, d * 2.0f).withCentre (c));
+    g.setColour (on); g.fillEllipse (juce::Rectangle<float> (d, d).withCentre (c));
 }
 
 juce::String licenceText()
@@ -91,7 +93,8 @@ juce::String licenceText()
            "THIRD-PARTY COMPONENTS\n\n"
            "JUCE 9 - dual-licensed AGPLv3 / commercial JUCE licence (juce.com).\n"
            "Steinberg VST3 SDK 3.8 - MIT licence. VST is a trademark of Steinberg Media Technologies GmbH.\n"
-           "Alfa Slab One (JM Sole) and IBM Plex Mono (IBM) - SIL Open Font Licence 1.1.\n\n"
+           "Alfa Slab One (JM Sole) and IBM Plex Mono (IBM) - SIL Open Font Licence 1.1.\n"
+           "X Pantograph - R4N, made for X.\n\n"
            "WHAT SETUP DOES\n\n"
            "Copies X.vst3 (and optionally the X Standalone application) to the folder you choose. "
            "An existing X.vst3 is replaced. The previous build is kept as a backup outside the VST3 folders "
@@ -114,14 +117,14 @@ public:
         licenceBox.setReadOnly (true);
         licenceBox.setScrollbarsShown (true);
         licenceBox.setCaretVisible (false);
-        licenceBox.setFont (look.mono (11.0f, 0));
-        licenceBox.setColour (juce::TextEditor::backgroundColourId, col::paper);
-        licenceBox.setColour (juce::TextEditor::textColourId, col::inkDark);
-        licenceBox.setColour (juce::TextEditor::outlineColourId, col::ink);
-        licenceBox.setColour (juce::TextEditor::focusedOutlineColourId, col::ink);
+        licenceBox.setFont (look.font (12.0f, false));
+        licenceBox.setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xffF4EFE0));
+        licenceBox.setColour (juce::TextEditor::textColourId, pal::ink);
+        licenceBox.setColour (juce::TextEditor::outlineColourId, pal::inkSoft);
+        licenceBox.setColour (juce::TextEditor::focusedOutlineColourId, pal::inkSoft);
         licenceBox.setIndents (12, 10);
-        licenceBox.setColour (juce::ScrollBar::thumbColourId, col::ink);
-        licenceBox.getLookAndFeel().setColour (juce::ScrollBar::thumbColourId, col::ink);
+        licenceBox.setColour (juce::ScrollBar::thumbColourId, pal::inkSoft);
+        licenceBox.getLookAndFeel().setColour (juce::ScrollBar::thumbColourId, pal::inkSoft);
         licenceBox.setText (licenceText());
         addChildComponent (licenceBox);
 
@@ -177,14 +180,14 @@ public:
         if (look.bg.isValid() && (! cache.isValid() || cache.getWidth() != w))
             cache = w == look.bg.getWidth() ? look.bg : look.bg.rescaled (w, w * H / W, juce::Graphics::highResamplingQuality);
         if (cache.isValid()) g.drawImage (cache, juce::Rectangle<float> (0, 0, (float) W, (float) H));
-        else g.fillAll (col::paper);
+        else g.fillAll (pal::card);
 
         paintSteps (g);
         paintPage (g);
         paintKeys (g);
     }
 
-    void resized() override { licenceBox.setBounds (348, 112, 504, 276); }
+    void resized() override { licenceBox.setBounds ((int) X0, 120, (int) CW, 254); }
 
     void mouseDown (const juce::MouseEvent& e) override
     {
@@ -348,102 +351,111 @@ private:
                 refreshExisting();
                 setPage (done);
             }
-            repaint (320, 20, 560, 448);
+            repaint (40, 40, 820, 410);
         }
     }
 
     // ------------------------------------------------------------------ painting
     void paintSteps (juce::Graphics& g)
     {
+        // amber readout in the smoked-glass window (44,156,228,270): lit bar = current step, OK lamp = done
         const juce::StringArray steps = removeMode ? juce::StringArray { "REMOVE", "COMPLETE" }
                                                    : juce::StringArray { "WELCOME", "LICENCE", "DESTINATION", "COMPONENTS", "INSTALL", "COMPLETE" };
         const int cur = removeMode ? (page == done ? 1 : 0) : juce::jmin ((int) page, 5);
-        label (g, look, "SETUP SEQUENCE", { 36, 168, 240, 16 }, col::inkDark);
-        g.setColour (col::ink); g.fillRect (36.0f, 188.0f, 240.0f, 1.5f);
         for (int i = 0; i < steps.size(); ++i)
         {
-            const auto r = juce::Rectangle<float> (28, 198.0f + (float) i * 38.0f, 256, 32);
+            const auto r = juce::Rectangle<float> (52, 166.0f + (float) i * 40.0f, 212, 30);
             const bool active = i == cur, past = i < cur;
-            if (active) { g.setColour (col::ink); g.fillRect (r); }
-            else { g.setColour (col::rule); g.drawHorizontalLine ((int) r.getBottom() + 2, r.getX(), r.getRight()); }
-            g.setColour (active ? col::paper : past ? col::ink : col::inkSoft);
-            g.setFont (look.mono (13.0f, 2).withExtraKerningFactor (0.04f));
-            g.drawText ((i < 10 ? "0" : "") + juce::String (i) + "  " + steps[i], r.reduced (10, 0), juce::Justification::centredLeft, false);
-            if (past) trefoil (g, { r.getRight() - 18, r.getCentreY() }, 12.0f, col::ink);
+            const auto t = (i < 10 ? "0" : "") + juce::String (i) + "  " + steps[i];
+            if (active)
+            {
+                g.setColour (pal::amber.withAlpha (0.25f)); g.fillRect (r.expanded (2));
+                g.setColour (pal::amber); g.fillRect (r);
+                g.setColour (pal::glass); g.setFont (look.font (14.0f, true).withExtraKerningFactor (0.06f));
+                g.drawText (t, r.reduced (10, 0), juce::Justification::centredLeft, false);
+            }
+            else
+            {
+                amberText (g, t, r.reduced (10, 0), look.font (14.0f, past).withExtraKerningFactor (0.06f), past ? pal::amber : pal::amberDim);
+                if (past) lampDot (g, { r.getRight() - 12, r.getCentreY() }, 6.0f, pal::amber);
+            }
         }
-        label (g, look, "X SETUP  /  " + payloadVersion, { 36, 498, 240, 14 }, col::inkSoft, 9.0f);
-        for (int k = 0; k < 5; ++k) trefoil (g, { 44.0f + (float) k * 22.0f, 524.0f }, 12.0f, col::ink);
     }
 
     void header (juce::Graphics& g, const juce::String& title, const juce::String& file)
     {
-        g.setColour (col::inkDark);
-        g.setFont (look.slab (30.0f));
-        g.drawText (title, juce::Rectangle<float> (348, 34, 380, 44), juce::Justification::centredLeft, false);
-        label (g, look, file, { 600, 46, 252, 18 }, col::ink, 9.0f, juce::Justification::centredRight);
-        g.setColour (col::ink); g.fillRect (348.0f, 84.0f, 504.0f, 2.0f);
+        g.setColour (pal::ink);
+        g.setFont (look.font (28.0f, true).withExtraKerningFactor (0.04f));
+        g.drawText (title, juce::Rectangle<float> (X0, 60, 330, 40), juce::Justification::centredLeft, false);
+        label (g, look, file, { X0 + 250, 72, CW - 250, 16 }, pal::inkSoft, 9.5f, juce::Justification::centredRight);
+        g.setColour (pal::ink); g.fillRect (X0, 104.0f, CW, 1.5f);
+        g.fillRect (X0, 107.5f, CW, 0.6f);
     }
 
-    void body (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> r, float px = 12.0f, juce::Colour c = col::inkDark)
+    void body (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> r, float px = 13.0f, juce::Colour c = pal::ink)
     {
         g.setColour (c);
-        g.setFont (look.mono (px, 0));
+        g.setFont (look.font (px, false));
         g.drawFittedText (text, r.toNearestInt(), juce::Justification::topLeft, 20, 1.0f);
     }
 
-    // big option key (destination / component choice): square IBM key + lamp + two lines of text
+    // option key printed as a real enamel key on the card: shadow + cap + lamp, two lines of text
     void optionKey (juce::Graphics& g, juce::Rectangle<int> r, bool on, juce::Colour lampOn, const juce::String& title,
                     const juce::String& sub, std::function<void()> action, bool locked = false)
     {
         auto rf = r.toFloat();
-        if (! on) { g.setColour (juce::Colours::black.withAlpha (0.18f)); g.fillRect (rf.translated (0, 3)); }
-        g.setColour (on ? col::white : col::cream);
-        g.fillRect (rf.translated (0, on ? 2.0f : 0.0f));
-        g.setColour (juce::Colour (0xff8E897E)); g.drawRect (rf.translated (0, on ? 2.0f : 0.0f), 1.0f);
-        const auto lampC = juce::Point<float> (rf.getX() + 22, rf.getCentreY() + (on ? 2 : 0));
-        g.setColour (on ? lampOn : juce::Colour (0xff2A2724));
-        g.fillEllipse (juce::Rectangle<float> (10, 10).withCentre (lampC));
-        if (on) { g.setColour (lampOn.withAlpha (0.35f)); g.fillEllipse (juce::Rectangle<float> (22, 22).withCentre (lampC)); }
-        g.setColour (col::inkDark); g.setFont (look.mono (12.5f, 2).withExtraKerningFactor (0.06f));
-        g.drawText (title, rf.withTrimmedLeft (44).withHeight (rf.getHeight() * 0.5f).translated (0, on ? 6.0f : 4.0f), juce::Justification::centredLeft, false);
-        g.setColour (col::ink); g.setFont (look.mono (10.5f, 0));
-        g.drawText (sub, rf.withTrimmedLeft (44).withTrimmedTop (rf.getHeight() * 0.5f).translated (0, on ? -2.0f : -4.0f), juce::Justification::centredLeft, true);
-        if (locked) label (g, look, "REQUIRED", rf.withTrimmedRight (12).translated (0, on ? 2.0f : 0.0f), col::red, 9.0f, juce::Justification::centredRight);
+        const float dy = on ? 2.0f : 0.0f;
+        g.setColour (juce::Colours::black.withAlpha (on ? 0.12f : 0.22f)); g.fillRoundedRectangle (rf.translated (0, on ? 2.5f : 4.0f), 4.0f);
+        auto cap = rf.translated (0, dy);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (on ? 0xffFBF8EF : 0xffF3EEDF), cap.getX(), cap.getY(),
+                                                 juce::Colour (on ? 0xffE9E3D2 : 0xffDCD5C1), cap.getX(), cap.getBottom(), false));
+        g.fillRoundedRectangle (cap, 4.0f);
+        g.setColour (juce::Colour (0xff8E897E)); g.drawRoundedRectangle (cap, 4.0f, 1.0f);
+        const auto lampC = juce::Point<float> (cap.getX() + 22, cap.getCentreY());
+        g.setColour (juce::Colour (0xff9C9A95)); g.fillEllipse (juce::Rectangle<float> (16, 16).withCentre (lampC));
+        if (on) lampDot (g, lampC, 10.0f, lampOn);
+        else { g.setColour (juce::Colour (0xff2A2724)); g.fillEllipse (juce::Rectangle<float> (10, 10).withCentre (lampC)); }
+        g.setColour (pal::ink); g.setFont (look.font (13.5f, true).withExtraKerningFactor (0.06f));
+        g.drawText (title, cap.withTrimmedLeft (44).withHeight (cap.getHeight() * 0.5f).translated (0, 4.0f), juce::Justification::centredLeft, false);
+        g.setColour (pal::inkSoft); g.setFont (look.font (11.0f, false));
+        g.drawText (sub, cap.withTrimmedLeft (44).withTrimmedRight (12).withTrimmedTop (cap.getHeight() * 0.5f).translated (0, -3.0f), juce::Justification::centredLeft, true);
+        if (locked) label (g, look, "REQUIRED", cap.withTrimmedRight (12), pal::red, 9.5f, juce::Justification::centredRight);
         hits.push_back ({ r, std::move (action) });
     }
 
     void paintPage (juce::Graphics& g)
     {
         hits.clear();
+        const auto R = [] (float x, float y, float w, float h) { return juce::Rectangle<float> (x, y, w, h); };
         switch (page)
         {
             case welcome:
             {
-                header (g, "X SETUP", "FILE 00  /  PROJECT X");
-                body (g, "This setup installs X, a bass-first instrument, as a VST3 plugin for FL Studio and other VST3 hosts.",
-                      { 348, 104, 504, 60 }, 12.5f);
-                label (g, look, "BUILD", { 348, 186, 120, 14 });
-                counter (g, look, { 348, 204, 160, 30 }, payloadVersion.paddedRight (' ', 8).substring (0, 8), 15.0f);
-                label (g, look, "INSTALLED", { 540, 186, 160, 14 });
-                counter (g, look, { 540, 204, 160, 30 }, (existing.isEmpty() ? juce::String ("NONE") : existing).paddedRight (' ', 8).substring (0, 8), 15.0f);
+                header (g, "X SETUP", "FILE 00  /  R4N");
+                body (g, "This setup installs X, a bass-first instrument with the VANTA engine, as a VST3 plugin for FL Studio and other VST3 hosts.",
+                      R (X0, 120, CW, 44), 13.5f);
+                label (g, look, "BUILD", R (X0, 174, 120, 14));
+                counter (g, look, R (X0 + 3, 194, 150, 32), payloadVersion, 17.0f);
+                label (g, look, "INSTALLED", R (X0 + 190, 174, 160, 14));
+                counter (g, look, R (X0 + 193, 194, 150, 32), existing.isEmpty() ? juce::String ("NONE") : existing, 17.0f);
                 body (g, existing.isEmpty()
                           ? juce::String ("No previous installation was found in the default folder.")
                           : "An existing X.vst3 was found. It will be moved to a backup folder before the new build is copied.",
-                      { 348, 252, 504, 40 }, 11.0f, col::ink);
-                body (g, "Close FL Studio (or any host that has X loaded) before continuing.", { 348, 300, 504, 40 }, 11.0f, col::red);
+                      R (X0, 240, CW, 34), 12.0f, pal::inkSoft);
+                body (g, "Close FL Studio (or any host that has X loaded) before continuing.", R (X0, 280, CW, 20), 12.0f, pal::red);
                 const auto legacy = xs::InstallEngine::legacyMisplacedDir();
                 if (legacy != juce::File() && legacy.getChildFile ("X.vst3").exists())
                     body (g, "A copy of X was put in the wrong folder by an earlier setup (" + legacy.getFullPathName()
-                             + "). Installing for ALL USERS removes it.", { 348, 326, 504, 32 }, 10.5f, col::inkDark);
+                             + "). Installing for ALL USERS removes it.", R (X0, 304, CW, 30), 11.0f, pal::ink);
                 if (existing.isNotEmpty())
-                    optionKey (g, { 348, 360, 504, 60 }, false, col::red, "REMOVE X INSTEAD", "uninstall the existing build from " + opts.vst3Dir.getFileName(),
+                    optionKey (g, { (int) X0, 372, (int) CW, 56 }, false, pal::red, "REMOVE X INSTEAD", "uninstall the existing build from " + opts.vst3Dir.getFileName(),
                                [this] { removeMode = true; setPage (removeConfirm); });
                 break;
             }
             case licence:
             {
                 header (g, "LICENCE", "FILE 01  /  READ FIRST");
-                optionKey (g, { 348, 398, 504, 54 }, accepted, col::green, "I HAVE READ AND ACCEPT", "the terms and third-party notices above",
+                optionKey (g, { (int) X0, 384, (int) CW, 50 }, accepted, pal::green, "I HAVE READ AND ACCEPT", "the terms and third-party notices above",
                            [this] { accepted = ! accepted; });
                 break;
             }
@@ -451,32 +463,32 @@ private:
             {
                 header (g, "DESTINATION", "FILE 02  /  VST3 FOLDER");
                 const bool sys = opts.allUsers;
-                optionKey (g, { 348, 104, 504, 64 }, sys, col::lamp, "ALL USERS  (RECOMMENDED)",
+                optionKey (g, { (int) X0, 122, (int) CW, 58 }, sys, pal::amber, "ALL USERS  (RECOMMENDED)",
                            xs::InstallEngine::systemVst3Dir().getFullPathName(), [this] { setDestination (true); });
-                optionKey (g, { 348, 180, 504, 64 }, ! sys, col::lamp, "ONLY ME  (NO ADMINISTRATOR)",
+                optionKey (g, { (int) X0, 192, (int) CW, 58 }, ! sys, pal::amber, "ONLY ME  (NO ADMINISTRATOR)",
                            xs::InstallEngine::userVst3Dir().getFullPathName(), [this] { setDestination (false); });
                 body (g, sys ? "FL Studio scans this folder by default. Windows will ask for administrator permission during the copy."
                              : "Installs without administrator rights. Add this folder in FL Studio: Options > Manage plugins > Plugin search paths.",
-                      { 348, 262, 504, 48 }, 11.0f, col::ink);
-                label (g, look, "TARGET", { 348, 324, 120, 14 });
-                g.setColour (col::counter); g.fillRect (348.0f, 342.0f, 504.0f, 30.0f);
-                g.setColour (col::counterTxt); g.setFont (look.mono (11.5f, 1));
-                g.drawText (opts.vst3Dir.getChildFile ("X.vst3").getFullPathName(), juce::Rectangle<float> (358, 342, 488, 30), juce::Justification::centredLeft, true);
+                      R (X0, 264, CW, 36), 12.0f, pal::inkSoft);
+                label (g, look, "TARGET", R (X0, 310, 120, 14));
+                counter (g, look, R (X0 + 3, 330, CW - 6, 30), "", 12.0f);
+                amberText (g, opts.vst3Dir.getChildFile ("X.vst3").getFullPathName(), R (X0 + 13, 330, CW - 26, 30), look.font (12.0f, false), pal::amber);
                 if (existing.isNotEmpty())
-                    body (g, "X " + existing + " will be replaced by X " + xs::InstallEngine::payloadVersion() + ". A backup is kept outside the VST3 folders.", { 348, 384, 504, 30 }, 10.5f, col::ink);
+                    body (g, "X " + existing + " will be replaced by X " + xs::InstallEngine::payloadVersion() + ". A backup is kept outside the VST3 folders.",
+                          R (X0, 376, CW, 30), 11.5f, pal::inkSoft);
                 break;
             }
             case components:
             {
                 header (g, "COMPONENTS", "FILE 03  /  SELECT");
-                optionKey (g, { 348, 104, 504, 64 }, true, col::green, "X  VST3 PLUGIN", "instrument for FL Studio and other VST3 hosts", [] {}, true);
-                optionKey (g, { 348, 180, 504, 64 }, opts.standalone, col::green, "X  STANDALONE APPLICATION",
+                optionKey (g, { (int) X0, 122, (int) CW, 58 }, true, pal::green, "X  VST3 PLUGIN", "instrument for FL Studio and other VST3 hosts", [] {}, true);
+                optionKey (g, { (int) X0, 192, (int) CW, 58 }, opts.standalone, pal::green, "X  STANDALONE APPLICATION",
                            "play X without a DAW  ->  " + opts.appDir.getFullPathName(), [this] { opts.standalone = ! opts.standalone; });
                 const double mb = (double) xs::InstallEngine::payloadBytes (opts.standalone) / (1024.0 * 1024.0);
-                label (g, look, "SPACE REQUIRED", { 348, 270, 200, 14 });
-                counter (g, look, { 348, 288, 160, 30 }, juce::String (mb, 1).paddedLeft (' ', 5) + " MB", 15.0f);
+                label (g, look, "SPACE REQUIRED", R (X0, 266, 200, 14));
+                counter (g, look, R (X0 + 3, 286, 150, 32), juce::String (mb, 1) + " MB", 17.0f);
                 body (g, "Press INSTALL to begin. Factory presets are built into the plugin; user presets are saved to your profile and are never touched by setup.",
-                      { 348, 336, 504, 60 }, 11.0f, col::ink);
+                      R (X0, 336, CW, 50), 12.0f, pal::inkSoft);
                 break;
             }
             case installing:
@@ -484,32 +496,30 @@ private:
             {
                 header (g, page == installing ? "INSTALLING" : "REMOVING", page == installing ? "FILE 04  /  IN PROGRESS" : "FILE R1  /  IN PROGRESS");
                 const float p = elevated.load() ? (float) (0.5 + 0.45 * std::sin (frame * 0.08)) : progress.load();
-                label (g, look, "PROGRESS", { 348, 112, 200, 14 });
-                counter (g, look, { 348, 130, 120, 34 }, juce::String (juce::roundToInt (p * 100)).paddedLeft (' ', 3) + " %", 18.0f);
-                // steel trough with ink fill and a lamp at the leading edge
-                const juce::Rectangle<float> trough (348, 186, 504, 22);
-                g.setColour (col::meterTrack); g.fillRect (trough);
-                g.setColour (juce::Colours::black.withAlpha (0.25f)); g.drawRect (trough, 1.0f);
-                const auto fill = trough.reduced (3).withWidth ((trough.getWidth() - 6) * juce::jlimit (0.0f, 1.0f, p));
-                g.setColour (col::inkDark); g.fillRect (fill);
-                g.setColour (col::lamp); g.fillEllipse (juce::Rectangle<float> (8, 8).withCentre ({ fill.getRight(), fill.getCentreY() }));
+                label (g, look, "PROGRESS", R (X0, 120, 200, 14));
+                counter (g, look, R (X0 + 3, 140, 110, 34), juce::String (juce::roundToInt (p * 100)) + " %", 19.0f);
+                // smoked-glass trough with an amber bar
+                const auto trough = R (X0 + 3, 192, CW - 6, 20);
+                counter (g, look, trough, "", 10.0f);
+                const auto fill = trough.reduced (4).withWidth ((trough.getWidth() - 8) * juce::jlimit (0.0f, 1.0f, p));
+                g.setColour (pal::amber.withAlpha (0.25f)); g.fillRect (fill.expanded (2));
+                g.setColour (pal::amber); g.fillRect (fill);
                 juce::String item;
                 { const juce::ScopedLock sl (itemLock); item = currentItem; }
-                label (g, look, elevated.load() ? "AUTHORISED PROCESS RUNNING (ADMINISTRATOR)" : "CURRENT ITEM", { 348, 228, 504, 14 });
-                g.setColour (col::ink); g.setFont (look.mono (10.5f, 0));
-                g.drawText (item, juce::Rectangle<float> (348, 246, 504, 18), juce::Justification::centredLeft, true);
-                // running log: completed stages tick off with a trefoil, newest at the bottom
+                label (g, look, elevated.load() ? "AUTHORISED PROCESS RUNNING (ADMINISTRATOR)" : "CURRENT ITEM", R (X0, 228, CW, 14));
+                g.setColour (pal::ink); g.setFont (look.font (11.5f, false));
+                g.drawText (item, R (X0, 246, CW, 18), juce::Justification::centredLeft, true);
                 juce::StringArray dl;
                 { const juce::ScopedLock sl (itemLock); dl = doneItems; }
-                label (g, look, "LOG", { 348, 278, 120, 14 });
-                g.setColour (col::ink); g.fillRect (348.0f, 296.0f, 504.0f, 1.0f);
+                label (g, look, "LOG", R (X0, 276, 120, 14));
+                g.setColour (pal::ink); g.fillRect (X0, 294.0f, CW, 1.0f);
                 const int first = juce::jmax (0, dl.size() - 6);
                 for (int i = first; i < dl.size(); ++i)
                 {
-                    const float y = 304.0f + (float) (i - first) * 22.0f;
-                    trefoil (g, { 356.0f, y + 9.0f }, 11.0f, col::ink);
-                    g.setColour (col::inkDark); g.setFont (look.mono (10.0f, 0));
-                    g.drawText (dl[i], juce::Rectangle<float> (372, y, 480, 18), juce::Justification::centredLeft, true);
+                    const float y = 302.0f + (float) (i - first) * 22.0f;
+                    g.setColour (pal::green); g.fillEllipse (R (X0 + 2, y + 5, 8, 8));
+                    g.setColour (pal::ink); g.setFont (look.font (11.0f, false));
+                    g.drawText (dl[i], R (X0 + 18, y, CW - 18, 18), juce::Justification::centredLeft, true);
                 }
                 break;
             }
@@ -517,31 +527,31 @@ private:
             {
                 const bool ok = result.ok;
                 header (g, ok ? "COMPLETE" : "FAILED", ok ? "FILE 05  /  NOMINAL" : "FILE 05  /  ATTENTION");
-                g.setColour (ok ? col::green : col::red); g.fillRect (348.0f, 104.0f, 8.0f, 52.0f);
-                body (g, result.message, { 368, 104, 484, 52 }, 13.0f);
+                g.setColour (ok ? pal::green : pal::red); g.fillRect (X0, 122.0f, 6.0f, 46.0f);
+                body (g, result.message, R (X0 + 18, 122, CW - 18, 46), 14.0f);
                 if (ok && ! removeMode)
                 {
-                    label (g, look, "NEXT IN FL STUDIO", { 348, 176, 300, 14 });
+                    label (g, look, "NEXT IN FL STUDIO", R (X0, 182, 300, 14));
                     body (g, "1  Options > Manage plugins > Find more plugins\n"
                              "2  Add X from the instrument list (Plugin database > Generators)\n"
                              "3  The factory presets are in X's left panel and in FL's preset menu"
                              + juce::String (opts.allUsers ? "" : "\n4  ONLY ME: add the target folder to FL's plugin search paths first"),
-                          { 348, 196, 504, 92 }, 11.0f);
-                    optionKey (g, { 348, 304, 504, 56 }, false, col::lamp, "OPEN THE INSTALL FOLDER", opts.vst3Dir.getFullPathName(),
+                          R (X0, 202, CW, 84), 12.0f);
+                    optionKey (g, { (int) X0, 296, (int) CW, 52 }, false, pal::amber, "OPEN THE INSTALL FOLDER", opts.vst3Dir.getFullPathName(),
                                [this] { opts.vst3Dir.revealToUser(); });
                 }
                 juce::String log = result.log.joinIntoString ("\n");
-                g.setColour (col::inkSoft); g.setFont (look.mono (9.5f, 0));
-                g.drawFittedText (log, juce::Rectangle<int> (348, 372, 504, 84), juce::Justification::topLeft, 6, 1.0f);
+                g.setColour (pal::inkSoft); g.setFont (look.font (10.0f, false));
+                g.drawFittedText (log, juce::Rectangle<int> ((int) X0, 362, (int) CW, 72), juce::Justification::topLeft, 5, 1.0f);
                 break;
             }
             case removeConfirm:
             {
                 header (g, "REMOVE X", "FILE R0  /  UNINSTALL");
                 body (g, "This removes X.vst3" + juce::String (opts.standalone ? " and the Standalone application" : "") + " from:\n" + opts.vst3Dir.getFullPathName()
-                         + "\n\nYour user presets and settings are kept. Close FL Studio first.", { 348, 104, 504, 120 }, 12.0f);
-                label (g, look, "INSTALLED", { 348, 240, 160, 14 });
-                counter (g, look, { 348, 258, 160, 30 }, (existing.isEmpty() ? juce::String ("NONE") : existing).paddedRight (' ', 8).substring (0, 8), 15.0f);
+                         + "\n\nYour user presets and settings are kept. Close FL Studio first.", R (X0, 122, CW, 110), 13.0f);
+                label (g, look, "INSTALLED", R (X0, 244, 160, 14));
+                counter (g, look, R (X0 + 3, 264, 150, 32), existing.isEmpty() ? juce::String ("NONE") : existing, 17.0f);
                 break;
             }
         }
@@ -561,11 +571,13 @@ private:
         {
             const auto r = Look::keyRect (i);
             const bool en = keyEnabled (i), down = pressedKey == i;
-            if (down && look.keyDown[(size_t) i].isValid()) g.drawImage (look.keyDown[(size_t) i], r.toFloat());
-            g.setColour (i == 1 ? col::inkDark : col::white);
-            g.setFont (look.mono (12.0f, 2).withExtraKerningFactor (0.15f));
-            g.drawText (keyCaption (i), r.toFloat().translated (10.0f, down ? 1.0f : -1.0f), juce::Justification::centred, false);
-            if (! en) { g.setColour (col::cream.withAlpha (0.55f)); g.fillRect (r.reduced (1)); }
+            if (down && look.keyDown[(size_t) i].isValid()) g.drawImage (look.keyDown[(size_t) i], r.expanded (4).toFloat());
+            // caption printed on the cap (the cap sits a little lower when pressed)
+            const auto cap = r.toFloat().translated (0, down ? 2.0f : 0.0f);
+            g.setColour (i == 1 ? pal::ink : pal::keyInk);
+            g.setFont (look.font (14.0f, true).withExtraKerningFactor (0.18f));
+            g.drawText (keyCaption (i), cap, juce::Justification::centred, false);
+            if (! en) { g.setColour (pal::band.withAlpha (0.6f)); g.fillRoundedRectangle (r.toFloat().expanded (4), 5.0f); }
         }
     }
 
@@ -642,7 +654,7 @@ private:
     struct Window final : juce::DocumentWindow
     {
         Window (bool uninstall, bool allUsers)
-            : DocumentWindow ("X Setup", col::paper, DocumentWindow::closeButton | DocumentWindow::minimiseButton)
+            : DocumentWindow ("X Setup", pal::card, DocumentWindow::closeButton | DocumentWindow::minimiseButton)
         {
             setUsingNativeTitleBar (true);
             auto* w = new Wizard (uninstall, allUsers);

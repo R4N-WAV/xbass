@@ -159,10 +159,8 @@ if(X_BUILD_PLUGIN AND X_BUILD_INSTALLER)
         ${X_PAYLOAD}
         Resources/Installer/bg_up.jpg
         Resources/Installer/bg_down.jpg
-        Resources/Fonts/AlfaSlabOne-Regular.ttf
-        Resources/Fonts/IBMPlexMono-Medium.ttf
-        Resources/Fonts/IBMPlexMono-SemiBold.ttf
-        Resources/Fonts/IBMPlexMono-Bold.ttf)
+        Resources/Fonts/XPantograph-Regular.ttf
+        Resources/Fonts/XPantograph-Bold.ttf)
     add_dependencies(XInstallerData XPayload)
 
     juce_add_gui_app(XSetup
