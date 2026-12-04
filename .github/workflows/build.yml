@@ -26,7 +26,7 @@ jobs:
           Write-Host "X version $v"
 
       - name: Build (Release)
-        run: cmake --build build --config Release --target X_VST3 X_Standalone XSetup xtests xrender xbench --parallel
+        run: cmake --build build --config Release --target X_VST3 X_Standalone XSetup xtests xsynth_tests xrender xbench xcallback --parallel
 
       - name: No MSVC runtime DLL dependency (static CRT; hosts may carry an older runtime)
         shell: pwsh
@@ -45,6 +45,11 @@ jobs:
           $code = $LASTEXITCODE
           Write-Host ("xtests exit code: {0} (0x{0:X8})" -f $code)
           if ($code -ne 0) { exit 1 }
+
+      - name: VANTA 0.4 generator / SCME / transition tests
+        run: |
+          build\Release\xsynth_tests.exe 2>&1 | Out-Host
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: VANTA benchmark (informational, MSVC)
         run: build\Release\xbench.exe
@@ -103,13 +108,21 @@ jobs:
           echo "X_VERSION=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt)" >> "$GITHUB_ENV"
           cmake --build build --parallel
       - name: VANTA tests (ASan/UBSan)
-        run: ./build/xtests
+        run: |
+          export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:suppressions=$PWD/tools/ubsan.supp
+          ./build/xtests
+          ./build/xsynth_tests
+      - name: Golden regression (0.3.1 string presets bit-identical)
+        run: |
+          ./build/xrender --golden > golden_ci.csv
+          python3 -I tools/golden_compare.py audio_tests/baseline_0.3.1/golden.csv golden_ci.csv
       - name: Render pack + evaluations
         run: |
           ./build/xrender audio_tests_ci
           ./build/xrender --crossover | tee audio_tests_ci/crossover.txt
           ./build/xrender --sensing | tee audio_tests_ci/sensing.txt
           ./build/xrender --level | tee audio_tests_ci/level.txt
+          ./build/xrender --character | tee audio_tests_ci/character.txt
       - uses: actions/upload-artifact@v4
         with:
           name: X-render-pack-${{ env.X_VERSION }}

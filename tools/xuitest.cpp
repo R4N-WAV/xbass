@@ -99,7 +99,7 @@ static int soak (int cycles)
             for (int f = 0; f < 3; ++f) xe->tickForTest (1.0 / 30.0);
             juce::MessageManager::getInstance()->runDispatchLoopUntil (2);
         }
-        proc.loadFactoryPreset (c % numPresets);   // preset change while audio runs
+        proc.loadFactoryPreset ((c * 7) % numPresets);   // preset change while audio runs (steps through string, 808, synth, SCME)
         for (int f = 0; f < 3; ++f) xe->tickForTest (1.0 / 30.0);
         (void) ed->createComponentSnapshot (ed->getLocalBounds(), true, 0.5f);   // exercise paint paths
         ed.reset();

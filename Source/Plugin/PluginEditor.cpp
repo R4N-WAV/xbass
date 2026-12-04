@@ -29,6 +29,18 @@ static juce::String targetName (xe::Target t)
         case xe::Target::tension:    return "TENSION";
         case xe::Target::pickupTone: return "PICKUP TONE";
         case xe::Target::noiseDb:    return "CONTACT NOISE";
+        case xe::Target::syCutoff:   return "CUTOFF";
+        case xe::Target::syShape:    return "SHAPE";
+        case xe::Target::syDecay:    return "DECAY";
+        case xe::Target::syDrop:     return "PITCH DROP";
+        case xe::Target::syPunch:    return "PUNCH";
+        case xe::Target::syReso:     return "RESONANCE";
+        case xe::Target::scAttackTilt: return "ATTACK TILT";
+        case xe::Target::scBodyTilt: return "BODY TILT";
+        case xe::Target::scDecayScale: return "RING TIME";
+        case xe::Target::scDriveDb:  return "MODAL DRIVE";
+        case xe::Target::scPluck:    return "PLUCK POS";
+        case xe::Target::scCutoffSemis: return "MODAL CUTOFF";
         case xe::Target::none: case xe::Target::count: break;
     }
     return {};
@@ -41,11 +53,14 @@ static juce::String targetRange (const xe::MacroSlot& s)
     {
         switch (s.target)
         {
-            case xe::Target::driveDb: case xe::Target::noiseDb: return sign (v) + juce::String (v, 0) + " DB";
-            case xe::Target::pickupTone:                        return sign (v) + juce::String (v, 0) + " ST";
-            case xe::Target::pluck: case xe::Target::pickup:    return sign (v) + juce::String (v * 100, 1) + " %L";
+            case xe::Target::driveDb: case xe::Target::noiseDb: case xe::Target::scDriveDb: return sign (v) + juce::String (v, 1) + " DB";
+            case xe::Target::pickupTone: case xe::Target::syCutoff: case xe::Target::syDrop: case xe::Target::scCutoffSemis:
+                return sign (v) + juce::String (v, 0) + " ST";
+            case xe::Target::scAttackTilt: case xe::Target::scBodyTilt: return sign (v) + juce::String (v, 0) + " DB/OCT";
+            case xe::Target::pluck: case xe::Target::pickup: case xe::Target::scPluck: return sign (v) + juce::String (v * 100, 1) + " %L";
             case xe::Target::none: case xe::Target::sustain: case xe::Target::damping: case xe::Target::contact:
             case xe::Target::strike: case xe::Target::settle: case xe::Target::tension: case xe::Target::count:
+            case xe::Target::syShape: case xe::Target::syDecay: case xe::Target::syPunch: case xe::Target::syReso: case xe::Target::scDecayScale:
                 break;
         }
         return sign (v) + juce::String (juce::roundToInt (v * 100)) + " %";

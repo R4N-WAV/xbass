@@ -433,6 +433,20 @@ int main()
                "SCME restored: sounds, velocity, body tilt, release", fmt ("RMS v1 %.1f dB / v0.4 %.1f dB; h5 re h1 %.1f -> %.1f dB with body tilt +8", lv, sv, h5a, h5b));
     }
 
+
+    {   // reproducibility: after prepare() an engine that has already played renders exactly like a fresh one (contact noise seeds)
+        bool same = true;
+        for (const char* name : { "Foundation", "Hard Fingers", "Digital Slap", "Modal Finger" })
+        {
+            const auto all = makeFactoryPresets(); const Patch p = all[(size_t) presetIndex (all, name)].patch;
+            auto run = [&] (Engine& e) { std::vector<float> l (24000), r (24000); e.noteOn (33, 0.9f); e.render (l.data(), r.data(), 12000); e.noteOff (33); e.noteOn (40, 0.7f); e.render (l.data() + 12000, r.data() + 12000, 12000); return l; };
+            auto used = std::make_unique<Engine>(); used->setPatch (p); used->prepare (fs); run (*used); run (*used); used->prepare (fs);
+            auto fresh = std::make_unique<Engine>(); fresh->setPatch (p); fresh->prepare (fs);
+            same = same && run (*used) == run (*fresh);
+        }
+        check (same, "prepare() restarts every seeded sequence: a used engine renders exactly like a fresh one (0.3.1 bug fixed)", same ? "bit-identical" : "DIFFERENT");
+    }
+
     std::printf ("\n%d passed, %d failed\n", passes, failures);
     return failures == 0 ? 0 : 1;
 }
