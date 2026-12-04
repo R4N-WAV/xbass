@@ -29,7 +29,8 @@ void MembraneView::advance (double dt)
     rot += dt * (0.15 + 1.8 * mo) * speed;
     idle += dt * 0.5 * speed;
 
-    const float breath = 0.06f + 0.02f * (float) std::sin (idle);
+    const float breath = lit ? 0.035f + 0.012f * (float) std::sin (idle) : 0.0f;
+    if (! lit) for (auto& v : sm) v *= 0.9f;
     amp[0] = (0.95f * sm[0]) * (float) std::cos (phase) + breath;
     amp[1] = 0.45f * sm[1] * (float) std::cos (phase * 1.73 + 0.5) + 0.03f;
     const double c3 = std::cos (3 * rot), s3 = std::sin (3 * rot), c5 = std::cos (5 * rot * 0.7), s5 = std::sin (5 * rot * 0.7);
@@ -38,7 +39,7 @@ void MembraneView::advance (double dt)
     amp[4] = a5 * (float) c5; amp[5] = a5 * (float) s5;
     const float a7 = 0.12f * mo * (sm[1] + sm[2]);
     amp[6] = a7 * (float) std::cos (7 * rot * 0.5); amp[7] = a7 * (float) std::sin (7 * rot * 0.5);
-    amp[8] = 0.06f * sm[3] * (float) std::sin (phase * 4.0);
+    amp[8] = 0.06f * sm[3] * (float) std::sin (phase * 4.0) + (lit ? 0.010f * (float) std::sin (idle * 1.7) : 0.0f);   // idle: faint rings
     render();
     repaint();
 }
@@ -55,9 +56,11 @@ void MembraneView::render()
         const float* src = B.mode[(size_t) m].data();
         for (int i = 0; i < N * N; ++i) h[(size_t) i] += a * src[i];
     }
+    // Bronze in a dark room lit by one softbox above and in front (as rendered): the flat surface mirrors the dark
+    // room; slopes that face the softbox catch a warm highlight, steeper slopes a dim bronze sheen.
     const juce::Image::BitmapData bd (img, juce::Image::BitmapData::writeOnly);
-    const float K = 22.0f;                                 // slope gain
-    const float base[3] = { 42, 33, 24 }, hi[3] = { 233, 226, 207 };
+    const float K = 34.0f;                                 // slope gain
+    const float glow = lit ? 1.0f : 0.25f;
     for (int y = 0; y < N; ++y)
     {
         auto* row = bd.getLinePointer (y);
@@ -66,22 +69,28 @@ void MembraneView::render()
             const size_t i = (size_t) (y * N + x);
             const float u = B.radius[i];
             auto* px = row + x * bd.pixelStride;
-            if (u > 1.0f) { px[0] = (juce::uint8) 20; px[1] = 17; px[2] = 15; continue; }
+            if (u > 1.0f) { reinterpret_cast<juce::PixelRGB*> (px)->setARGB (255, 8, 6, 5); continue; }
             const int xl = juce::jmax (0, x - 1), xr = juce::jmin (N - 1, x + 1), yu = juce::jmax (0, y - 1), yd = juce::jmin (N - 1, y + 1);
             const float nx = (h[(size_t) (y * N + xr)] - h[(size_t) (y * N + xl)]) * K;
             const float ny = (h[(size_t) (yd * N + x)] - h[(size_t) (yu * N + x)]) * K;
-            // reflected studio stripes (concentric rings centred up-left) + a soft key highlight
-            const float qx = nx + 0.22f, qy = ny + 0.30f;
-            const float q = std::sqrt (qx * qx + qy * qy);
-            float stripe = 0.5f + 0.5f * std::sin (q * 26.0f);
-            stripe *= stripe; stripe *= stripe; stripe *= stripe;   // ^8: thin bright bands
-            const float key = std::exp (-((nx + 0.35f) * (nx + 0.35f) + (ny + 0.45f) * (ny + 0.45f)) * 18.0f);
-            const float vign = 1.0f - 0.55f * u * u * u * u;
-            const float refl = juce::jlimit (0.0f, 1.0f, 0.42f * stripe * juce::jmin (1.0f, q * 3.0f) + 0.55f * key);
-            const float r = (base[0] * vign) * (1.0f - refl) + hi[0] * refl;
-            const float gg = (base[1] * vign) * (1.0f - refl) + hi[1] * refl;
-            const float b = (base[2] * vign) * (1.0f - refl) + hi[2] * refl;
-            reinterpret_cast<juce::PixelRGB*> (px)->setARGB (255, (juce::uint8) r, (juce::uint8) gg, (juce::uint8) b);
+            const float q = std::sqrt (nx * nx + ny * ny);
+            // the softbox: a sharp-edged rectangle seen in the slopes (thin warm bands on every wave), and the steel flange
+            const float sx = juce::jlimit (0.0f, 1.0f, 1.0f - (std::abs (nx) - 0.10f) / 0.05f);
+            const float sy = juce::jlimit (0.0f, 1.0f, 1.0f - (std::abs (ny - 0.30f) - 0.035f) / 0.025f);   // light is above
+            const float soft = sx * sy;
+            // the dark room's faint bands (the lit desk, the flange) mirrored in the waves: thin concentric bronze rings
+            const float qx = nx + 0.10f, qy = ny - 0.18f, qq = std::sqrt (qx * qx + qy * qy);
+            float stripe = 0.5f + 0.5f * std::sin (qq * 30.0f);
+            stripe *= stripe; stripe *= stripe; stripe *= stripe;
+            const float rim = 0.32f * stripe * juce::jmin (1.0f, qq * 4.0f);
+            const float sheen = juce::jmin (1.0f, q * 0.6f);
+            const float vign = 1.0f - 0.45f * u * u * u * u;
+            const float e = glow * (0.95f * soft + rim);
+            const float r = vign * (34.0f + 40.0f * sheen * glow) + 240.0f * e;
+            const float gg = vign * (21.0f + 24.0f * sheen * glow) + 160.0f * e;
+            const float b = vign * (13.0f + 13.0f * sheen * glow) + 96.0f * e;
+            reinterpret_cast<juce::PixelRGB*> (px)->setARGB (255, (juce::uint8) juce::jmin (255.0f, r), (juce::uint8) juce::jmin (255.0f, gg),
+                                                             (juce::uint8) juce::jmin (255.0f, b));
         }
     }
 }
@@ -95,25 +104,13 @@ void MembraneView::paint (juce::Graphics& g)
     g.reduceClipRegion (clip);
     g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
     g.drawImage (img, b);
-    // inner shadow under the steel bezel
-    juce::ColourGradient sh (juce::Colours::transparentBlack, b.getCentreX(), b.getCentreY(), juce::Colours::black.withAlpha (0.55f),
+    // meniscus: the liquid climbs the vessel wall and darkens at the edge
+    juce::ColourGradient sh (juce::Colours::transparentBlack, b.getCentreX(), b.getCentreY(), juce::Colours::black.withAlpha (0.7f),
                              b.getCentreX(), b.getY(), true);
-    sh.addColour (0.86, juce::Colours::transparentBlack);
+    sh.addColour (0.88, juce::Colours::transparentBlack);
     g.setGradientFill (sh);
     g.fillEllipse (b);
     g.restoreState();
-    // etched X sight + range rings (brand mark on the glass)
-    const auto c = b.getCentre();
-    const float R = b.getWidth() * 0.5f;
-    g.setColour (juce::Colour (0xffD9CDB4).withAlpha (0.75f));
-    for (int k = 0; k < 4; ++k)
-    {
-        const float ang = juce::degreesToRadians (45.0f + 90.0f * (float) k);
-        const juce::Point<float> d (std::cos (ang), std::sin (ang));
-        g.drawLine ({ c + d * 26.0f, c + d * (R - 6.0f) }, 1.2f);
-    }
-    for (float rr : { R * 0.33f, R * 0.66f })
-        g.drawEllipse (juce::Rectangle<float> (rr * 2, rr * 2).withCentre (c), 1.0f);
 }
 
 // ---------------------------------------------------------------- scope
@@ -127,7 +124,7 @@ void ScopeView::advance()
     int start = (int) buf.size() - span - 1;
     for (int i = start; i > start - span && i > 1; --i)   // rising zero crossing for a stable picture
         if (buf[(size_t) i - 1] < 0.0f && buf[(size_t) i] >= 0.0f) { start = i; break; }
-    const auto b = getLocalBounds().toFloat().reduced (6.0f, 6.0f);
+    const auto b = getLocalBounds().toFloat().reduced (getWidth() * 0.10f, getHeight() * 0.22f);
     float peak = 0.05f;
     for (int i = 0; i < span; ++i) peak = juce::jmax (peak, std::abs (buf[(size_t) (start + i)]));
     trace.clear();
@@ -140,21 +137,30 @@ void ScopeView::advance()
     repaint();
 }
 
+static void phosphor (juce::Graphics& g, const juce::Path& p, juce::Rectangle<float> face)
+{
+    juce::Path clip; clip.addEllipse (face.reduced (face.getWidth() * 0.04f));
+    g.saveState();
+    g.reduceClipRegion (clip);
+    for (auto [w, a] : { std::pair { 9.0f, 0.06f }, std::pair { 5.0f, 0.14f }, std::pair { 2.6f, 0.45f } })
+    {
+        g.setColour (col::phosphor.withAlpha (a));
+        g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+    g.setColour (juce::Colour (0xffD8FFE6));
+    g.strokePath (p, juce::PathStrokeType (1.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.restoreState();
+}
+
 void ScopeView::paint (juce::Graphics& g)
 {
-    g.fillAll (col::counter);
-    g.setColour (juce::Colour (0xff2E2B27));
-    g.drawHorizontalLine (getHeight() / 2, 4.0f, (float) getWidth() - 4.0f);
-    g.setColour (col::trace.withAlpha (0.18f));
-    g.strokePath (trace, juce::PathStrokeType (4.0f, juce::PathStrokeType::curved));
-    g.setColour (col::trace);
-    g.strokePath (trace, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved));
+    if (lit) phosphor (g, trace, getLocalBounds().toFloat());
 }
 
 // ---------------------------------------------------------------- spectrum
 SpectrumView::SpectrumView (AnalysisTap& t) : tap (t)
 {
-    setOpaque (true);
+    setInterceptsMouseClicks (false, false);
     for (int i = 0; i < size; ++i)
         window[(size_t) i] = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) (size - 1));
 }
@@ -192,23 +198,16 @@ void SpectrumView::advance()
 
 void SpectrumView::paint (juce::Graphics& g)
 {
-    g.fillAll (col::counter);
-    const auto b = getLocalBounds().toFloat().reduced (6.0f, 4.0f);
-    juce::Path line, sub;
-    const int subBins = (int) (bins * std::log (120.0 / 20.0) / std::log (400.0));
+    if (! lit) return;
+    const auto face = getLocalBounds().toFloat();
+    const auto b = face.reduced (face.getWidth() * 0.12f, face.getHeight() * 0.22f);
+    juce::Path line;
     for (int k = 0; k < bins; ++k)
     {
         const float x = b.getX() + b.getWidth() * (float) k / (float) (bins - 1);
         const float y = b.getBottom() - level[(size_t) k] * b.getHeight();
-        if (k == 0) { line.startNewSubPath (x, y); sub.startNewSubPath (x, b.getBottom()); }
-        else line.lineTo (x, y);
-        if (k <= subBins) sub.lineTo (x, y);
-        if (k == subBins) sub.lineTo (x, b.getBottom());
+        if (k == 0) line.startNewSubPath (x, y); else line.lineTo (x, y);
     }
-    sub.closeSubPath();
-    g.setColour (col::lamp.withAlpha (0.85f));
-    g.fillPath (sub);
-    g.setColour (col::trace);
-    g.strokePath (line, juce::PathStrokeType (1.2f));
+    phosphor (g, line, face);
 }
 } // namespace ui

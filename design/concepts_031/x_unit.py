@@ -20,7 +20,11 @@ OUT = args[1] if len(args) > 1 else os.path.join(HERE, f"concept_{VAR}.png")
 SAMPLES = int(args[2]) if len(args) > 2 else 96
 random.seed(31)
 VIEW = os.environ.get("XUNIT_VIEW", "ortho")    # ortho (UI layout) | room (unit placed in a room) | hero (3/4 product shot)
-FLUX = os.environ.get("XUNIT_FLUX", "bronze")    # V-FLUX material direction: obsidian | amber | bronze | brown
+FLUX = os.environ.get("XUNIT_FLUX", "bronze")
+# Plugin skin passes (room view, straight-on camera): "on" (rest state, nothing live baked in), "down" (every key,
+# chip and the MONO/POLY toggle pressed, for crops), "off" (power switch off, pilot dark), "glass" (V-FLUX blacked out:
+# only what the dome glass reflects, for the native overlay). Empty = presentation render.
+SKIN = os.environ.get("XUNIT_SKIN", "")    # V-FLUX material direction: obsidian | amber | bronze | brown
 
 # ------------------------------------------------------------------------------------------------ palette (current X)
 PAL = dict(paper="#E6E6E4", cream="#EDE6CF", ink="#565656", inkDark="#3A3A3A", teal="#3F9C91", red="#C2412F",
@@ -366,7 +370,8 @@ def knob(cx, cy, r, z, value=0.5, ticks=11, label=None, label_dy=None, scale=Tru
     a = math.radians(225 - 270 * value)
     px, py = cx + r * 0.95 * math.cos(a), cy - r * 0.95 * math.sin(a); qx, qy = cx + r * 0.20 * math.cos(a), cy - r * 0.20 * math.sin(a)
     nx, ny = -math.sin(a) * 1.6, -math.cos(a) * 1.6
-    slab(f"ptr_{cx}_{cy}", [(qx + nx, qy + ny), (px + nx, py + ny), (px - nx, py - ny), (qx - nx, qy - ny)], z + 0.355, z + 0.37, M["pointer"], bevel=0.0, res=1)
+    if not SKIN:
+        slab(f"ptr_{cx}_{cy}", [(qx + nx, qy + ny), (px + nx, py + ny), (px - nx, py - ny), (qx - nx, qy - ny)], z + 0.355, z + 0.37, M["pointer"], bevel=0.0, res=1)
     if label: text(label, cx, cy + (label_dy if label_dy is not None else r * 1.75), 15, M["legend"], z, FONT_B, track=0.25)
 
 def pushkey(x, y, w, h, mat, z, label=None, lit=False):
@@ -450,12 +455,14 @@ x, y, w, h = L["chips"]
 cwid = (w - 16) / 3
 for i in range(9):
     cx = x + (i % 3) * (cwid + 8); cy = y + (i // 3) * 30
-    rbox(f"chip_{i}", cx, cy, cwid, 22, 3, Z, Z + 0.05, M["creamkey"] if i else M["red"], bevel=0.012)
+    if SKIN: _cm, _cz = (M["red"], Z + 0.035) if SKIN == "down" else (M["creamkey"], Z + 0.05)
+    else: _cm, _cz = (M["creamkey"] if i else M["red"]), Z + 0.05
+    rbox(f"chip_{i}", cx, cy, cwid, 22, 3, Z, _cz, _cm, bevel=0.012)
 x, y, w, h = L["list"]; window("list", x, y, w, h, Z, 6)
 x, y, w, h = L["listnav"]
 for i, lab in enumerate(("PREV", "NEXT", "SAVE")):   # legends printed on the key caps (like the reference console)
     kx = x + i * (cwid + 8)
-    pushkey(kx, y, cwid, h, M["whitekey"], Z, None)
+    pushkey(kx, y, cwid, h, M["whitekey"], Z, None, lit=(SKIN == "down"))
     text(lab, kx + cwid / 2, y + h / 2, 11, M["legend"], Z + 0.13, FONT_B, track=0.35, shadow=False)
 
 # ---- header readouts
@@ -489,7 +496,7 @@ for i in range(1, rings + 1):
     for j in range(segs):
         a = 2 * math.pi * j / segs
         u = rr / R0
-        amp = 0.024 if VIEW == "ortho" else 0.05
+        amp = 0.024 if VIEW == "ortho" else (0.02 if SKIN else 0.05)
         h = amp * math.cos(13.0 * math.pi * u) * (1 - u ** 3) * (0.5 + 0.5 * math.cos(math.pi * u)) + 0.3 * amp * math.cos(3 * a) * math.sin(6 * math.pi * u) * u
         h += 0.10 * max(0.0, (u - 0.93) / 0.07) ** 2   # meniscus: the liquid climbs the vessel wall
         row.append(bm.verts.new((wx0 + rr * math.cos(a), wy0 + rr * math.sin(a), zl + h)))
@@ -534,8 +541,8 @@ for key, lab in (("crt1", "WAVE"), ("crt2", "SPECTRUM")):
 x, y, w, h = L["keys"]
 cols = [M["creamkey"], M["teal"], M["blue"], M["green"], M["red"]]
 for i, lab in enumerate(("STRING", "EXCITE", "PICKUP", "VOICE", "DRIVE")):
-    pushkey(x + i * 68, y, 56, h, cols[i], Z, lab, lit=(i == 0))
-    disc(f"keylamp_{i}", x + i * 68 + 28, y - 14, 3.5, Z, Z + 0.06, M["lamp"] if i == 0 else M["rubber"], bevel=0.01, seg=24)
+    pushkey(x + i * 68, y, 56, h, cols[i], Z, lab, lit=(SKIN == "down") if SKIN else (i == 0))
+    disc(f"keylamp_{i}", x + i * 68 + 28, y - 14, 3.5, Z, Z + 0.06, M["lamp"] if (i == 0 and not SKIN) else M["rubber"], bevel=0.01, seg=24)
 
 # ---- right column: meter, macros, release/output, mapping card
 x, y, w, h = L["vu"]
@@ -564,7 +571,7 @@ for db_, lab in ((-20, "20"), (-10, "10"), (-7, "7"), (-5, "5"), (-3, "3"), (-2,
 text("VU", vcx, y + h - 74, 14, M["needle"], Z + 0.04, FONT_B, track=0.4, shadow=False)
 a = math.radians(118)
 _n0 = 30   # the needle begins under the movement cover (its pivot is hidden below the window)
-slab("vu_needle", [(vcx + _n0 * math.cos(a) - 1.1, vcy - _n0 * math.sin(a)), (vcx + _n0 * math.cos(a) + 1.1, vcy - _n0 * math.sin(a)),
+if not SKIN: slab("vu_needle", [(vcx + _n0 * math.cos(a) - 1.1, vcy - _n0 * math.sin(a)), (vcx + _n0 * math.cos(a) + 1.1, vcy - _n0 * math.sin(a)),
                    (vcx + 114 * math.cos(a) + 0.5, vcy - 114 * math.sin(a)), (vcx + 114 * math.cos(a) - 0.5, vcy - 114 * math.sin(a))],
      Z + 0.12, Z + 0.125, M["needle"], bevel=0, res=1)                                                           # floats above the card
 from shapely.geometry import Polygon as _Poly, box as _bx
@@ -606,7 +613,7 @@ x, y, w, h = L["map"]
 rbox("card_holder", x, y, w, h, 4, Z, Z + 0.04, M["chrome"], bevel=0.015)
 rbox("card", x + 6, y + 6, w - 12, h - 12, 2, Z + 0.02, Z + 0.045, M["dial"], bevel=0.002)
 text("MACRO CONTROLS", x, y - 14, 11, M["legend"], Z, FONT_B, align="LEFT", track=0.4)
-toggle(*L['voice'], Z, up=True)
+toggle(*L['voice'], Z, up=(SKIN != "down"))
 
 
 # ------------------------------------------------------------------------------------------------ top cover hardware
@@ -659,9 +666,10 @@ def build_top(R, t, top_f, top_u, D):
     text("FUSE 1A", 1160, 928, 10, M["legend"], zt, FONT_B, track=0.4)
     # power: chrome bat toggle on a dress plate, red jewel pilot lamp
     rbox("pwr_plate", 1250, 828, 110, 112, 6, zt, zt + 0.03, M["chrome"], bevel=0.01)
-    toggle(1305, 878, zt + 0.03, up=True, labels=("ON", "OFF"))
+    toggle(1305, 878, zt + 0.03, up=(SKIN != "off"), labels=("ON", "OFF"))
     ring("pilot_bezel", 1420, 878, 22, 13, zt, zt + 0.08, M["chrome"], bevel=0.02)
     jewel = principled("jewel", "#c8281e", 0.08, transmission=0.0, emit="#ff3a20", emit_strength=4.0)
+    if SKIN == "off": jewel = principled("jewel_off", "#5a1410", 0.08)
     disc("pilot", 1420, 878, 14, zt, zt + 0.16, jewel, bevel=0.06, seg=48)
     text("POWER", 1340, 812, 12, M["legend"], zt, FONT_B, track=0.4)
     new = [o for o in bpy.data.objects if o not in before]
@@ -835,9 +843,14 @@ if VIEW == "ortho":
 
 else:
     R, tilt = build_room()
-    live_content()
+    if not SKIN: live_content()
     target = Vector((W * S / 2, H * S / 2 + 0.35, Z))
-    if VIEW == "room":   # the plugin view: square to the faceplate, slightly above (top cover and cheeks visible)
+    if VIEW == "room" and SKIN:   # plugin skin: camera axis exactly normal to the faceplate (shift lens), so the faceplate maps to
+        # the image by a pure scale + offset and the native controls land exactly on the rendered ones
+        e = math.radians(11.0); d = 37.0; lens = 64.0
+        target = target + R(0, 0, 0.7)
+        loc = target + Vector((0, math.sin(e), math.cos(e))) * d
+    elif VIEW == "room":   # the plugin view: square to the faceplate, slightly above (top cover and cheeks visible)
         e = math.radians(11.0); d = 37.0; lens = 64.0
         target = target + R(0, 0, 0.7)
         loc = target + Vector((0, math.sin(e), math.cos(e))) * d
@@ -847,13 +860,21 @@ else:
         loc = target + R(-15.0, 31.0, 12.5) * 0.97; lens = 50.0
     cam.data.type = "PERSP"; cam.data.lens = lens; cam.location = loc
     cam.rotation_euler = (target - loc).to_track_quat("-Z", "Y").to_euler()
-    if True:             # keep the room's vertical as the image vertical (both views)
+    if VIEW == "room" and SKIN:
+        from mathutils import Matrix
+        frame_w = d * math.cos(e) * 36.0 / lens      # frame width at the target's depth (sensor 36 mm, fit = width)
+        cam.matrix_world = Matrix.Identity(4); cam.location = Vector((target.x, loc.y, target.z + (loc - target).dot(Vector((0, 0, 1)))))
+        cam.rotation_euler = (0.0, 0.0, 0.0)         # looking down -Z, up = +Y: the faceplate is parallel to the sensor
+        cam.data.sensor_fit = "HORIZONTAL"
+        cam.data.shift_y = -(cam.location.y - target.y) / frame_w
+        cam.data.shift_x = 0.0
+    elif True:           # keep the room's vertical as the image vertical (both views)
         up_world = Vector((0, math.cos(tilt), math.sin(tilt)))
         fwd = (target - loc).normalized(); right = fwd.cross(up_world).normalized(); upc = right.cross(fwd)
         from mathutils import Matrix
         cam.matrix_world = Matrix((right, upc, -fwd)).transposed().to_4x4() @ Matrix.Identity(4)
         cam.location = loc
-    cam.data.dof.use_dof = True; cam.data.dof.focus_distance = (target - loc).length; cam.data.dof.aperture_fstop = 4.0 if VIEW == "room" else 2.8
+    cam.data.dof.use_dof = not SKIN; cam.data.dof.focus_distance = (target - loc).length; cam.data.dof.aperture_fstop = 4.0 if VIEW == "room" else 2.8
     # black room: no environment light at all
     sc.world.node_tree.nodes["Background"].inputs[1].default_value = 0.0
     def light(name, pos, size, energy, color="#ffffff", shape="DISK"):
@@ -865,6 +886,42 @@ else:
     sb = light("softbox", target + R(-2.0, 13.5, 16.5), 11.0, 2600, "#ffe9d2", shape="RECTANGLE")
     sb.data.size_y = 7.0; sb.data.spread = math.radians(62)
 
+if SKIN:
+    import json
+    from bpy_extras.object_utils import world_to_camera_view
+    bpy.context.view_layer.update()
+    RW, RH = W, H                                  # report in plugin window units (1600 x 1000)
+    def proj(v):
+        c = world_to_camera_view(sc, cam, v); return (c.x * RW, (1 - c.y) * RH)
+    geo = {"window": [RW, RH], "planes": {}}
+    for name, zz in (("panel", Z), ("glass", Z + 0.035), ("liquid", Z + 0.02), ("crt", Z + 0.065), ("vu_needle", Z + 0.12),
+                     ("key_top", Z + 0.13), ("cap_top", Z + 0.37), ("toggle_tip", Z + 0.34)):
+        a0 = proj(Vector((0.0, H * S, zz))); a1 = proj(Vector((W * S, 0.0, zz)))       # panel px (0,0) and (W,H)
+        sx, sy = (a1[0] - a0[0]) / W, (a1[1] - a0[1]) / H
+        mid = proj(Vector((W * S * 0.37, H * S * 0.61, zz)))                          # check: affine is exact
+        pred = (a0[0] + sx * W * 0.37, a0[1] + sy * H * 0.39)
+        assert abs(mid[0] - pred[0]) < 0.05 and abs(mid[1] - pred[1]) < 0.05, (name, mid, pred)
+        geo["planes"][name] = {"scale": sx, "ox": a0[0], "oy": a0[1], "scale_y": sy}
+    def bbox(names):
+        pts = []
+        for o in bpy.data.objects:
+            if any(o.name.startswith(n) for n in names):
+                for c in o.bound_box: pts.append(proj(o.matrix_world @ Vector(c)))
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        return [min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)] if pts else None
+    geo["power_switch"] = bbox(["tog_nut_1305", "tog_base_1305", "tog_bat_1305", "tog_tip_1305", "pwr_plate"])
+    geo["pilot"] = bbox(["pilot"])
+    json.dump(geo, open(OUT.replace(".png", ".json"), "w"), indent=1)
+    if SKIN == "glass":
+        blk = principled("vflux_black", "#000000", 1.0)
+        for o in bpy.data.objects:
+            if o.name in ("vflux", "vessel_floor") or o.name.startswith("vflux"):
+                o.data.materials.clear(); o.data.materials.append(blk)
+        x0_, y0_ = proj(Vector(((L["dome"][0] - L["dome"][2] - 40) * S, (H - L["dome"][1] + L["dome"][2] + 40) * S, Z)))
+        x1_, y1_ = proj(Vector(((L["dome"][0] + L["dome"][2] + 40) * S, (H - L["dome"][1] - L["dome"][2] - 40) * S, Z)))
+        sc.render.use_border = True; sc.render.use_crop_to_border = False
+        sc.render.border_min_x, sc.render.border_max_x = x0_ / RW, x1_ / RW
+        sc.render.border_min_y, sc.render.border_max_y = 1 - y1_ / RH, 1 - y0_ / RH
 sc.render.filepath = OUT
 bpy.ops.render.render(write_still=True)
 bpy.ops.wm.save_as_mainfile(filepath=OUT.replace(".png", ".blend"))

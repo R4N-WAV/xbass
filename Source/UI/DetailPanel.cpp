@@ -71,7 +71,7 @@ void DetailPanel::add (Group& grp, const char* id, const char* shortLabel)
         else for (auto& c : juce::StringArray::fromTokens (spec->choices, "|", "")) caps.add (keyCaption (c));
         auto key = std::make_unique<KeySelector> (assets, *param, caps, col::teal, shortLabel);
         grp.items.push_back (key.get());
-        grp.units.push_back (juce::jmax (1, (caps.size() * 62 + 95) / 96));   // ~62 px per key so captions never truncate
+        grp.units.push_back (juce::jmax (1, (caps.size() * 62 + 111) / 112));   // ~62 px per key so captions never truncate
         addAndMakeVisible (*key);
         owned.push_back (std::move (key));
         return;
@@ -97,8 +97,9 @@ void DetailPanel::add (Group& grp, const char* id, const char* shortLabel)
 void DetailPanel::resized()
 {
     // flow layout: groups sit side by side while they fit, then wrap
-    const int unitW = 96, rowH = 96, titleH = 22, gapX = 26;
-    auto area = getLocalBounds().reduced (28, 0).withTrimmedTop (72).withTrimmedBottom (16);
+    contentBottom = 0;
+    const int unitW = 112, rowH = 112, titleH = 26, gapX = 30;
+    auto area = getLocalBounds().reduced (34, 0).withTrimmedTop (80).withTrimmedBottom (20);
     int x = area.getX(), y = area.getY(), lineH = 0;
     for (auto& g : groups)
     {
@@ -122,42 +123,50 @@ void DetailPanel::resized()
         }
         x += gw + gapX;
         lineH = juce::jmax (lineH, gh);
+        contentBottom = juce::jmax (contentBottom, y + gh);
     }
-    closeR = { getWidth() - 58, 18, 36, 36 };
+    closeR = { getWidth() - 66, 22, 34, 34 };
 }
 
 void DetailPanel::paint (juce::Graphics& g)
 {
     const auto b = getLocalBounds().toFloat();
-    g.setColour (juce::Colours::black.withAlpha (0.25f));
-    g.fillRect (b.translated (3, 4));
-    g.setColour (col::paper);
-    g.fillRect (b);
-    g.setColour (col::ink);
-    g.drawRect (b, 2.0f);
-    g.drawRect (b.reduced (6), 1.0f);
-    // header: FILE number + section name in heavy slab, like the poster
-    g.setColour (col::inkDark);
-    g.setFont (assets.slab (30.0f));
-    g.drawText (sectionNames()[section], juce::Rectangle<float> (28, 14, 500, 44), juce::Justification::centredLeft, false);
-    drawLabel (g, assets, "FILE 0" + juce::String (section + 1) + "  /  PROJECT X", { 300, 26, 300, 20 }, col::ink, 10.0f);
-    for (int k = 0; k < 6; ++k)
-        drawTrefoil (g, { b.getRight() - 120.0f - (float) k * 20.0f, 36.0f }, 11.0f, col::ink);
-    g.setColour (col::ink);
-    g.fillRect (b.withTrimmedLeft (28).withTrimmedRight (28).withY (62).withHeight (2));
+    // steel frame, then the smoked glass (same materials as the readout windows of the unit)
+    g.setColour (juce::Colours::black.withAlpha (0.45f));
+    g.fillRoundedRectangle (b.translated (2, 5), 12.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffD9D7D2), 0, 0, juce::Colour (0xff8F8C86), 0, b.getHeight(), false));
+    g.fillRoundedRectangle (b, 12.0f);
+    g.setColour (juce::Colour (0xff5E5B56)); g.drawRoundedRectangle (b.reduced (0.5f), 12.0f, 1.0f);
+    const auto glassR = b.reduced (10);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff17140F), 0, glassR.getY(), col::glass, 0, glassR.getBottom(), false));
+    g.fillRoundedRectangle (glassR, 6.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.035f));
+    g.fillRoundedRectangle (glassR.withHeight (glassR.getHeight() * 0.35f), 6.0f);
+    for (auto [x, y] : { std::pair { 20.0f, 20.0f }, std::pair { b.getRight() - 20.0f, 20.0f } })   // screws in the frame
+    {
+        g.setColour (juce::Colour (0xffB8B6B0)); g.fillEllipse (x - 4, y - 4, 8, 8);
+        g.setColour (juce::Colour (0xff3A3835)); g.drawLine (x - 3, y, x + 3, y, 1.0f); g.drawLine (x, y - 3, x, y + 3, 1.0f);
+    }
+
+    drawAmber (g, sectionNames()[section], juce::Rectangle<float> (34, 20, 400, 40), assets.font (30.0f, true).withExtraKerningFactor (0.06f));
+    drawAmber (g, "PAGE 0" + juce::String (section + 1) + "  /  VANTA", { 300, 30, 300, 20 }, assets.font (11.0f, true).withExtraKerningFactor (0.2f), col::amberDim);
+    g.setColour (col::amberDim);
+    g.fillRect (b.withTrimmedLeft (34).withTrimmedRight (34).withY (64).withHeight (1.5f));
     for (auto& grp : groups)
     {
-        drawLabel (g, assets, grp.title, grp.area.toFloat().withHeight (18), col::inkDark, 10.0f);
-        g.setColour (col::rule);
-        g.drawHorizontalLine (grp.area.getY() + 18, (float) grp.area.getX(), (float) grp.area.getRight() - 10);
+        drawAmber (g, grp.title, grp.area.toFloat().withHeight (18), assets.font (12.0f, true).withExtraKerningFactor (0.2f), col::amber);
+        g.setColour (col::amberFaint);
+        g.drawHorizontalLine (grp.area.getY() + 19, (float) grp.area.getX(), (float) grp.area.getRight() - 10);
     }
-    // close key
-    g.setColour (col::ink);
-    g.fillRect (closeR);
-    g.setColour (col::paper);
-    const auto c = closeR.toFloat().getCentre();
-    g.drawLine (c.x - 7, c.y - 7, c.x + 7, c.y + 7, 2.0f);
-    g.drawLine (c.x - 7, c.y + 7, c.x + 7, c.y - 7, 2.0f);
+    // close key: a small steel key with an engraved X
+    const auto c = closeR.toFloat();
+    g.setColour (juce::Colours::black.withAlpha (0.4f)); g.fillRoundedRectangle (c.translated (0, 2), 4.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffE4E2DC), 0, c.getY(), juce::Colour (0xffA6A39C), 0, c.getBottom(), false));
+    g.fillRoundedRectangle (c, 4.0f);
+    g.setColour (col::legend);
+    const auto m = c.getCentre();
+    g.drawLine (m.x - 6, m.y - 6, m.x + 6, m.y + 6, 2.2f);
+    g.drawLine (m.x - 6, m.y + 6, m.x + 6, m.y - 6, 2.2f);
 }
 
 void DetailPanel::mouseDown (const juce::MouseEvent& e)

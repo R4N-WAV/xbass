@@ -67,6 +67,21 @@ void XAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     patch.macros = audioMacros;
     engine.setPatch (patch);
 
+    // power switch: off = silence, notes ignored; switching off cuts the voices so nothing resumes on power-up
+    const bool on = powered.load (std::memory_order_relaxed);
+    if (on != wasPowered)
+    {
+        wasPowered = on;
+        if (! on) { engine.allNotesOff (true); soundingFor.fill (-1); }
+    }
+    if (! on)
+    {
+        buffer.clear();
+        tap.peakL.store (0.0f, std::memory_order_relaxed);
+        tap.peakR.store (0.0f, std::memory_order_relaxed);
+        return;
+    }
+
     float* l = buffer.getWritePointer (0);
     float* r = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
     float scratch[512];
@@ -172,6 +187,7 @@ void XAudioProcessor::getStateInformation (juce::MemoryBlock& dest)
     auto tree = state.copyState();
     tree.setProperty ("stateVersion", xp::kStateVersion, nullptr);
     tree.setProperty ("program", currentProgram, nullptr);
+    tree.setProperty ("power", isPowered(), nullptr);
     tree.removeChild (tree.getChildWithName ("MACROS"), nullptr);
     {
         const juce::SpinLock::ScopedLockType lock (macroLock);
@@ -184,7 +200,10 @@ void XAudioProcessor::setStateInformation (const void* data, int size)
 {
     auto xml = getXmlFromBinary (data, size);
     if (xml == nullptr || ! xml->hasTagName (state.state.getType())) return;
-    applyStateTree (juce::ValueTree::fromXml (*xml));
+    auto tree = juce::ValueTree::fromXml (*xml);
+    setPowered ((bool) tree.getProperty ("power", true));   // project state only: presets never switch X off
+    tree.removeProperty ("power", nullptr);
+    applyStateTree (tree);
 }
 
 void XAudioProcessor::applyStateTree (juce::ValueTree tree)

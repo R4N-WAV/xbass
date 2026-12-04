@@ -1,5 +1,5 @@
 // xuitest - headless harness for the real processor + PROJECT X editor (run under Xvfb on Linux).
-//   xuitest snap <out.png> [presetIndex] [section -1..4] [editorWidth]
+//   xuitest snap <out.png> [presetIndex] [section -1..4] [editorWidth] [off]
 //       plays a phrase through the processor, opens the editor, advances the live views, saves a PNG.
 //   xuitest soak <cycles>
 //       audio thread renders continuously (random notes + parameter automation) while the message thread
@@ -28,7 +28,7 @@ static void processFor (XAudioProcessor& p, double seconds, std::vector<std::pai
     }
 }
 
-static int snap (const juce::String& out, int preset, int section, int width)
+static int snap (const juce::String& out, int preset, int section, int width, const juce::String& extra)
 {
     XAudioProcessor proc;
     proc.prepareToPlay (48000.0, 256);
@@ -36,6 +36,8 @@ static int snap (const juce::String& out, int preset, int section, int width)
     std::unique_ptr<XEditor> ed (static_cast<XEditor*> (proc.createEditor()));
     ed->setSize (width, width * 10 / 16);
     ed->openSection (section);
+    if (extra.contains ("off")) ed->setPowerForTest (false);
+    if (extra.contains ("about")) ed->openAboutForTest();
     double clock = 0.0;
     // A1 struck, then let the views run ~0.4 s of "frames" while audio continues
     processFor (proc, 0.05, { { 0.0, juce::MidiMessage::noteOn (1, 33, (juce::uint8) 110) } }, clock);
@@ -206,6 +208,27 @@ static int stateTest()
         float peak = 0; for (float x : r) peak = std::max (peak, std::abs (x));
         check (peak > 0.01f, "instance after a rejected old state still plays");
     }
+    {   // 0.3.1 power switch: off = silence, saved with the project, never part of presets
+        XAudioProcessor pw;
+        pw.prepareToPlay (48000.0, 256);
+        auto peakOf = [&] (XAudioProcessor& p)
+        {
+            const auto r = render (p);
+            float pk = 0; for (float x : r) pk = std::max (pk, std::abs (x));
+            return pk;
+        };
+        pw.setPowered (false);
+        check (peakOf (pw) < 1.0e-6f, "power off: a played note makes no sound");
+        juce::MemoryBlock off; pw.getStateInformation (off);
+        XAudioProcessor pr;
+        pr.prepareToPlay (48000.0, 256);
+        pr.setStateInformation (off.getData(), (int) off.getSize());
+        check (! pr.isPowered(), "power state is saved with the project");
+        pr.loadFactoryPreset (3);
+        check (! pr.isPowered(), "loading a preset never switches X back on");
+        pr.setPowered (true);
+        check (peakOf (pr) > 0.01f, "power on again: X plays");
+    }
     return fails;
 }
 
@@ -216,5 +239,5 @@ int main (int argc, char** argv)
     if (mode == "soak") return soak (argc > 2 ? std::atoi (argv[2]) : 50);
     if (mode == "state") return stateTest();
     return snap (argc > 2 ? argv[2] : "x_ui.png", argc > 3 ? std::atoi (argv[3]) : 2, argc > 4 ? std::atoi (argv[4]) : -1,
-                 argc > 5 ? std::atoi (argv[5]) : 1600);
+                 argc > 5 ? std::atoi (argv[5]) : 1600, argc > 6 ? argv[6] : "");
 }

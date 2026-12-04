@@ -2,6 +2,28 @@
 
 Earlier history (VA engine, PROJECT X editor, installer) is in git log and `docs/`.
 
+## 2026-12-04 — X 0.3.1: the 3D unit
+- **Interface:** the plugin is a rendered physical unit (Blender/Cycles, `design/concepts_031/x_unit.py`) in a dark room
+  on a 1960s teal work table, lit by one softbox: two-tone worn enamel with handling wear and real scratches, satin
+  steel bezels, the X badge, the X Pantograph typeface, engraved legends. Rendered straight-on (shift lens) so the
+  faceplate maps to the window by one scale + offset per depth plane (`Source/UI/SkinGeometry.h`, written by
+  `tools/build_skin.py`); every live element is native and sits exactly on the rendered part.
+- **Live layer:** amber readouts behind smoked glass (preset, category, sounding note + Hz, A4 tune: drag, double-click
+  = 440), amber preset list and search, nine category chips (pressed = crop of the "down" render), rotating knob
+  pointers drawn on the cap's own depth plane, a VU needle with VU ballistics, phosphor WAVE / SPECTRUM CRTs, section
+  keys with lamps, MONO/POLY bat toggle, the macro card (shows RELEASE / OUTPUT while you turn them).
+- **V-FLUX:** the bronze liquid in the domed glass, driven by the analysis tap (note, band envelopes, transients,
+  MOTION), shaded as bronze under the room's softbox; the dome's own reflections are a rendered overlay.
+- **Power switch** on the top cover: click to switch X off (silence, notes ignored, every lamp and display dark).
+  Saved with the project, not a host parameter, never changed by presets.
+- **VANTA ENGINE pop-up:** click the badge plate (`Source/UI/VantaAbout.h`, kept in step with the engine).
+- **Section pages:** smoked-glass display in a steel frame, sized to its page.
+- From the earlier 0.3.1 work (same release): A4 tune 400–480 Hz (project setting), octave switch (default −1),
+  repeated-note level fix, play-aware dynamics, click-to-type search, softer knobs (Shift = fine), RELEASE on the
+  faceplate, quality always High, INIT + 48 presets (new instances start on Foundation).
+- **X Setup 0.3.1:** the installer is the same unit (`design/installer/installer_unit.py`): smoked-glass setup
+  sequence, printed card in a steel holder, bakelite keys; no trefoils anywhere.
+
 ## 2026-12-03 — vendor R4N, versioned downloads
 - Vendor (VST3 vendor, installer company, Apps & Features publisher) is **R4N**. The 4-character manufacturer/plugin
   codes are unchanged so hosts keep recognising X as the same plugin.

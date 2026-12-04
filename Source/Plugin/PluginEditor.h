@@ -1,4 +1,4 @@
-// PROJECT X editor. Software-rendered JUCE (no OpenGL): Blender bitmap chassis + native controls/text.
+// X editor. Software-rendered JUCE (no OpenGL): the rendered 3D unit + a native live layer on its faceplate.
 // Lifetime rules (IH1 lessons, KNOWN_RISKS R-01): one Timer, stopped first in the destructor; the audio
 // thread never touches the editor; analysis flows one way through AnalysisTap atomics.
 #pragma once
@@ -18,6 +18,8 @@ public:
     // test hooks (used by the headless snapshot/soak tool)
     void openSection (int s);
     void tickForTest (double dt) { tick (dt); }
+    void setPowerForTest (bool on);
+    void openAboutForTest();
 
 private:
     class Root;

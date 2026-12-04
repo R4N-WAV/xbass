@@ -32,30 +32,25 @@ void UiSettings::setFavourite (const juce::String& name, bool on)
 // ----------------------------------------------------------------
 PresetBrowser::PresetBrowser (const Assets& a, XAudioProcessor& p) : assets (a), proc (p)
 {
-    // The chip shapes are baked into the chassis render (their widths come from L::chipGeometry()); the VANTA categories
-    // are drawn into those same nine shapes, each label fitting its baked width.
-    const auto geo = L::chips (L::chipGeometry());
-    const juce::StringArray names { "ALL", "SLAP", "PICK", "FRETLESS", "FINGER", "MUTED", "DRIVEN", "POLY", "USER" };
-    for (int i = 0; i < (int) geo.size(); ++i) chipRects.push_back ({ names[i], geo[(size_t) i].second });
-
-    search.setTextToShowWhenEmpty ("SEARCH", col::searchHint);
-    search.setFont (assets.mono (11.0f, 1).withExtraKerningFactor (0.12f));
+    search.setTextToShowWhenEmpty ("SEARCH", col::amber.withAlpha (0.55f));
+    search.setFont (assets.font (14.0f, false).withExtraKerningFactor (0.08f));
     search.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
     search.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
     search.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
-    search.setColour (juce::TextEditor::textColourId, col::paper);
-    search.setColour (juce::CaretComponent::caretColourId, col::lamp);
-    search.setIndents (12, 8);
+    search.setColour (juce::TextEditor::textColourId, col::amber);
+    search.setColour (juce::CaretComponent::caretColourId, col::amber);
+    search.setColour (juce::TextEditor::highlightColourId, col::amberDim);
+    search.setIndents (10, 7);
     search.onTextChange = [this] { applyFilter(); };
     search.onEscapeKey = [this] { search.clear(); applyFilter(); search.giveAwayKeyboardFocus(); };
     addAndMakeVisible (search);
 
     list.setModel (this);
-    list.setRowHeight (L::rowH);
+    list.setRowHeight (30);
     list.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
     list.setOutlineThickness (0);
-    list.getViewport()->setScrollBarThickness (6);
-    list.getViewport()->getVerticalScrollBar().setColour (juce::ScrollBar::thumbColourId, col::ink.withAlpha (0.6f));
+    list.getViewport()->setScrollBarThickness (5);
+    list.getViewport()->getVerticalScrollBar().setColour (juce::ScrollBar::thumbColourId, col::amberDim);
     addAndMakeVisible (list);
     refresh();
 }
@@ -109,83 +104,79 @@ void PresetBrowser::step (int delta)
 
 void PresetBrowser::resized()
 {
-    search.setBounds (local (L::search));
-    list.setBounds (local ({ 26, L::rowY0, 270, L::rowsBottom - L::rowY0 }));
-    prevR = local ({ 36, 936, 28, 28 });
-    nextR = local ({ 70, 936, 28, 28 });
-    saveR = local ({ 16 + 292 - 48, 936, 28, 28 });
+    search.setBounds (local (L::search.reduced (3, 2)));
+    list.setBounds (local (juce::Rectangle<int> (L::list.getX() + 6, L::list.getY() + 16, L::list.getWidth() - 12, 18 * 30)));   // 18 whole rows
+}
+
+void PresetBrowser::drawCrop (juce::Graphics& g, const Crop& c)
+{
+    if (c.isValid()) g.drawImage (c.img, local (skin::fromWindow (c.rect)));
 }
 
 void PresetBrowser::paint (juce::Graphics& g)
 {
-    // category chips: the pressed (red) chip is a crop of the Blender "down" render
-    int i = 0;
-    for (auto& [name, r] : chipRects)
+    // category chips (pressed chip = crop of the "down" render), captions printed natively
+    const auto names = L::chipNames();
+    for (int i = 0; i < names.size(); ++i)
     {
-        const auto lr = local (r);
-        const bool on = name == category;
-        if (on && i < 9 && assets.chipDown (i).isValid())
-            g.drawImage (assets.chipDown (i), lr.expanded (2).toFloat());
-        g.setColour (on ? col::white : col::inkDark);
-        g.setFont (assets.mono (9.5f, 2).withExtraKerningFactor (0.06f));
-        g.drawText (name, lr.translated (0, on ? 1 : -1), juce::Justification::centred, false);
-        ++i;
+        const bool on = names[i] == category;
+        if (on) drawCrop (g, assets.chipDown (i));
+        const auto r = local (L::chip (i)).translated (0, on ? 1.0f : 0.0f);
+        g.setColour (on ? col::keyInk : col::legend);
+        g.setFont (assets.font (11.5f, true).withExtraKerningFactor (0.06f));
+        g.drawText (names[i], r, juce::Justification::centred, false);
     }
-    // footer: ink keys, trefoil row
-    for (auto [r, kind] : { std::pair { prevR, 0 }, std::pair { nextR, 1 }, std::pair { saveR, 2 } })
-    {
-        g.setColour (col::ink);
-        g.fillRect (r);
-        g.setColour (col::paper);
-        const auto c = r.toFloat().getCentre();
-        if (kind == 2) { g.drawLine (c.x - 5, c.y, c.x + 5, c.y, 1.6f); g.drawLine (c.x, c.y - 5, c.x, c.y + 5, 1.6f); }
-        else
-        {
-            const float s = kind == 0 ? 1.0f : -1.0f;
-            juce::Path p; p.startNewSubPath (c.x + 2 * s, c.y - 4); p.lineTo (c.x - 2 * s, c.y); p.lineTo (c.x + 2 * s, c.y + 4);
-            g.strokePath (p, juce::PathStrokeType (1.6f));
-        }
-    }
-    for (int k = 0; k < 5; ++k)
-        drawTrefoil (g, local (juce::Rectangle<int> (16 + 116 + k * 22 - 6, 944, 12, 12)).toFloat().getCentre(), 12.0f, col::ink);
+    if (pressedNav >= 0) drawCrop (g, assets.navDown (pressedNav));   // PREV / NEXT / SAVE legends are on the caps
 }
 
 void PresetBrowser::mouseDown (const juce::MouseEvent& e)
 {
-    const auto pos = e.getPosition();
-    if (local (L::logo).contains (pos)) { if (onLogoClick) onLogoClick(); return; }
-    for (auto& [name, r] : chipRects)
-        if (local (r).contains (pos)) { category = name; applyFilter(); return; }
-    if (prevR.contains (pos)) { step (-1); return; }
-    if (nextR.contains (pos)) { step (+1); return; }
-    if (saveR.contains (pos)) { savePrompt(); return; }
+    const auto pos = e.position + area().getPosition().toFloat();   // panel px
+    const auto names = L::chipNames();
+    for (int i = 0; i < names.size(); ++i)
+        if (L::chip (i).contains (pos)) { category = names[i]; applyFilter(); return; }
+    for (int i = 0; i < 3; ++i)
+        if (L::navKey (i).contains (pos)) { pressedNav = i; repaint(); return; }
+}
+
+void PresetBrowser::mouseUp (const juce::MouseEvent& e)
+{
+    const int k = pressedNav;
+    pressedNav = -1;
+    repaint();
+    if (k < 0 || ! L::navKey (k).contains (e.position + area().getPosition().toFloat())) return;
+    if (k == 0) step (-1);
+    else if (k == 1) step (+1);
+    else savePrompt();
 }
 
 void PresetBrowser::paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected)
 {
     if (! juce::isPositiveAndBelow (row, (int) shown.size())) return;
     const auto& e = shown[(size_t) row];
+    const auto r = juce::Rectangle<float> (0, 0, (float) w - 6.0f, (float) h).reduced (0, 2);
+    const auto font = assets.font (16.0f, selected).withExtraKerningFactor (0.03f);
     if (selected)
     {
-        g.setColour (col::ink);
-        g.fillRect (2, 2, w - 10, h - 4);
+        g.setColour (col::amber.withAlpha (0.2f)); g.fillRect (r.expanded (1.5f));
+        g.setColour (col::amber); g.fillRect (r);
+        g.setColour (col::glass); g.setFont (font);
+        g.drawText (e.name.toUpperCase(), r.withTrimmedLeft (10).withTrimmedRight (30), juce::Justification::centredLeft, true);
     }
     else
+        drawAmber (g, e.name.toUpperCase(), r.withTrimmedLeft (10).withTrimmedRight (30), font, row < 8 ? col::amber : col::amber.withAlpha (0.78f));
+    if (settings->isFavourite (e.name))   // favourite: a small lamp at the end of the row
     {
-        g.setColour (col::rule);
-        g.drawHorizontalLine (h - 1, 0.0f, (float) w - 8.0f);
+        const juce::Point<float> c (r.getRight() - 14.0f, r.getCentreY());
+        g.setColour ((selected ? col::glass : col::amber).withAlpha (0.3f)); g.fillEllipse (juce::Rectangle<float> (12, 12).withCentre (c));
+        g.setColour (selected ? col::glass : col::amber); g.fillEllipse (juce::Rectangle<float> (6, 6).withCentre (c));
     }
-    g.setColour (selected ? col::paper : col::ink);
-    g.setFont (assets.mono (13.0f, 2).withExtraKerningFactor (0.03f));
-    g.drawText (e.name.toUpperCase(), 10, 0, w - 50, h, juce::Justification::centredLeft, true);
-    if (settings->isFavourite (e.name))
-        drawTrefoil (g, { (float) w - 26.0f, (float) h * 0.5f }, 12.0f, selected ? col::paper : col::ink);
 }
 
 void PresetBrowser::listBoxItemClicked (int row, const juce::MouseEvent& e)
 {
     if (! juce::isPositiveAndBelow (row, (int) shown.size())) return;
-    if (e.x > list.getWidth() - 44)   // trefoil column toggles favourite
+    if (e.x > list.getWidth() - 36)   // the lamp column toggles favourite
     {
         const auto& n = shown[(size_t) row].name;
         settings->setFavourite (n, ! settings->isFavourite (n));

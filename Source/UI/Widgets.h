@@ -7,51 +7,24 @@
 
 namespace ui
 {
-// ---------------------------------------------------------------- mechanical counter window
-inline void drawCounter (juce::Graphics& g, const Assets& a, juce::Rectangle<float> r, const juce::String& text, float px)
+// ---------------------------------------------------------------- amber readout text behind smoked glass (soft glow)
+inline void drawAmber (juce::Graphics& g, const juce::String& t, juce::Rectangle<float> r, const juce::Font& f,
+                       juce::Colour c = col::amber, juce::Justification j = juce::Justification::centredLeft)
 {
-    g.setColour (col::counter);
-    g.fillRect (r);
-    g.setColour (juce::Colours::black);
-    g.drawRect (r, 1.0f);
-    const int n = juce::jmax (1, text.length());
-    const float cw = (r.getWidth() - 8.0f) / (float) n;
-    g.setFont (a.mono (px, 1));
-    for (int k = 0; k < n; ++k)
-    {
-        const float x = r.getX() + 4.0f + (float) k * cw;
-        if (k > 0)
-        {
-            g.setColour (juce::Colour (0xff2E2B27));
-            g.drawVerticalLine ((int) x, r.getY() + 3.0f, r.getBottom() - 3.0f);
-        }
-        g.setColour (col::counterTxt);
-        g.drawText (juce::String::charToString (text[k]), juce::Rectangle<float> (x, r.getY(), cw, r.getHeight()),
-                    juce::Justification::centred, false);
-    }
-}
-
-inline void drawLabel (juce::Graphics& g, const Assets& a, const juce::String& t, juce::Rectangle<float> r,
-                       juce::Colour c = col::inkDark, float px = 10.0f, juce::Justification j = juce::Justification::centredLeft)
-{
+    g.setFont (f);
+    g.setColour (c.withAlpha (0.16f));
+    for (auto d : { juce::Point<float> (-1.2f, 0), { 1.2f, 0 }, { 0, -1.2f }, { 0, 1.2f } })
+        g.drawText (t, r.translated (d.x, d.y), j, false);
     g.setColour (c);
-    g.setFont (a.mono (px, 2).withExtraKerningFactor (0.2f));
     g.drawText (t, r, j, false);
 }
 
-inline void drawTrefoil (juce::Graphics& g, juce::Point<float> c, float size, juce::Colour colour)
+inline void drawLabel (juce::Graphics& g, const Assets& a, const juce::String& t, juce::Rectangle<float> r,
+                       juce::Colour c = col::legend, float px = 10.0f, juce::Justification j = juce::Justification::centredLeft)
 {
-    const float r = size * 0.5f;
-    g.setColour (colour);
-    g.drawEllipse (juce::Rectangle<float> (r * 2, r * 2).withCentre (c), juce::jmax (1.0f, size * 0.07f));
-    for (int i = 0; i < 3; ++i)
-    {
-        juce::Path p;
-        const float start = juce::degreesToRadians (-30.0f + 120.0f * (float) i);   // JUCE angles: 0 = 12 o'clock
-        p.addPieSegment (juce::Rectangle<float> (r * 1.64f, r * 1.64f).withCentre (c), start, start + juce::MathConstants<float>::pi / 3.0f, 0.0f);
-        g.fillPath (p);
-    }
-    g.fillEllipse (juce::Rectangle<float> (r * 0.4f, r * 0.4f).withCentre (c));
+    g.setColour (c);
+    g.setFont (a.font (px, true).withExtraKerningFactor (0.2f));
+    g.drawText (t, r, j, false);
 }
 
 // Knob feel (0.3.1): half the former drag speed; Shift-drag = fine control (4x slower); double-click = default
@@ -63,49 +36,40 @@ inline void configureDrag (juce::Slider& s, int pixelsForFullTurn)
     s.setVelocityModeParameters (0.25, 1, 0.0, true, juce::ModifierKeys::shiftModifier);   // Shift: slow, precise
 }
 
-// ---------------------------------------------------------------- big macro knob (the Bakelite body is in the bitmap)
+// ---------------------------------------------------------------- rendered bakelite knob: only the pointer is live
+// The knob body, scale and cap are in the skin. The component sits on the faceplate (panel px); the pointer is drawn
+// on the cap's top face, which is nearer the camera, so its points are lifted to that depth plane.
 class MacroKnob final : public juce::Slider
 {
 public:
-    explicit MacroKnob (const Assets& a) : assets (a)
+    explicit MacroKnob (const Assets& a, float radius) : assets (a), bodyRadius (radius)
     {
         setSliderStyle (juce::Slider::RotaryVerticalDrag);
         setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         configureDrag (*this, 520);
         setPaintingIsUnclipped (true);
     }
-    float bodyRadius = 52.0f;
-    bool showTicks = true;
-    juce::Colour arcColour = col::red;
+    float bodyRadius;
+    bool lit = true;
 
     void paint (juce::Graphics& g) override
     {
-        const auto c = getLocalBounds().toFloat().getCentre();
-        const float prop = (float) valueToProportionOfLength (getValue());
-        auto pt = [&] (float ang, float rad) { return c + juce::Point<float> (std::cos (ang), std::sin (ang)) * rad; };
-        if (showTicks)
-            for (int k = 0; k < 11; ++k)
-            {
-                const float ang = knobAngle ((float) k / 10.0f);
-                g.setColour (col::inkDark);
-                g.drawLine ({ pt (ang, bodyRadius + 16), pt (ang, bodyRadius + (k % 5 == 0 ? 26.0f : 21.0f)) }, 1.6f);
-            }
-        juce::Path arc;
-        const float ra = bodyRadius + (showTicks ? 19.0f : 14.0f);
-        arc.addCentredArc (c.x, c.y, ra, ra, 0.0f, knobAngle (0) + juce::MathConstants<float>::halfPi,
-                           knobAngle (prop) + juce::MathConstants<float>::halfPi, true);
-        g.setColour (arcColour);
-        g.strokePath (arc, juce::PathStrokeType (showTicks ? 2.6f : 2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        // pointer on the aluminium cap (cap radius = 0.62 x body)
-        const float ang = knobAngle (prop), cap = bodyRadius * 0.62f;
-        g.setColour (juce::Colour (0xff1A1816));
-        g.drawLine ({ pt (ang, cap * 0.15f), pt (ang, cap * 0.95f) }, juce::jmax (2.0f, bodyRadius * 0.045f));
+        const auto c = getBounds().toFloat().getCentre();   // in the faceplate's coordinates
+        const float ang = knobAngle ((float) valueToProportionOfLength (getValue()));
+        const juce::Point<float> d (std::cos (ang), std::sin (ang));
+        auto local = [&] (float rad) { return skin::lift (c + d * rad, skin::capTop) - getPosition().toFloat(); };
+        const juce::Line<float> ln (local (bodyRadius * 0.20f), local (bodyRadius * 0.95f));
+        const float w = juce::jmax (2.4f, bodyRadius * 0.058f);
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.drawLine (ln.getStartX() + 0.8f, ln.getStartY() + 1.0f, ln.getEndX() + 0.8f, ln.getEndY() + 1.0f, w + 0.6f);   // soft shadow
+        g.setColour (col::pointer);
+        g.drawLine (ln, w);
         juce::ignoreUnused (assets);
     }
 
     bool hitTest (int x, int y) override
     {
-        return getLocalBounds().toFloat().getCentre().getDistanceFrom ({ (float) x, (float) y }) <= bodyRadius + 22.0f;
+        return getLocalBounds().toFloat().getCentre().getDistanceFrom ({ (float) x, (float) y }) <= bodyRadius * 1.2f;
     }
 
 private:
@@ -127,14 +91,14 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto b = getLocalBounds().toFloat();
-        const float r = 20.0f;
-        const juce::Point<float> c { b.getCentreX(), b.getY() + 30.0f };
+        const float r = 25.0f;
+        const juce::Point<float> c { b.getCentreX(), b.getY() + 36.0f };
         const float prop = (float) valueToProportionOfLength (getValue());
         auto pt = [&] (float ang, float rad) { return c + juce::Point<float> (std::cos (ang), std::sin (ang)) * rad; };
         for (int k = 0; k < 11; ++k)
         {
             const float ang = knobAngle ((float) k / 10.0f);
-            g.setColour (col::ink);
+            g.setColour (col::amberDim);
             g.drawLine ({ pt (ang, r + 4), pt (ang, r + (k % 5 == 0 ? 9.0f : 7.0f)) }, 1.2f);
         }
         g.setColour (juce::Colours::black.withAlpha (0.25f));
@@ -151,16 +115,13 @@ public:
         juce::Path arc;
         arc.addCentredArc (c.x, c.y, r + 2.5f, r + 2.5f, 0, knobAngle (0) + juce::MathConstants<float>::halfPi,
                            knobAngle (prop) + juce::MathConstants<float>::halfPi, true);
-        g.setColour (col::red);
+        g.setColour (col::amber);
         g.strokePath (arc, juce::PathStrokeType (1.8f));
 
-        g.setColour (col::inkDark);
-        g.setFont (assets.mono (9.5f, 2).withExtraKerningFactor (0.12f));
-        g.drawText (label, juce::Rectangle<float> (b.getX(), c.y + r + 10, b.getWidth(), 14), juce::Justification::centred, false);
-        g.setColour (col::ink);
-        g.setFont (assets.mono (10.0f, 1));
-        g.drawText (valueText ? valueText() : getTextFromValue (getValue()),
-                    juce::Rectangle<float> (b.getX(), c.y + r + 24, b.getWidth(), 14), juce::Justification::centred, false);
+        drawAmber (g, label, juce::Rectangle<float> (b.getX(), c.y + r + 10, b.getWidth(), 14), assets.font (11.0f, true).withExtraKerningFactor (0.12f),
+                   col::amber, juce::Justification::centred);
+        drawAmber (g, valueText ? valueText() : getTextFromValue (getValue()), juce::Rectangle<float> (b.getX(), c.y + r + 26, b.getWidth(), 14),
+                   assets.font (11.0f, false), col::amber.withAlpha (0.75f), juce::Justification::centred);
     }
 
 private:
@@ -191,7 +152,7 @@ public:
         auto b = getLocalBounds().toFloat();
         if (title.isNotEmpty())
         {
-            drawLabel (g, assets, title, b.removeFromTop (16), col::inkDark, 9.5f);
+            drawAmber (g, title, b.removeFromTop (16), assets.font (11.0f, true).withExtraKerningFactor (0.15f), col::amber);
             b.removeFromTop (4);
         }
         const int n = labels.size();
@@ -206,12 +167,12 @@ public:
                 g.setColour (juce::Colours::black.withAlpha (0.22f));
                 g.fillRoundedRectangle (r.translated (0, 2), 2.0f);
             }
-            g.setColour (isOn ? on : col::white);
+            g.setColour (isOn ? col::amber : col::cream);
             g.fillRoundedRectangle (r.translated (0, isOn ? 1.0f : 0.0f), 2.0f);
             g.setColour (juce::Colour (0xff8E897E));
             g.drawRoundedRectangle (r.translated (0, isOn ? 1.0f : 0.0f), 2.0f, 1.0f);
-            g.setColour (isOn ? col::white : col::inkDark);
-            g.setFont (assets.mono (10.0f, 2).withExtraKerningFactor (0.06f));
+            g.setColour (col::legend);
+            g.setFont (assets.font (11.0f, true).withExtraKerningFactor (0.06f));
             g.drawText (labels[i], r.translated (0, isOn ? 1.0f : 0.0f), juce::Justification::centred, false);
         }
     }

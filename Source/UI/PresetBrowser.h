@@ -1,4 +1,5 @@
-// Left preset browser: search, category chips, names-only list, trefoil favourites, prev/next, save.
+// Left preset column of the unit: search window, nine category chips, the amber list behind smoked glass, PREV / NEXT /
+// SAVE keys. Lives on the faceplate (panel px); its bounds are the column below the badge plate.
 // UI-only state (favourites, filter, search) lives in a per-user settings file, never in the DSP state.
 #pragma once
 #include "Widgets.h"
@@ -27,7 +28,9 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
-    std::function<void()> onLogoClick;
+    void mouseUp (const juce::MouseEvent&) override;
+    void setLit (bool on) { search.setVisible (on); list.setVisible (on); }   // power: the glass windows go dark
+    static juce::Rectangle<int> area() { return { 48, 172, 272, 780 }; }   // panel px
 
 private:
     struct Entry { juce::String name, category; int factory = -1; juce::File file; };
@@ -39,7 +42,9 @@ private:
     void applyFilter();
     void load (int row);
     void savePrompt();
-    juce::Rectangle<int> local (juce::Rectangle<int> designRect) const { return designRect - L::browser.getPosition(); }
+    juce::Rectangle<float> local (juce::Rectangle<float> panelRect) const { return panelRect - area().getPosition().toFloat(); }
+    juce::Rectangle<int> local (juce::Rectangle<int> panelRect) const { return panelRect - area().getPosition(); }
+    void drawCrop (juce::Graphics&, const Crop&);
 
     const Assets& assets;
     XAudioProcessor& proc;
@@ -56,8 +61,7 @@ private:
         void returnPressed() override { giveAwayKeyboardFocus(); }
     } search;
     juce::ListBox list;
-    std::vector<std::pair<juce::String, juce::Rectangle<int>>> chipRects;
-    juce::Rectangle<int> prevR, nextR, saveR;
+    int pressedNav = -1;
     std::unique_ptr<juce::AlertWindow> saveDialog;
 };
 } // namespace ui

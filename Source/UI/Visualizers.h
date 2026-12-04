@@ -6,7 +6,7 @@
 
 namespace ui
 {
-// ---------------------------------------------------------------- hero: resonant membrane behind the porthole
+// ---------------------------------------------------------------- V-FLUX: the bronze liquid in the domed vessel
 // Feature -> mode mapping (documented, measured features only; dossier 19.6):
 //   sub-band envelope   -> (0,1) central swell        low-mid envelope -> (0,2) ring
 //   high-band envelope  -> angular modes 3 and 5      transient        -> fine ripple
@@ -20,6 +20,7 @@ public:
     void paint (juce::Graphics&) override;
     bool hitTest (int, int) override { return false; }
     bool reducedMotion = false;
+    bool lit = true;            // power: off = the liquid settles and the light on it fades
 
 private:
     const Assets& assets;
@@ -37,7 +38,8 @@ private:
 class ScopeView final : public juce::Component
 {
 public:
-    ScopeView (AnalysisTap& t) : tap (t) { setOpaque (true); }
+    ScopeView (AnalysisTap& t) : tap (t) { setInterceptsMouseClicks (false, false); }
+    bool lit = true;
     void advance();
     void paint (juce::Graphics&) override;
 
@@ -52,6 +54,7 @@ class SpectrumView final : public juce::Component
 {
 public:
     SpectrumView (AnalysisTap& t);
+    bool lit = true;
     void advance();
     void paint (juce::Graphics&) override;
 

@@ -7,33 +7,32 @@ namespace ui
 
 Assets::Assets()
 {
-    tfSlab = juce::Typeface::createSystemTypefaceFor (BinaryData::AlfaSlabOneRegular_ttf, BinaryData::AlfaSlabOneRegular_ttfSize);
-    tfMed  = juce::Typeface::createSystemTypefaceFor (BinaryData::IBMPlexMonoMedium_ttf, BinaryData::IBMPlexMonoMedium_ttfSize);
-    tfSemi = juce::Typeface::createSystemTypefaceFor (BinaryData::IBMPlexMonoSemiBold_ttf, BinaryData::IBMPlexMonoSemiBold_ttfSize);
-    tfBold = juce::Typeface::createSystemTypefaceFor (BinaryData::IBMPlexMonoBold_ttf, BinaryData::IBMPlexMonoBold_ttfSize);
+    tfReg  = juce::Typeface::createSystemTypefaceFor (BinaryData::XPantographRegular_ttf, BinaryData::XPantographRegular_ttfSize);
+    tfBold = juce::Typeface::createSystemTypefaceFor (BinaryData::XPantographBold_ttf, BinaryData::XPantographBold_ttfSize);
+    bg = juce::ImageCache::getFromMemory (BinaryData::skin_on_jpg, BinaryData::skin_on_jpgSize);
+    glass = juce::ImageFileFormat::loadFrom (BinaryData::vflux_glass_png, BinaryData::vflux_glass_pngSize);
 
-    bg = juce::ImageCache::getFromMemory (BinaryData::bg_up_jpg, BinaryData::bg_up_jpgSize);
-    // the "down" render is only needed for the key/chip crops: decode, crop, let it go
-    const auto down = juce::ImageFileFormat::loadFrom (BinaryData::bg_down_jpg, BinaryData::bg_down_jpgSize);
-    if (down.isValid())
+    // the alternative renders are only needed for crops: decode, crop, let them go
+    const float s = bg.isValid() ? (float) bg.getWidth() / (float) L::W : 2.0f;
+    auto crop = [s] (const juce::Image& from, juce::Rectangle<float> windowRect) -> Crop
     {
-        for (int i = 0; i < 5; ++i)
-            keyDownImg[(size_t) i] = down.getClippedImage (L::sectionKey (i) * 2).createCopy();
-        for (auto& [name, r] : L::chips (L::chipGeometry()))
-            chipDownImg.push_back (down.getClippedImage (r.expanded (2) * 2).createCopy());
-    }
+        if (! from.isValid()) return {};
+        const auto px = (windowRect * s).getSmallestIntegerContainer().getIntersection (from.getBounds());
+        return { from.getClippedImage (px).createCopy(), px.toFloat() / s };
+    };
+    const auto down = juce::ImageFileFormat::loadFrom (BinaryData::skin_down_jpg, BinaryData::skin_down_jpgSize);
+    for (int i = 0; i < 5; ++i) keys[(size_t) i] = crop (down, skin::toWindow (L::sectionKey (i).expanded (6), skin::panel));
+    for (int i = 0; i < 9; ++i) chips[(size_t) i] = crop (down, skin::toWindow (L::chip (i).expanded (3), skin::panel));
+    for (int i = 0; i < 3; ++i) nav[(size_t) i] = crop (down, skin::toWindow (L::navKey (i).expanded (6), skin::panel));
+    voice = crop (down, skin::toWindow (L::voiceToggle().withSizeKeepingCentre (34, 44), skin::panel));
+    const auto off = juce::ImageFileFormat::loadFrom (BinaryData::skin_off_jpg, BinaryData::skin_off_jpgSize);
+    power = crop (off, skin::powerSwitch().getUnion (skin::pilot()).expanded (6));
     basis.build();
 }
 
-juce::Font Assets::slab (float px) const
+juce::Font Assets::font (float px, bool bold) const
 {
-    return juce::Font (juce::FontOptions (tfSlab).withPointHeight (px));
-}
-
-juce::Font Assets::mono (float px, int weight) const
-{
-    auto tf = weight == 0 ? tfMed : weight == 1 ? tfSemi : tfBold;
-    return juce::Font (juce::FontOptions (tf).withPointHeight (px));
+    return juce::Font (juce::FontOptions (bold ? tfBold : tfReg).withPointHeight (px));
 }
 
 // ---------------------------------------------------------------- membrane: circular-membrane vibration modes

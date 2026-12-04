@@ -93,7 +93,6 @@ juce::String licenceText()
            "THIRD-PARTY COMPONENTS\n\n"
            "JUCE 9 - dual-licensed AGPLv3 / commercial JUCE licence (juce.com).\n"
            "Steinberg VST3 SDK 3.8 - MIT licence. VST is a trademark of Steinberg Media Technologies GmbH.\n"
-           "Alfa Slab One (JM Sole) and IBM Plex Mono (IBM) - SIL Open Font Licence 1.1.\n"
            "X Pantograph - R4N, made for X.\n\n"
            "WHAT SETUP DOES\n\n"
            "Copies X.vst3 (and optionally the X Standalone application) to the folder you choose. "

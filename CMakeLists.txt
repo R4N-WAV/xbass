@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(X VERSION 0.3.0 LANGUAGES C CXX)
+project(X VERSION 0.3.1 LANGUAGES C CXX)
 
 # Windows: link the C/C++ runtime statically (/MT). A plugin must not depend on the host's MSVCP140/VCRUNTIME140:
 # a host (or the PC) with an older runtime than our compiler makes X fail to load or crash during the host's scan.
@@ -81,12 +81,12 @@ if(X_BUILD_PLUGIN)
         COPY_PLUGIN_AFTER_BUILD FALSE)
 
     juce_add_binary_data(XAssets SOURCES
-        Resources/UI/bg_up.jpg
-        Resources/UI/bg_down.jpg
-        Resources/Fonts/AlfaSlabOne-Regular.ttf
-        Resources/Fonts/IBMPlexMono-Medium.ttf
-        Resources/Fonts/IBMPlexMono-SemiBold.ttf
-        Resources/Fonts/IBMPlexMono-Bold.ttf)
+        Resources/UI/skin_on.jpg
+        Resources/UI/skin_down.jpg
+        Resources/UI/skin_off.jpg
+        Resources/UI/vflux_glass.png
+        Resources/Fonts/XPantograph-Regular.ttf
+        Resources/Fonts/XPantograph-Bold.ttf)
 
     set(X_UI_SOURCES
         Source/Plugin/PluginEditor.cpp

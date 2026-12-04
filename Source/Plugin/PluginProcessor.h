@@ -54,6 +54,11 @@ public:
     float macroDefault (int macro) const;                                 // preset's own macro position, in %
     std::atomic<int> presetEpoch { 0 };                                   // bumps on every preset change
 
+    // The power switch on the top cover (0.3.1). Off: silence, incoming notes ignored, every lamp and display dark.
+    // Saved with the project (getStateInformation), not a host parameter, and not part of presets.
+    bool isPowered() const noexcept { return powered.load (std::memory_order_relaxed); }
+    void setPowered (bool on) noexcept { powered.store (on, std::memory_order_relaxed); }
+
 private:
     void applyPreset (int index);
     void applyStateTree (juce::ValueTree tree);
@@ -74,6 +79,8 @@ private:
     juce::SpinLock macroLock;
     std::array<xe::MacroMap, 3> pendingMacros {}, audioMacros {};
     std::atomic<bool> macrosDirty { true };
+    std::atomic<bool> powered { true };
+    bool wasPowered = true;   // audio thread only
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (XAudioProcessor)
 };
