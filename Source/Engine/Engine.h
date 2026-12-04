@@ -21,7 +21,7 @@ public:
     static constexpr int maxVoices = 8;
     static constexpr int monoVoices = 4;                                // mono line: current string + decaying fret changes
     static constexpr int latency = vanta::SplitBandDrive::kLatency;     // 16 samples in every path
-    static_assert (scme::HalfbandDecimator::hostLatency == latency, "SCME 2x path must match the VANTA latency");
+    static_assert (scme::HalfbandDecimator::hostLatency == latency, "SCME 2x path must match the VANTA latency (with the pairing below)");
 
     void prepare (double hostSampleRate) noexcept;
     void setPatch (const Patch&) noexcept;            // call between render() segments; cheap
@@ -85,7 +85,23 @@ private:
     uint64_t ageCounter = 0;
     float bendNorm = 0, modWheel = 0;
     std::array<float, 32> padBuf {}; int padPos = 0;   // direct bus (string Eco/Normal, synth): 16-sample pad -> constant latency
-    scme::HalfbandDecimator scmeDec; int scmeTail = 0;  // SCME runs at 2x; decimator delay = 16 host samples
+    // SCME runs at 2x. The 0.2 decimator consumed (even, odd) pairs, so its output sat on the odd 2x instant: 15.5 host
+    // samples of delay (measured). Pairing (previous odd, even) puts the centre tap on the host instant: exactly 16.
+    struct ScmeDownsampler
+    {
+        scme::HalfbandDecimator dec; float lastOdd = 0.0f;
+        void reset() noexcept { dec.reset(); lastOdd = 0.0f; }
+        float process (float even, float odd) noexcept { const float y = dec.process (lastOdd, even); lastOdd = odd; return y; }
+    };
+    ScmeDownsampler scmeDec; int scmeTail = 0;
+public:
+    static float scmeDecimatorImpulsePeak (int& index) noexcept   // test hook: host sample of the impulse response peak
+    {
+        ScmeDownsampler d; float pk = 0.0f; index = -1;
+        for (int n = 0; n < 64; ++n) { const float o = d.process (n == 0 ? 1.0f : 0.0f, 0.0f); if (std::abs (o) > pk) { pk = std::abs (o); index = n; } }
+        return pk;
+    }
+private:
     float dcx = 0, dcy = 0;
     Smoother outSm;
 };

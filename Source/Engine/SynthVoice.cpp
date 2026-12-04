@@ -267,15 +267,17 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
         const float wHi = mip.wHi;
         for (int s = 0; s < len; ++s)
         {
-            // pitch and phase (midpoint integration, 5.2)
+            // pitch and phase (5.2): y[n] uses phase[n]; phase[n+1] = phase[n] + (f[n] + f[n+1]) / (2 fs)
+            if (fPrev <= 0.0) fPrev = 440.0 * std::exp2 ((semis - 69.0) / 12.0 + traj.cents() / 1200.0);   // f[0] at the strike
+            const double th = kTwoPi * phase, thSub = kTwoPi * phaseSub;
             semis += semisInc;
-            const double f = 440.0 * std::exp2 ((semis - 69.0) / 12.0 + traj.cents() / 1200.0);
             traj.advance();
-            const double fAvg = fPrev > 0.0 ? 0.5 * (fPrev + f) : f;
-            fPrev = f;
+            const double fNext = 440.0 * std::exp2 ((semis - 69.0) / 12.0 + traj.cents() / 1200.0);
+            const double fAvg = 0.5 * (fPrev + fNext);
+            fPrev = fNext;
+            const double phaseNow = phase;
             phase += fAvg / fs; phase -= std::floor (phase);
             phaseSub += 0.5 * fAvg / fs; phaseSub -= std::floor (phaseSub);
-            const double th = kTwoPi * phase;
             const double s1 = std::sin (th), c1 = std::cos (th);
 
             // harmonic basis by complex recurrence z_k = z_{k-1} z_1 (double; error ~ k ulp)
@@ -308,11 +310,11 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
                     }
                     return (double) (wHi * hi);
                 };
-                table = readAt (phase);
+                table = readAt (phaseNow);
                 if (layerLevel > 0.0)
                 {
-                    phase2 += fAvg * detuneRatio / fs; phase2 -= std::floor (phase2);
                     layerOut = layerLevel * readAt (phase2);
+                    phase2 += fAvg * detuneRatio / fs; phase2 -= std::floor (phase2);
                 }
                 wFrame += wFrameInc;
                 if (gen == Generator::digital && e.color > 0.0)
@@ -322,7 +324,7 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
             }
             const double A = envelope();
             envNow = A;
-            const double low = A * (s1 + subLevel * std::sin (kTwoPi * phaseSub));
+            const double low = A * (s1 + subLevel * std::sin (thSub));
             const double high = A * (resid + table + layerOut + drv);
             double y;
             if (e.filter == SynthFilter::off) y = low + high;
@@ -354,8 +356,9 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
         ctrlLeft -= len;
         i += len;
         // deterministic retirement: once the gate is open and the envelope is below -100 dB the voice ends
-        if (! gated && envNow < kRetire && clickEnv < 1.0e-6 && stealFade == 0) { hardReset(); break; }
-        if (gated && sustainLevel <= 0.0 && envNow < kRetire && t > 0.01 && clickEnv < 1.0e-6) { hardReset(); break; }
+        // (evaluated on the strike-relative control grid only, so the end sample is the same for every host block size)
+        if (ctrlLeft == 0 && stealFade == 0 && clickEnv < 1.0e-6 && envNow < kRetire && (! gated || (sustainLevel <= 0.0 && t > 0.01)))
+        { hardReset(); break; }
         if (stealFade > 0 && (stealFade -= len) == 0)
         {
             const int pn = pendingNote; const float pv = pendingVel; const bool chk = chokeOnly;
