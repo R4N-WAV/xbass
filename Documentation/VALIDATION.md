@@ -1,5 +1,23 @@
 # VANTA — validation
 
+## X 0.5.0 candidate (2026-12-04) — this container only
+
+Machine: cloud Linux container, Intel Xeon @ 2.30 GHz (4 logical), GCC 13.3.0, `-O3 -DNDEBUG -ffp-contract=off`
+(`audio_tests/v0.5.0/baseline/identity.txt`). **Not the reference machine.** The companion's baseline check used GCC 14.2.
+
+| item | result |
+|---|---|
+| xtests / xsynth_tests (Release) | 47/47, 32/32 |
+| xlab_tests (Release) | 15/15 (ladder K=0 reduction, Newton vs bisection 9.9e-11, unity DC, zero-input decay, defaults bit-identical, H48 quadrature, fundamental exact at 36 dB, pre/post null, feasible-gain vs brute force, share cap, envelope asymmetry, expanded lock, host tail on 100 presets) |
+| golden 0.3.1 (49) / 0.4.0 (100) | bit-identical / bit-identical |
+| companion E1 band table (Crunch / Phone Growl, 3 windows) | reproduced to 0.001 dB (`baseline/e1bands.csv`) |
+| handoff ladder fixture (saw E1 400 Hz, key 0, Lock off) | reproduced: −13.40 / −16.09 / −18.04 / −19.32 dBFS; fixture = SUSTAIN saw shape 0.5 |
+| companion scalar ladder table | reproduced within 0.001 dB |
+| handoff historical 150–1000 Hz E1 shares | **not reproduced**: the fixture is not in the repository; five explicit fixtures in `baseline/history.csv` bracket but do not match Clean 808 / Phone Growl / Crunch |
+
+Ladder, drive, listening and preset-audit records: `audio_tests/v0.5.0/{ladder,drive,listening,presets}/`.
+Plugin build, state, soak and sanitizer records: section below (filled from actual runs only).
+
 ## X 0.4.0 (2026-12-04)
 
 Linux container (Ubuntu 24.04, GCC 13.3, Xeon @ 2.10 GHz shared 4 vCPU), JUCE at the pinned submodule, Windows via

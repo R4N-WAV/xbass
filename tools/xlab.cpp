@@ -589,6 +589,75 @@ int round2 (const char* pageDir, const char* keyDir, uint32_t privateSeed)
     std::printf ("round 2: %zu decisions -> %s (key in %s)\n", d.size(), pageDir, keyDir);
     return 0;
 }
+
+// ------------------------------------------------------------------------------------------------ --macro-audit (stage 6)
+// Every factory preset, E1 held 1.2 s at velocity 1, at its stored macro positions (nominal) and at each macro axis
+// 0/.25/.5/.75/1 plus the 8 corners. Fundamental (periodic-Hann demodulator at the note frequency) in two identical
+// windows: early 0.10-0.30 s (attack/body, before deliberate decay differences grow) and late 0.50-1.00 s. Worst change
+// vs nominal is flagged at 1 dB (early window). Delivered output (trim, DC blocker, ceiling included).
+int macroAudit()
+{
+    std::printf ("preset,category,nominal_fund_early_dbfs,worst_early_change_db,worst_setting,worst_late_change_db,max_peak_dbfs,ceiling_engaged,flag\n");
+    for (const auto& pr : presets())
+    {
+        const double f0 = noteToHz (28);
+        auto meas = [&] (const Patch& p, double& early, double& late, double& pk)
+        {
+            const auto s = xt::renderPhrase (p, { { 0, 1.2, 28, 1.0f } }, 48000, 1.2);
+            early = demodDbF (s.l, 4800, 14400, 48000, f0); late = demodDbF (s.l, 24000, 48000, 48000, f0); pk = 20 * std::log10 (peakAbs (s.l));
+        };
+        double e0, l0, p0; meas (pr.patch, e0, l0, p0);
+        double worstE = 0, worstL = 0, maxPk = p0; std::string worstAt = "-";
+        std::vector<std::array<float, 3>> settings;
+        for (int ax = 0; ax < 3; ++ax)
+            for (float v : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f })
+            { std::array<float, 3> m { pr.patch.weight, pr.patch.bite, pr.patch.motion }; m[(size_t) ax] = v; settings.push_back (m); }
+        for (int c = 0; c < 8; ++c) settings.push_back ({ (float) (c & 1), (float) ((c >> 1) & 1), (float) ((c >> 2) & 1) });
+        for (const auto& m : settings)
+        {
+            Patch p = pr.patch; p.weight = m[0]; p.bite = m[1]; p.motion = m[2];
+            double e, l, pk; meas (p, e, l, pk);
+            maxPk = std::max (maxPk, pk);
+            if (e - e0 < worstE) { worstE = e - e0; char b[64]; std::snprintf (b, sizeof b, "W%.2f B%.2f M%.2f", m[0], m[1], m[2]); worstAt = b; }
+            worstL = std::min (worstL, l - l0);
+        }
+        std::printf ("%s,%s,%.2f,%+.2f,%s,%+.2f,%.2f,%s,%s\n", pr.name.c_str(), pr.category.c_str(), e0, worstE, worstAt.c_str(), worstL, maxPk,
+                     maxPk > 20 * std::log10 (0.95) ? "yes" : "no", worstE < -1.0 ? "LOSS>1dB" : "");
+    }
+    return 0;
+}
+
+// ------------------------------------------------------------------------------------------------ --cost
+// Callback cost of each candidate vs its 0.4.0 path: 8-voice poly chord re-struck every 250 ms, 48 kHz, 64-sample blocks,
+// 0.5 s warm-up excluded, 20 s measured, single thread. Informational: this is not the reference machine.
+int cost()
+{
+    std::printf ("case,p50_us,p99_us,max_us,deadline_us\n");
+    struct C { const char* id; const char* preset; int comp; double aux; int harm; int place; };
+    for (const C c : { C { "Ladder Growl 0.4.0", "Ladder Growl", 0, 0, 16, 0 }, C { "Ladder Growl C8", "Ladder Growl", 3, 8, 16, 0 },
+                       C { "Ladder Growl A", "Ladder Growl", 1, 0, 16, 0 }, C { "Ladder Growl B0.75", "Ladder Growl", 2, 0.75, 16, 0 },
+                       C { "Ladder Growl H48 post", "Ladder Growl", 0, 0, 48, 1 },
+                       C { "Phone Growl 808 0.4.0", "Phone Growl 808", 0, 0, 16, 0 }, C { "Phone Growl 808 H48", "Phone Growl 808", 0, 0, 48, 0 } })
+    {
+        Patch p = preset (c.preset); p.poly = true; p.polyVoices = 8;
+        p.syInternal.ladderComp = c.comp; p.syInternal.ladderAuxRatio = c.aux; p.syInternal.driveHarm = c.harm; p.syInternal.drivePlace = c.place;
+        p.vt.driveDb = std::max (p.vt.driveDb, 24.0f);
+        auto e = std::make_unique<Engine>(); e->setPatch (p); e->prepare (48000);
+        std::vector<float> l (64), r (64); std::vector<double> t;
+        const int blocks = (int) (20.5 * 48000 / 64);
+        for (int b = 0; b < blocks; ++b)
+        {
+            if (b % 188 == 0) for (int v = 0; v < 8; ++v) { e->noteOff (28 + 3 * v); e->noteOn (28 + 3 * v, 0.9f); }
+            const auto t0 = std::chrono::steady_clock::now();
+            e->render (l.data(), r.data(), 64);
+            const double us = std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - t0).count();
+            if (b > 375) t.push_back (us);
+        }
+        std::sort (t.begin(), t.end());
+        std::printf ("%s,%.1f,%.1f,%.1f,%.1f\n", c.id, t[t.size() / 2], t[(size_t) (0.99 * (double) t.size())], t.back(), 64e6 / 48000);
+    }
+    return 0;
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -604,6 +673,8 @@ int main (int argc, char** argv)
     if (m == "--ladder-alias") return ladderAlias();
     if (m == "--ladder-engine") return ladderEngine();
     if (m == "--drive") return drive();
+    if (m == "--cost") return cost();
+    if (m == "--macro-audit") return macroAudit();
     if (m == "--round2" && argc > 4) return round2 (argv[2], argv[3], (uint32_t) std::strtoul (argv[4], nullptr, 10));
     std::fprintf (stderr, "usage: xlab --identity|--e1bands|--history|--ladder-fixture|--ladder-scalar|--ladder-sweep|--ladder-linear|--ladder-alias|--ladder-engine\n");
     return 1;

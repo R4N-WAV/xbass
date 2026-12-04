@@ -381,3 +381,41 @@ engineering models built from standard DSP; they are implemented, measured again
 compared to alternatives here — not claimed as novel, and not measurements of any hardware. The literature in R§2 was
 not re-read in this session; no paper-specific equation is used. **No human listening and no DAW test of 0.4.0 has
 happened**; the listening pack is in `audio_tests/v0.4.0/listening/` (blind pairs + key) and CI artifacts.
+
+---
+
+# Part VI — 0.5.0 candidates (internal; shipping path unchanged)
+
+All candidates are selected by `Patch::syInternal` (`SynthInternal`, `Source/Engine/Params.h`). Defaults reproduce
+0.4.0 bit for bit (`audio_tests/v0.4.0/golden.csv`, 100/100). Specification: `VANTA_DSP_Research_and_Architecture_0.5.0.md`.
+
+## 1. Ladder makeup (`SynthDsp.h`: `LadderCandidate`, `ladderSolveBisect`)
+- Linear cascade P(z) = [g(1+z⁻¹)/((1+g)+(g−1)z⁻¹)]⁴, P(1) = 1; loop transfer mP/(1+KP).
+- `ladderComp` 0 legacy: `Ladder::tick · sqrt(1+K)` (DC −20 log₁₀ sqrt(1+K)). 1 A: D = (1+K)x. 2 B: feedback
+  tanh(Hh(y4 − q)), Hh = 1/(1+tan(π fh/fs)), fh = ratio·f0 (default 0.75), q committed once after convergence.
+  3 C: out = y4 + K/(1+K)·LP1(LP1(x)) at ratio·f0 (default 2, advanced 8), clamped < 0.45 fs.
+- Solve u + K tanh(h(G⁴u + S − q)) = D by bounded Newton (8 iterations, bracket [D−K, D+K]); bisection oracle
+  agrees to 1e-10 (xlab_tests). f0 for B/C is the voice's block frequency (pitch drop included).
+
+## 2. Drive (`SynthVoice::control`, `DriveTable48`, `feasibleGain`, `asymForLevel`, `lockWeight`)
+- `driveHarm` 48: projection table to H48 by 4096-point midpoint quadrature (8192 vs 16384 agree to 2e-15; H2–16 agree
+  with the 0.4.0 oracle to 2e-13), taper 1 → 0 between 0.40 and 0.45 fs. Built once at `prepare()` (~0.1 s per process).
+  Basis recurrence extends to k = 48 only when a candidate needs it.
+- `drivePlace` 1 (post): the drive bank A·Σ dₖ basisₖ is added after the filter (oscillator-synchronous injection,
+  not waveshaping of the filtered signal); with the filter off pre and post null exactly.
+- `shareCapDb` < 0 (808 only): per control block, bins (fundamental, sub, residual k as v; drive k as d) give
+  q(λ) = Σ w|v+λd|²/2, w = 1_[20,120) − η; the largest feasible λ ∈ [0,1] scales the drive bank.
+- `asymEnvMax` ≥ 0: asymmetric share b = bmax·L²/(L²+A50²), L = envelope × velocity amplitude (the shaper's input level).
+- `lockPolicy` 1 (Lock on, filter on, not DIGITAL): k = 2, 3 weighted 1 at ≤ 90 Hz → 0 at 150 Hz (raised cosine) move
+  to the bypass: 808 from its analytic residual, SUSTAIN from the table's own frame coefficient × mip taper.
+
+## 3. Host tail (`Engine::tailSeconds`) and RELEASE binding
+- Synth/SCME: 100/60 × T60 to −100 dB (one-shot: body/punch T60; SCME release reaches −40 dB at its displayed time, so
+  2.5×); string: 160/60 × T60 (layers retire at −140 dB energy); + latency, 4 ms choke, decimator drain, 50 ms margin.
+  The processor reports the maximum over the session (atomic, set on the audio thread).
+- Faceplate RELEASE: `vt_release` (VANTA) / `sc_release` (SCME), rebound in the editor timer when no gesture is open.
+
+## 4. Not implemented in this candidate
+True residual waveshaping with ADAA at 2x (and its latency alignment), the 808 protected body law, level-coupled bend,
+transient burst, glide curves, STRING second-order ADAA / 4x, finger variation, modulation (velocity→filter, LFO,
+pressure), DIGITAL fixed-frequency formants, choke envelope. See `Documentation/RELEASE_STATUS_0.5.0.md`.

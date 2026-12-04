@@ -133,6 +133,46 @@ scme::Effective Engine::computeScmeEffective (const Patch& p, float modWheel) no
     return e;
 }
 
+double Engine::tailSeconds (const Patch& p, double fs) noexcept
+{
+    constexpr double k100 = 100.0 / 60.0;
+    const double rate = fs > 0.0 && std::isfinite (fs) ? fs : 48000.0;
+    const double drain = (Engine::latency + 64.0) / rate + 0.004 + 0.05;   // pad + decimator + choke + margin
+    double t = 0.0;
+    switch (poolFor (p))
+    {
+        case Pool::string:
+        {
+            const auto e = computeEffective (p, 1.0f);   // mod wheel up: the longest macro reading is not lower
+            const auto e0 = computeEffective (p, 0.0f);
+            // a string layer retires at -140 dB energy (VantaVoice::kLayerSilence), not -100 dB: 140 dB + 20 dB margin
+            constexpr double k160 = 160.0 / 60.0;
+            const double mute = e.releaseS;
+            const double ring = std::max (e.t60Low, e0.t60Low);
+            t = k160 * (p.oneShot ? std::max (ring, mute) : std::max (mute, 0.05));
+            break;
+        }
+        case Pool::synth:
+        {
+            const auto e = computeSynthEffective (p, 1.0f), e0 = computeSynthEffective (p, 0.0f);
+            const double rel = std::max (e.releaseS, 0.002);
+            const double body = std::max ({ e.decayT60, e0.decayT60, e.punchT60, e0.punchT60 });
+            // gated release multiplies the whole envelope: rel alone; one-shot: the decaying part rings at body T60 while
+            // the sustain floor fades with the release
+            t = k100 * (p.oneShot ? std::max (rel, body) : rel);
+            break;
+        }
+        case Pool::scme:
+        {
+            const double rel = std::clamp ((double) p.sc.releaseMs, 5.0, 5000.0) * 0.001;
+            const double ring = std::max ((double) p.sc.t60Base, (double) p.sc.t60Min) * 2.0;   // decay macro up to x2
+            t = p.oneShot ? k100 * ring : 2.5 * rel;   // ADSR release constant reaches -40 dB at its displayed time
+            break;
+        }
+    }
+    return t + drain;
+}
+
 //==============================================================================
 template <class V> auto& Engine::poolArray() noexcept
 {

@@ -117,6 +117,7 @@ public:
 
     void tick (double dt) { face.tick (dt); }
     void openSection (int s) { face.openSection (s); }
+    const char* releaseParamId() const noexcept { return face.releaseParamId(); }
 
     void paint (juce::Graphics& g) override
     {
@@ -303,6 +304,7 @@ private:
         void tick (double dt)
         {
             const bool on = proc.isPowered();
+            bindRelease();
             if (detail == nullptr) liquid.advance (dt);
             if (on) { scope.advance(); spectrum.advance(); }
             // VU ballistics: ~300 ms integration; 0 VU = -18 dBFS
@@ -421,6 +423,23 @@ private:
             g.restoreState();
         }
 
+        // 0.5.0: the faceplate RELEASE knob drives the selected engine's release (VANTA vt_release, SCME sc_release).
+        // Message thread only. The attachment is replaced only while no gesture is open on the knob, so a host never
+        // sees a begin without its end or a gesture on the wrong parameter.
+        void bindRelease()
+        {
+            const bool scme = std::lround (proc.state.getRawParameterValue ("x_engine")->load()) == 1;
+            const char* id = scme ? "sc_release" : "vt_release";
+            if (releaseId == id || small[0] == nullptr || small[0]->isMouseButtonDown()) return;
+            smallAttach[0].reset();   // destroyed before the new one: no two attachments on one slider
+            smallAttach[0] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.state, id, *small[0]);
+            if (auto* prm = proc.state.getParameter (id)) small[0]->setDoubleClickReturnValue (true, prm->convertFrom0to1 (prm->getDefaultValue()));
+            releaseId = id;
+        }
+    public:
+        const char* releaseParamId() const noexcept { return releaseId; }   // test hook
+    private:
+
         void drawCard (juce::Graphics& g)
         {
             const auto card = L::map.toFloat().reduced (16, 8);
@@ -473,6 +492,7 @@ private:
         float vu = 0.0f;
         int shownNote = -2, lastEpoch = -1, activeSection = -1, selMacro = 0, cardKnob = -1;
         double cardUntil = 0;
+        const char* releaseId = "vt_release";
     };
 
     XAudioProcessor& proc;
@@ -513,3 +533,4 @@ void XEditor::tick (double dt) { root->tick (dt); }
 void XEditor::openSection (int s) { root->openSection (s); }
 void XEditor::setPowerForTest (bool on) { root->setPower (on); }
 void XEditor::openAboutForTest() { root->toggleAbout(); }
+juce::String XEditor::releaseParamForTest() const { return root->releaseParamId(); }

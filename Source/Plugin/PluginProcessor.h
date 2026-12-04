@@ -25,7 +25,9 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 10.0; }  // one-shot 808 tails (factory decays <= 8 s); string mute <= 3 s
+    // 0.5.0: conservative note-off -> retirement bound of the patches played since prepare (xe::Engine::tailSeconds),
+    // kept as a non-decreasing atomic snapshot so a host that caches it, or voices of an earlier patch, are covered.
+    double getTailLengthSeconds() const override { return tailS.load (std::memory_order_relaxed); }
 
     // Factory programs are exposed so hosts (e.g. FL Studio's preset menu) can list them before the
     // custom browser exists. Loading happens on the message thread (see setCurrentProgram).
@@ -80,6 +82,7 @@ private:
     std::array<xe::MacroMap, 3> pendingMacros {}, audioMacros {};
     std::atomic<bool> macrosDirty { true };
     std::atomic<bool> powered { true };
+    std::atomic<double> tailS { 10.0 };
     bool wasPowered = true;   // audio thread only
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (XAudioProcessor)

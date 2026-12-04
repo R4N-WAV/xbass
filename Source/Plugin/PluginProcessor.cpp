@@ -25,6 +25,7 @@ void XAudioProcessor::prepareToPlay (double sampleRate, int)
     patch.macros = audioMacros;
     engine.setPatch (patch);
     engine.prepare (sampleRate);
+    tailS.store (xe::Engine::tailSeconds (patch, sampleRate), std::memory_order_relaxed);
     setLatencySamples (xe::Engine::latency);   // constant in every quality mode (D-015)
     tap.prepare (sampleRate);
 }
@@ -66,6 +67,10 @@ void XAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     reader.read (patch);
     patch.macros = audioMacros;
     engine.setPatch (patch);
+    {   // host tail: never below what any patch of this session needs (no voice reads across threads)
+        const double t = xe::Engine::tailSeconds (patch, getSampleRate());
+        if (t > tailS.load (std::memory_order_relaxed)) tailS.store (t, std::memory_order_relaxed);
+    }
 
     // power switch: off = silence, notes ignored; switching off cuts the voices so nothing resumes on power-up
     const bool on = powered.load (std::memory_order_relaxed);

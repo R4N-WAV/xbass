@@ -179,3 +179,25 @@ Format: problem → options → choice → consequences → **what would falsify
 ### D-034 String path unchanged in 0.4.0; candidates recorded — *Accepted*
 - Measured candidates not adopted without listening: note-aware split rho 1.8 (worst fundamental change 1.06 vs 1.39 dB),
   and the string drive's aliasing at +24 dB (Blackman-Harris 59.6 / 71.5 dB at 44.1 / 48 kHz vs 92.0 dB at 384 kHz).
+
+
+### D-035 Ladder makeup candidates evaluated; C (parallel low restore) advanced, nothing promoted — *Candidate, measured*
+- Companion section 2. A input makeup is exact in the linear limit but raises the nonlinear operating level: stock-voice
+  E1 fundamental +1.9…+4.2 dB, safety ceiling engaged at r ≥ 0.9, A4 alias 54.7 dB (ceiling). B keeps DC but still
+  subtracts f0 (−11…−12.6 dB). C at 4 f0 / 8 f0 holds the fundamental within −0.27 / +0.34 dB at r 0–1, alias 94.1 / 93.5
+  dB, ring-down and zero-input decay identical to legacy. Legacy path unchanged and bit-identical. **Falsified if** the
+  owner's blind round prefers the 0.4.0 ladder or Sub Lock on every route.
+
+### D-036 0.5.0 candidates live in `Patch::syInternal`, not in host parameters — *Accepted*
+- Promotion needs numerical evidence AND blind preference; until then no host ID, no state v5, no preset change. A promoted
+  candidate gets an appended ID with an explicit legacy value for saved v4 states.
+
+### D-037 Sub-share cap at −6 dB is inert; drive "thinning" is ladder loss + level matching — *Measured*
+- Driven 808 sub share stays ≥ −1.0 dB up to 36 dB (E1, E2). The cap is implemented and tested (−0.4 dB target binds),
+  but at the companion's −6 dB it never acts. Projection to H48 changes the E1 phone share by ≤ 0.35 dB.
+
+### D-038 Host tail from the patch, non-decreasing per session — *Accepted, verified*
+- Replaces the fixed 10 s (R-19). String layers retire at −140 dB energy, so the string bound uses 160/60 T60.
+
+### D-039 Faceplate RELEASE bound per engine — *Accepted, verified in xuitest*
+- Resolves R-18. Rebinding happens on the message thread when no gesture is open on the knob.

@@ -38,6 +38,11 @@ public:
     // a pause up to 1 dB stronger, like a player. Any change of incoming velocity switches it off immediately.
     static float playAwareVelocity (float velocity, double secondsSincePrevious, float dynamics) noexcept;
 
+    // 0.5.0: conservative note-off -> voice-retirement bound (seconds) for the host tail, from the patch alone (no voice
+    // reads, any thread). Exponential T60 to -100 dB is 100/60 T60; one-shot rings the body out; + 16 samples latency
+    // + a 4 ms choke + the DC blocker/SCME decimator drain. Verified against rendered retirement in xlab_tests.
+    static double tailSeconds (const Patch&, double sampleRate) noexcept;
+
     int activeVoices() const noexcept;
     int currentNote() const noexcept { return lastNote; }
     const Patch& patch() const noexcept { return p; }

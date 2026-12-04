@@ -21,6 +21,10 @@ Severity: **H** = could sink the release or crash hosts, **M** = noticeable qual
 | R-15 | DSP | STRING drive aliases at high drive (+24 dB: 59.6 dB at 44.1 kHz, Blackman-Harris) — pre-existing, now measured | M | Candidate: higher oversampling of the string high band within the 16-sample budget; A/B before adopting (D-034) |
 | R-16 | DSP | A 4 ms choke of a low note leaves a subsonic DC-blocker settling ~27 dB below the note (no oscillation) | L | Measured and bounded; revisit if heard as a thump |
 | R-17 | UI | Chassis key captions (STRING/EXCITE/PICKUP...) are artwork; for synth/SCME the pages show other content (titled natively) | M | New artwork needs the Blender pipeline (out of scope for 0.4.0) |
-| R-18 | UI | Faceplate RELEASE knob controls the VANTA release; SCME uses Modal Release (its pages) | L | Document; consider binding per engine |
-| R-19 | Host | One-shot 808 tails can exceed the reported 10 s tail (Decay up to 30 s) | L | Factory decays <= 8 s; document |
+| R-18 | UI | ~~Faceplate RELEASE knob controls the VANTA release only~~ | — | **Resolved 0.5.0** (D-039): bound to vt_release / sc_release per engine |
+| R-19 | Host | ~~Fixed 10 s tail~~ (one-shot strings measured up to 13.7 s) | — | **Resolved 0.5.0** (D-038): patch-derived bound, verified on 100 presets; host caching behaviour still unverified in a DAW (R-20) |
 | R-20 | Host | No DAW test of 0.4.0 (85 parameters, state v4) | H | Validator passes on Windows CI; FL Studio + one more DAW on the user's machine |
+| R-21 | Sound | 58 of 100 presets lose > 1 dB of E1 fundamental somewhere in their macro range; 3 ANALOG presets hit the ceiling at W1/B1 (`audio_tests/v0.5.0/presets/macro_audit.csv`) | M | Owner ratings decide revoicing; no change by conjecture |
+| R-22 | Sound | Phone Growl 808 phone-band share −27.1 dB in the 0.35 s window (gate ≥ −20 dB) for every drive candidate | M | Needs H4–12 tilt or revoice; open |
+| R-23 | DSP | Ladder and synth-state decay reach subnormal magnitudes (~1e-322) in zero-input tails (legacy too) | L | ScopedNoDenormals in the plugin; engine flush to be added if a profile shows cost |
+| R-24 | Process | 0.5.0 timings in this repository come from a cloud container, not the reference machine | H | Release requires the reference-machine p99 (gate) |

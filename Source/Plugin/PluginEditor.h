@@ -20,6 +20,7 @@ public:
     void tickForTest (double dt) { tick (dt); }
     void setPowerForTest (bool on);
     void openAboutForTest();
+    juce::String releaseParamForTest() const;   // parameter the faceplate RELEASE knob is bound to
 
 private:
     class Root;

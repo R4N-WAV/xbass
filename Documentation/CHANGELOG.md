@@ -2,6 +2,28 @@
 
 Earlier history (VA engine, PROJECT X editor, installer) is in git log and `docs/`.
 
+## 2026-12-04 — X 0.5.0 **candidate** (shipping sound identical to 0.4.0; awaiting owner ratings, reference-machine benchmark and DAW checks)
+- **Low end, ladder:** three scalar ladder candidates (A input makeup, B HP in the loop, C parallel low restore) with a
+  bisection root oracle, measured in the scalar experiment, a level sweep, small-signal response, the stock-voice E1
+  fixture and the A4 alias fixture (`audio_tests/v0.5.0/ladder/`). A fails at the stock voice level (+4.2 dB, ceiling
+  engages), B fails (−12 dB at f0), **C at 4 f0 / 8 f0 passes (≤ 0.34 dB over resonance 0–100 %)**. C 8 f0 advanced to
+  the blind round; not promoted.
+- **Synth drive candidates:** projection to H48 (taper 0.40→0.45 fs), pre/post placement, a feasible-gain sub-share cap
+  (scalar quadratic oracle), envelope-dependent asymmetry, expanded Sub Lock (low harmonics to 150 Hz). All internal
+  (`Patch::syInternal`), defaults = 0.4.0, measured in `audio_tests/v0.5.0/drive/`.
+- **Listening round 2** page: 10 pre-registered blind decisions with octave-up twins, matched trims, private-seed sides,
+  identical control and plain-text export; key kept apart (`audio_tests/v0.5.0/listening/`).
+- **Faceplate RELEASE follows the engine** (VANTA `vt_release`, SCME `sc_release`), rebound on the message thread only
+  between gestures.
+- **Host tail** derived from the patch (`Engine::tailSeconds`: −100 dB synth/SCME, −140 dB string-layer retirement
+  +20 dB margin, one-shot bodies, latency, choke and drain), reported as a non-decreasing atomic snapshot; verified on
+  all 100 presets gated and one-shot (was a fixed 10 s, which one-shot strings and long 808s exceeded).
+- **Preset macro audit** (`xlab --macro-audit`): 58 of 100 presets lose > 1 dB of E1 fundamental somewhere in their macro
+  range; Ladder Growl, Elastic Pluck and Acid Line hit the safety ceiling at WEIGHT 1 / BITE 1. Exposed for revoicing;
+  nothing revoiced without ratings.
+- Tools/tests: `xlab` (experiment harness), `xlab_tests` (15 oracle / limiting-case checks, in CI). Version 0.5.0 in
+  `CMakeLists.txt`; VST3 identity (XAud / XBss / com.r4n.x) and state version 4 unchanged (no parameter added).
+
 ## 2026-12-04 — X 0.4.0: a synth-bass instrument (VANTA sources) + SCME restored
 - **VANTA sources** under one voice / pitch / envelope / drive system: **808** (two-speed pitch drop, punch + body
   energy decay, held or one-shot, growl that darkens as it decays, click), **SUSTAIN** (exact sine fundamental +

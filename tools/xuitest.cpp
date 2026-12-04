@@ -294,6 +294,37 @@ static int stateTest()
         pr.setPowered (true);
         check (peakOf (pr) > 0.01f, "power on again: X plays");
     }
+    // ---- 0.5.0: faceplate RELEASE follows the engine (vt_release / sc_release) on the message thread
+    {
+        XAudioProcessor pr;
+        pr.prepareToPlay (48000.0, 256);
+        std::unique_ptr<XEditor> ed (static_cast<XEditor*> (pr.createEditor()));
+        ed->tickForTest (1.0 / 30.0);
+        const bool v0 = ed->releaseParamForTest() == "vt_release";
+        pr.loadFactoryPreset (xe::presetIndex (pr.factoryPresets(), "Modal Finger"));
+        ed->tickForTest (1.0 / 30.0);
+        const bool s1 = ed->releaseParamForTest() == "sc_release";
+        pr.loadFactoryPreset (xe::presetIndex (pr.factoryPresets(), "Clean 808"));
+        ed->tickForTest (1.0 / 30.0);
+        const bool v2 = ed->releaseParamForTest() == "vt_release";
+        check (v0 && s1 && v2, "RELEASE knob binds vt_release on VANTA and sc_release on SCME, and back");
+    }
+    // ---- 0.5.0: host tail = conservative retirement bound of the patches played (non-decreasing snapshot)
+    {
+        XAudioProcessor pr;
+        pr.prepareToPlay (48000.0, 256);
+        pr.loadFactoryPreset (xe::presetIndex (pr.factoryPresets(), "Foundation"));
+        (void) render (pr);
+        const double a = pr.getTailLengthSeconds();
+        pr.loadFactoryPreset (xe::presetIndex (pr.factoryPresets(), "Vintage Boom"));   // one-shot 808: the body rings out
+        (void) render (pr);
+        const double b = pr.getTailLengthSeconds();
+        pr.loadFactoryPreset (xe::presetIndex (pr.factoryPresets(), "Foundation"));
+        (void) render (pr);
+        const double c = pr.getTailLengthSeconds();
+        check (a > 0.0 && b > a + 1.0 && c == b, ("host tail derived from the patch and never shrinks within a session (" + juce::String (a, 2) + " s -> "
+               + juce::String (b, 2) + " s -> " + juce::String (c, 2) + " s)").toRawUTF8());
+    }
     return fails;
 }
 

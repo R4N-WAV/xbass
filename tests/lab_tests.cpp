@@ -218,6 +218,33 @@ int main()
                "expanded lock keeps H2 (82 Hz) of an E1 saw through a 60 Hz ladder (fundamental-only lock loses it)",
                fmt ("H2 change: expanded %+.3f dB, fundamental-only %+.1f dB", h2x - h2o, h2f - h2o));
     }
+    // ---- host tail bound: every source retires (and is silent) within Engine::tailSeconds after the last note-off
+    {
+        const auto all = makeFactoryPresets();
+        double worstRatio = 0; std::string worstName; int bad = 0;
+        for (const auto& pr : all)
+            for (int oneShot = 0; oneShot < 2; ++oneShot)
+            {
+                Patch p = pr.patch; p.oneShot = p.oneShot || oneShot;
+                const double bound = Engine::tailSeconds (p, fs);
+                auto e = std::make_unique<Engine>(); e->setPatch (p); e->prepare (fs);
+                std::vector<float> l (256), r (256);
+                e->noteOn (28, 1.0f); for (int b = 0; b < 188; ++b) e->render (l.data(), r.data(), 256);   // ~1 s held
+                e->noteOff (28);
+                double t = 0, lastLoud = 0; bool retired = false;
+                while (t < bound + 2.0)
+                {
+                    e->render (l.data(), r.data(), 256); t += 256 / fs;
+                    float pk = 0; for (float v : l) pk = std::max (pk, std::abs (v));
+                    if (pk > 1.0e-5f) lastLoud = t;
+                    if (e->activeVoices() == 0) { retired = true; break; }
+                }
+                if (! retired || t > bound || lastLoud > bound) { ++bad; std::printf ("  tail bound miss: %s one-shot %d: retired %d at %.2f s, bound %.2f s\n", pr.name.c_str(), oneShot, (int) retired, t, bound); }
+                const double ratio = bound / std::max (t, 1e-3);
+                if (ratio > worstRatio) { worstRatio = ratio; worstName = pr.name + (oneShot ? " (one-shot)" : ""); }
+            }
+        check (bad == 0, "host tail: all 100 presets (gated and one-shot) retire within Engine::tailSeconds", fmt ("loosest bound %.1fx", worstRatio) + " (" + worstName + ")");
+    }
     std::printf ("\n%d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;
 }

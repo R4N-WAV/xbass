@@ -33,6 +33,7 @@ inline std::vector<std::pair<juce::String, juce::String>> specs()
         { "VOICES",      "Mono or up to 8-voice poly, glide, legato, phase reset or free" },
         { "LATENCY",     "16 samples, constant" },
         { "TUNING",      "A4 400 - 480 Hz, octave -2 ... +2" },
+        { "VERSION",     "0.5.0 candidate: shipping sound identical to 0.4.0; new filter and drive options in blind evaluation" },
     };
 }
 } // namespace ui::about
