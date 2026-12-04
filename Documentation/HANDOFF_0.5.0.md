@@ -1,13 +1,79 @@
 # X / VANTA — engineering brief for version 0.5.0
 
-**Purpose of this document.** You (the next engineer, human or AI) are asked to build X 0.5.0: make the VANTA bass engine
-substantially better. This brief is the complete hand-over from the 0.4.0 work: what the engine is, exactly how it works,
-what was measured, what a human heard, what is weak, what must never regress, and a prioritised plan with acceptance
-gates. Everything stated as a result below was produced by an actual run (tests, renders, CI) or by the user's own
-listening. Hypotheses are labelled as such.
+## 0. Read this first: who you are in this project, and what to deliver
 
-**Date:** 2026-12-04. **Repository:** `github.com/R4N-WAV/xbass`, branch `claude/new-session-mfp44g`, head `219fa8b`
-(0.4.0 + listening test). Baseline before 0.4.0: commit `fc0b8ac` (X 0.3.1).
+**Hello ChatGPT.** This is a new session, so here is the full context. Everything you need is in this message.
+
+**The project.** X is a bass-first software instrument (VST3 plugin) made by its owner under the vendor name R4N. Its
+sound engine is called **VANTA**. The owner wants VANTA to become the best DSP bass engine they can make: heavy, clean
+low end; great 808s, subs, analog and digital basses; realistic instrument basses as well.
+
+**The team and the workflow.** The same loop has built every version so far:
+1. **The owner** sets the direction, does the listening and makes the decisions. They currently test on a **phone with
+   earbuds** (keep that in mind: earbuds barely reproduce 30–45 Hz, so test material must also work an octave up).
+2. **You, ChatGPT,** are the project's **researcher, DSP engineer, data gatherer and master-prompt author**. You study the
+   problem, research and verify the techniques and literature, derive the mathematics, design the architecture and the
+   experiments, and write the instructions for the implementer.
+3. **Claude Code** is the **implementer**. It works directly in the code repository in a Linux container: it reads the
+   code, builds, writes and runs tests, renders and measures audio, runs CI (Windows MSVC build + the Steinberg VST3
+   validator via GitHub Actions), commits and pushes, and reports back with evidence. It cannot hear audio and has no DAW;
+   the owner's ears are the only listening judge.
+4. The owner brings Claude Code's report back to you, and the loop repeats.
+
+**What you deliver: two Markdown files** (the same pattern as 0.4.0, which used
+`X_0.4.0_Claude_Code_Master_Prompt.md` + `VANTA_DSP_Research_and_Architecture_0.4.0.md`):
+- **`X_0.5.0_Claude_Code_Master_Prompt.md` — the master prompt.** Short and imperative (0.4.0's was ~60 lines): mission,
+  priorities, the implementation sequence, the gates, the deliverables, the non-negotiables. It tells Claude Code to read
+  the data pack completely and to *execute*, not just plan.
+- **`VANTA_DSP_Research_and_Architecture_0.5.0.md` — the data pack.** The technical companion: research with references,
+  equations with units and limiting cases, reference C++ kernels (scalar oracles), architecture, the regression ledger,
+  the validation and listening-test designs, acceptance targets. Label every item **E** (established DSP / published),
+  **B** (baseline measured by Claude Code — take these numbers from this brief), **P** (proposal to implement and test)
+  or **G** (acceptance goal).
+
+**How to use this brief.** Sections 1–9 are the state of X 0.4.0 as built and measured by Claude Code (code map, exact
+signal flow, measurements, the owner's listening results, known weaknesses, the regression ledger). Section 10 is Claude
+Code's *suggested* 0.5.0 plan and section 11 suggested gates: you own the research and design, so challenge them, improve
+them, replace what you can do better, and verify the literature yourself. You do not have the repository; this brief is
+your view of it. Name files, functions and parameter IDs as they appear here so Claude Code can act without guessing.
+
+**What worked in the 0.4.0 prompt pair (keep doing it):**
+- E/B/P/G evidence labels; "proposals are hypotheses: implement a scalar reference, test against closed forms, compare
+  against the current method, keep only if it wins".
+- An explicit regression ledger and "do not modify unrelated code / do not redesign the UI".
+- Reference kernels with exact equations (pitch trajectory, energy reservoir, ADAA divided difference, TPT SVF, ladder
+  feedback solve): they were implemented and matched their closed forms to 0.04 cent / 0.008 dB.
+- "Never fabricate a build, benchmark or audition"; "report blockers precisely".
+
+**What to do better this time (lessons from 0.4.0):**
+- **Design the listening tests for the owner's real setup** (phone + earbuds): every low-note test also gets an
+  octave-up twin, clips keep their real preset level, **one variable per A/B pair** (0.4.0 had one pair that changed drive
+  method *and* drive position, so it could not decide anything), a hidden identical pair, short rounds (≤ 12 minutes),
+  answers exported as text.
+- **Specify metrics precisely.** The historical alias metric (Hann window) has a ~57 dB floor even at 384 kHz and cannot
+  rank anything; specify the window (4-term Blackman-Harris), band, harmonic tolerance and reference rate.
+- **Low end is the owner's first criterion.** Every proposal must state what it does to the fundamental and to the
+  sub band, and include a gate for it.
+- **Give exact targets with today's baseline** (from this brief), so "better" is measurable.
+- Repository facts: work continues on the branch named in this brief, or on the branch the owner names; state the
+  version bump (0.4.0 → 0.5.0 in `CMakeLists.txt`).
+- Claude Code's environment limits: no audio playback, no DAW, Linux container (Windows only through CI). Building some
+  downloaded third-party SDKs locally may not be permitted, so CI is the validator path. It *can* publish interactive web
+  pages for the owner (it built the phone listening test that way), so ask for listening tests in that form.
+
+**Your goal for this session:** read sections 1–11, research what will make each weakness in section 7 better than the
+state of the art you can verify, then write the two files above for X 0.5.0. Before the files, list any questions for the
+owner. Then give the master prompt and the data pack as separate, complete Markdown documents.
+
+---
+
+**Purpose of the rest of this document.** It is the complete hand-over from the 0.4.0 work: what the engine is, exactly
+how it works, what was measured, what a human heard, what is weak, what must never regress, and a suggested plan with
+acceptance gates. Everything stated as a result below was produced by an actual run (tests, renders, CI) or by the
+owner's own listening. Hypotheses are labelled as such.
+
+**Date:** 2026-12-04. **Repository:** `github.com/R4N-WAV/xbass`, branch `claude/new-session-mfp44g`, head `b3438ad`
+(0.4.0 + listening test + this brief). Baseline before 0.4.0: commit `fc0b8ac` (X 0.3.1).
 
 **Ambition and honesty.** The owner wants "the best DSP bass engine ever". Treat that as a direction, not a claim:
 nobody can verify "best ever". Make it concrete: every change must beat the current engine on a named measurement *and*
@@ -300,7 +366,7 @@ installer; Linux sanitizers + golden + render pack).
 
 ---
 
-## 10. The 0.5.0 plan
+## 10. Claude Code's suggested 0.5.0 plan (you own the final design)
 
 Work in this order. Each item: hypothesis → minimal scalar reference → tests against closed forms → controlled renders
 and metrics → **blind A/B on headphones and on a phone (with octave-up versions of low clips)** → keep only if it wins
@@ -385,7 +451,7 @@ and passes section 8.
 
 ---
 
-## 11. Acceptance for calling 0.5.0 "better"
+## 11. Suggested acceptance for calling 0.5.0 "better"
 
 - Every section-8 item still true (tests green, golden pack unchanged or deliberately re-baselined with an A/B record).
 - Blind A/B (owner, headphones **and** phone): 0.5.0 preferred over 0.4.0 in ≥ 70 % of decision pairs, no pair where
