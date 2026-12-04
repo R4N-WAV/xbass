@@ -332,6 +332,96 @@ int ladderEngine()
     }
     return 0;
 }
+
+// ------------------------------------------------------------------------------------------------ --drive (section 3)
+// Signed fundamental change re the undriven render, sub / phone shares at 0.10 and 0.35 s, delivered peak, H2/H1.
+struct DriveRow { double fund, sub10, ph10, sub35, ph35, peak, h2h1; };
+DriveRow measureDrive (const std::vector<float>& x, double f0, double fund0)
+{
+    DriveRow r {};
+    std::vector<double> d (x.begin(), x.end());
+    r.fund = demodDb (d, 24000, 48000, 48000, f0) - fund0;
+    const auto a = bandShares (x, 4800, 8192, 48000), b = bandShares (x, 16800, 8192, 48000);
+    r.sub10 = a.sub; r.ph10 = a.phone; r.sub35 = b.sub; r.ph35 = b.phone;
+    r.peak = 20 * std::log10 (peakAbs (x));
+    r.h2h1 = demodDb (d, 24000, 48000, 48000, 2 * f0) - demodDb (d, 24000, 48000, 48000, f0);
+    return r;
+}
+int drive()
+{
+    const double fs = 48000;
+    std::printf ("section,source,note,drive_db,variant,fund_change_db,sub@0.10,phone@0.10,sub@0.35,phone@0.35,peak_dbfs,h2_re_h1_db,lambda_note\n");
+    // ---- A. filter off: 808 growl 0.3 and SUSTAIN saw, E1 and E2 (octave twin)
+    for (int src = 0; src < 2; ++src)
+        for (int note : { 28, 40 })
+        {
+            Patch base = synBase (src == 0 ? Generator::resonant : Generator::sustained);
+            base.sy.wave = SynthWave::saw; base.sy.shape = src == 0 ? 0.3f : 0.5f;
+            const double f0 = noteToHz (note);
+            const auto clean = xt::renderPhrase (base, { { 0, 2.5, note, 1.0f } }, fs, 1.2);
+            std::vector<double> cd (clean.l.begin(), clean.l.end());
+            const double fund0 = demodDb (cd, 24000, 48000, fs, f0);
+            for (double db : { 6.0, 18.0, 36.0 })
+            {
+                struct V { const char* id; int harm; double cap; double asymLaw; };
+                for (const V v : { V { "proj16", 16, 99, -1 }, V { "proj48", 48, 99, -1 }, V { "proj48+cap-6", 48, -6, -1 }, V { "proj48+cap-3", 48, -3, -1 }, V { "proj16+envasym1", 16, 99, 1.0 } })
+                {
+                    Patch p = base; p.vt.driveDb = (float) db; p.syInternal.driveHarm = v.harm; p.syInternal.shareCapDb = v.cap; p.syInternal.asymEnvMax = v.asymLaw;
+                    const auto s = xt::renderPhrase (p, { { 0, 2.5, note, 1.0f } }, fs, 1.2);
+                    const auto r = measureDrive (s.l, f0, fund0);
+                    std::printf ("A-filter-off,%s,%d,%.0f,%s,%+.4f,%.2f,%.2f,%.2f,%.2f,%.2f,%.1f,%s\n", src == 0 ? "808" : "saw", note, db, v.id, r.fund, r.sub10, r.ph10, r.sub35, r.ph35, r.peak, r.h2h1,
+                                 v.cap < 0 && src == 1 ? "cap applies to 808 only" : "");
+                }
+                // split drive (0.3.1 string path: LR4 130 Hz, 2x ADAA) on the clean render, same g and make-up law
+                vanta::SplitBandDrive sd; sd.prepare (fs, 130.0);
+                const float g = (float) std::pow (10.0, db / 20.0), mk = (float) vanta::driveMakeup (g);
+                std::vector<float> y (clean.l.size());
+                for (size_t i = 0; i < y.size(); ++i) y[i] = sd.process (clean.l[i] / 0.95f * 4.0f, g, mk, 2) * 0.95f / 4.0f;
+                std::vector<float> ya (y.begin() + 16, y.end());   // align the 16-sample stage latency
+                const auto r = measureDrive (ya, f0, fund0);
+                std::printf ("A-filter-off,%s,%d,%.0f,split130,%+.4f,%.2f,%.2f,%.2f,%.2f,%.2f,%.1f,\n", src == 0 ? "808" : "saw", note, db, r.fund, r.sub10, r.ph10, r.sub35, r.ph35, r.peak, r.h2h1);
+            }
+        }
+    // ---- B. factory 808 gates (companion section 1 windows): Phone Growl (factory drive) and Crunch (36 dB), E1
+    for (const char* name : { "Phone Growl 808", "Crunch 808", "Clipped 808" })
+        for (int dr = 0; dr < 2; ++dr)
+        {
+            Patch p0 = preset (name); if (dr) p0.vt.driveDb = 36;
+            Patch c = p0; c.vt.driveDb = 0;
+            const auto clean = xt::renderPhrase (c, { { 0, 2, 28, 1.0f } }, fs, 2);
+            std::vector<double> cd (clean.l.begin(), clean.l.end());
+            const double fund0 = demodDb (cd, 24000, 48000, fs, noteToHz (28));
+            struct V { const char* id; int harm; double cap; };
+            for (const V v : { V { "stock-proj16", 16, 99 }, V { "proj48", 48, 99 }, V { "proj48+cap-6", 48, -6 } })
+            {
+                Patch p = p0; p.syInternal.driveHarm = v.harm; p.syInternal.shareCapDb = v.cap;
+                const auto s = xt::renderPhrase (p, { { 0, 2, 28, 1.0f } }, fs, 2);
+                const auto r = measureDrive (s.l, noteToHz (28), fund0);
+                std::printf ("B-preset,%s,28,%s,%s,%+.4f,%.2f,%.2f,%.2f,%.2f,%.2f,%.1f,fund re same preset at 0 dB drive\n", name, dr ? "36" : "factory", v.id, r.fund, r.sub10, r.ph10, r.sub35, r.ph35, r.peak, r.h2h1);
+            }
+        }
+    // ---- C. pre vs post with each preset's own resonant filter (Lock as stored, then Lock on), factory drive and 30 dB
+    for (const char* name : { "Warm Saw", "Ladder Growl", "Acid Line" })
+        for (double db : { -1.0, 30.0 })
+            for (int lock = 0; lock < 2; ++lock)
+                for (int place = 0; place < 2; ++place)
+                {
+                    Patch p = preset (name); if (db >= 0) p.vt.driveDb = (float) db; if (lock) p.sy.subLock = true;
+                    p.syInternal.drivePlace = place;
+                    Patch c = p; c.vt.driveDb = 0;
+                    for (int note : { 28, 40 })
+                    {
+                        const auto clean = xt::renderPhrase (c, { { 0, 2, note, 1.0f } }, fs, 1.2);
+                        std::vector<double> cd (clean.l.begin(), clean.l.end());
+                        const double fund0 = demodDb (cd, 24000, 48000, fs, noteToHz (note));
+                        const auto s = xt::renderPhrase (p, { { 0, 2, note, 1.0f } }, fs, 1.2);
+                        const auto r = measureDrive (s.l, noteToHz (note), fund0);
+                        std::printf ("C-placement,%s%s,%d,%s,%s,%+.4f,%.2f,%.2f,%.2f,%.2f,%.2f,%.1f,fund re same patch undriven\n", name, lock ? " +Lock" : "", note,
+                                     db < 0 ? "factory" : "30", place ? "post" : "pre", r.fund, r.sub10, r.ph10, r.sub35, r.ph35, r.peak, r.h2h1);
+                    }
+                }
+    return 0;
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -346,6 +436,7 @@ int main (int argc, char** argv)
     if (m == "--ladder-linear") return ladderLinear();
     if (m == "--ladder-alias") return ladderAlias();
     if (m == "--ladder-engine") return ladderEngine();
+    if (m == "--drive") return drive();
     std::fprintf (stderr, "usage: xlab --identity|--e1bands|--history|--ladder-fixture|--ladder-scalar|--ladder-sweep|--ladder-linear|--ladder-alias|--ladder-engine\n");
     return 1;
 }

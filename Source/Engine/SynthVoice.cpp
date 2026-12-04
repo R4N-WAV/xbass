@@ -16,7 +16,7 @@ void SynthVoice::prepare (double sampleRate, uint32_t s) noexcept
 {
     fs = sampleRate > 0.0 && std::isfinite (sampleRate) ? sampleRate : 48000.0;
     seed = s; strikeCount = 0; age = 0;
-    (void) WaveBank::get(); (void) DriveTable::get(); (void) lnK();   // build the shared tables here, never in render()
+    (void) WaveBank::get(); (void) DriveTable::get(); (void) DriveTable48::get(); (void) lnK();   // build the shared tables here, never in render()
     hardReset();
 }
 
@@ -26,6 +26,7 @@ void SynthVoice::hardReset() noexcept
     svf.reset(); colorSvf.reset(); ladder.reset(); ladCand.reset(); clickBp.reset();
     clickEnv = 0; envNow = 0; rel = 1; relMul = 1; ctrlLeft = 0; snap = true;
     rc.fill (0); rcInc.fill (0); dc.fill (0); dcInc.fill (0); kResid = kDrive = kBasis = 0;
+    lkS.fill (0); lkC.fill (0); lkSInc.fill (0); lkCInc.fill (0); kLock = 0; driveLambda = 1;
     driftState[0] = driftState[1] = 0; driftCents = 0;
 }
 
@@ -160,7 +161,7 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
     const double tMid = t + 0.5 * dtBlock;
     kResid = 0;
     residAmount = gen == Generator::resonant ? 0.6 * std::clamp (e.shape, 0.0, 1.0) : 0.0;
-    std::array<double, kBasisHarm + 1> rEnd {};
+    std::array<double, kBasisHarmMax + 1> rEnd {};
     if (residAmount > 0.0)
     {
         const double beta = residualBeta (tMid + 0.5 * dtBlock, 2.6, betaBright, e.toneS);
@@ -176,11 +177,13 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
     const double vDrive = 8.0 * std::clamp (e.velTone, 0.0, 1.0) * (std::sqrt (velAmp) - 0.5);
     const double g = std::max (0.0, std::pow (10.0, std::clamp (e.driveDb + vDrive, 0.0, 48.0) / 20.0) - 1.0);
     kDrive = 0;
-    std::array<double, kBasisHarm + 1> dEnd {};
-    if (g > 1.0e-4)
+    std::array<double, kBasisHarmMax + 1> dEnd {};
+    const bool cand48 = e.in.driveHarm > kDriveHarm;
+    if (g > 1.0e-4 && ! cand48)
     {
         float T[kDriveHarm - 1];
-        DriveTable::get().lookup (g * std::max (envNow, 1.0e-6) * velAmp, e.asym, T);
+        const double as = e.in.asymEnvMax >= 0.0 ? asymForLevel (envNow * velAmp, e.in.asymEnvMax, e.in.asymA50) : e.asym;
+        DriveTable::get().lookup (g * std::max (envNow, 1.0e-6) * velAmp, as, T);
         for (int k = 2; k <= kDriveHarm; ++k)
         {
             if (! (k * fMax < 0.48 * fs)) break;
@@ -188,7 +191,42 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
             kDrive = k;
         }
     }
-    for (int k = 2; k <= kBasisHarm; ++k)
+    else if (g > 1.0e-4)
+    {   // candidate: projection to harmonic 48, taper 0.40 -> 0.45 fs
+        float T[kDriveHarmMax - 1];
+        const int K = std::min (e.in.driveHarm, kDriveHarmMax);
+        const double as = e.in.asymEnvMax >= 0.0 ? asymForLevel (envNow * velAmp, e.in.asymEnvMax, e.in.asymA50) : e.asym;
+        DriveTable48::get().lookup (g * std::max (envNow, 1.0e-6) * velAmp, as, K, T);
+        for (int k = 2; k <= K; ++k)
+        {
+            if (! (k * fMax < 0.45 * fs)) break;
+            dEnd[(size_t) k] = (double) T[k - 2] * taper45 (k * fMax / fs);
+            kDrive = k;
+        }
+    }
+    // weight-preserving share cap (808 only: its residual is analytic). Bins: fundamental (+ sub octave) and residual k
+    // (sine phase, signed amplitude) as v; drive k as d (odd k sine, even k cosine). Largest l in [0,1] keeping the
+    // [20,120) Hz power share >= eta. l = -1 (base already violates) -> no added drive.
+    driveLambda = 1.0;
+    if (kDrive >= 2 && e.in.shareCapDb < 0.0 && gen == Generator::resonant)
+    {
+        ShareBin bins[kBasisHarmMax + 2]; int nb = 0;
+        const double eta = std::pow (10.0, e.in.shareCapDb / 10.0);
+        bins[nb++] = { 1.0, 0.0, 0.0, 0.0, fNow >= 20.0 && fNow < 120.0 };
+        if (subLevel > 0.0) bins[nb++] = { subLevel, 0.0, 0.0, 0.0, 0.5 * fNow >= 20.0 && 0.5 * fNow < 120.0 };
+        for (int k = 2; k <= std::max (kResid, kDrive); ++k)
+        {
+            const double fkHz = k * fNow;
+            // v: residual sin(k th) coefficient -> phasor (re: sin part). d: odd k sin, even k cos.
+            const double vr = rEnd[(size_t) k], dr = (k & 1) ? dEnd[(size_t) k] : 0.0, di = (k & 1) ? 0.0 : dEnd[(size_t) k];
+            bins[nb++] = { vr, 0.0, dr, di, fkHz >= 20.0 && fkHz < 120.0 };
+        }
+        const double l = feasibleGain (bins, nb, eta);
+        driveLambda = std::max (0.0, l);
+        for (int k = 2; k <= kDrive; ++k) dEnd[(size_t) k] *= driveLambda;
+    }
+    const int kTop = cand48 || e.in.lockPolicy != 0 ? kBasisHarmMax : kBasisHarm;
+    for (int k = 2; k <= kTop; ++k)
     {
         if (snap) { rc[(size_t) k] = rEnd[(size_t) k]; dc[(size_t) k] = dEnd[(size_t) k]; }
         rcInc[(size_t) k] = (rEnd[(size_t) k] - rc[(size_t) k]) / N;
@@ -196,7 +234,7 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
     }
     kBasis = std::max (kResid, kDrive);
     // a coefficient ramping to zero keeps its basis for this block
-    for (int k = kBasis + 1; k <= kBasisHarm; ++k) if (rc[(size_t) k] != 0.0 || dc[(size_t) k] != 0.0) kBasis = k;
+    for (int k = kBasis + 1; k <= kTop; ++k) if (rc[(size_t) k] != 0.0 || dc[(size_t) k] != 0.0) kBasis = k;
 
     // ---- tables: spectral-flow position (SUSTAIN) or attack-frame timeline (DIGITAL)
     mip = chooseMip (fMax * std::max (1.0, detuneRatio), fs);
@@ -220,6 +258,34 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
     }
     else layerLevel = 0.0;
     subLevel = std::clamp (e.sub, 0.0, 1.0);
+
+    // ---- 0.5.0 expanded lock (candidate): k = 2, 3 with c(k f) from 1 at 90 Hz to 0 at 150 Hz move to the bypass.
+    // 808: weight on the analytic residual. SUSTAIN: the table's own k-th coefficient (frame crossfade x mip taper).
+    kLock = 0;
+    if (e.in.lockPolicy == 1 && e.subLock && e.filter != SynthFilter::off && gen != Generator::digital)
+    {
+        for (int k = 2; k <= 3; ++k)
+        {
+            const double c = lockWeight (k * fNow);
+            if (c <= 0.0) { lock808[k] = 0; lkS[(size_t) k] = lkC[(size_t) k] = lkSInc[(size_t) k] = lkCInc[(size_t) k] = 0; continue; }
+            kLock = k;
+            lock808[k] = gen == Generator::resonant ? c : 0.0;
+            if (gen == Generator::sustained && mip.hi >= 0)
+            {
+                const auto& bank = WaveBank::get();
+                const int base = bank.firstFrame[(size_t) std::clamp (family, 0, (int) Family::count - 1)];
+                auto lt = [&] (int j) { return j < 0 ? 0.0 : (k <= WaveBank::levelHarmonics (j) ? WaveBank::levelTaper (k, WaveBank::levelHarmonics (j)) : 0.0); };
+                const double m = (1.0 - mip.wHi) * lt (mip.lo) + mip.wHi * lt (mip.hi);
+                auto coef = [&] (int fr, double& S, double& C)
+                { const double a = bank.lowA[(size_t) (base + fr) * 4 + (size_t) k], ph = bank.lowPh[(size_t) (base + fr) * 4 + (size_t) k]; S = a * std::cos (ph); C = a * std::sin (ph); };
+                double Sa, Ca, Sb, Cb; coef (frameA, Sa, Ca); coef (frameA + 1, Sb, Cb);
+                const double w0 = wFrame, w1 = wFrame + wFrameInc * N;
+                lkS[(size_t) k] = c * m * (Sa + w0 * (Sb - Sa)); lkC[(size_t) k] = c * m * (Ca + w0 * (Cb - Ca));
+                lkSInc[(size_t) k] = (c * m * (Sa + w1 * (Sb - Sa)) - lkS[(size_t) k]) / N; lkCInc[(size_t) k] = (c * m * (Ca + w1 * (Cb - Ca)) - lkC[(size_t) k]) / N;
+            }
+            else { lkS[(size_t) k] = lkC[(size_t) k] = lkSInc[(size_t) k] = lkCInc[(size_t) k] = 0; }
+        }
+    }
 
     // ---- filters
     if (e.filter != SynthFilter::off)
@@ -330,8 +396,18 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
             }
             const double A = envelope();
             envNow = A;
-            const double low = A * (s1 + subLevel * std::sin (thSub));
-            const double high = A * (resid + table + layerOut + drv);
+            const bool post = e.in.drivePlace == 1;
+            double protect = 0.0;
+            if (kLock >= 2)
+            {   // expanded lock: protected low harmonics, synchronous with the oscillator
+                const double s2 = 2.0 * s1 * c1, c2 = c1 * c1 - s1 * s1, s3 = s2 * c1 + c2 * s1, c3 = c2 * c1 - s2 * s1;
+                protect = lock808[2] * rc[2] * s2 + lkS[2] * s2 + lkC[2] * c2;
+                if (kLock >= 3) protect += lock808[3] * rc[3] * s3 + lkS[3] * s3 + lkC[3] * c3;
+                for (int k = 2; k <= 3; ++k) { lkS[(size_t) k] += lkSInc[(size_t) k]; lkC[(size_t) k] += lkCInc[(size_t) k]; }
+            }
+            const double low = kLock >= 2 ? A * (s1 + subLevel * std::sin (thSub) + protect) : A * (s1 + subLevel * std::sin (thSub));
+            const double high = kLock >= 2 ? A * (resid + table + layerOut + (post ? 0.0 : drv) - protect)
+                                           : A * (resid + table + layerOut + (post ? 0.0 : drv));
             double y;
             if (e.filter == SynthFilter::off) y = low + high;
             else
@@ -345,6 +421,7 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
                 else { float lp, bp, hp; svf.tick ((float) x, fg, fk, lp, bp, hp); fy = e.filter == SynthFilter::bp ? (double) (fk * bp) : (double) lp; }
                 y = e.subLock ? low + fy : fy;
             }
+            if (post) y += A * drv;   // post: oscillator-synchronous drive bank injected after the filter (not waveshaping)
             if (clickEnv > 1.0e-6)
             {
                 double c;

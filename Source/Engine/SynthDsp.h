@@ -17,6 +17,7 @@
 #pragma once
 #include "DspUtil.h"
 #include <array>
+#include <algorithm>
 #include <complex>
 #include <vector>
 
@@ -261,6 +262,7 @@ struct WaveBank
     std::vector<float> data;                 // [frame][level][kStride]
     std::array<int, (int) Family::count> firstFrame {};
     int frames = 0;
+    std::vector<double> lowA, lowPh;         // 0.5.0 lock candidate: frame coefficients k = 0..3 ([frame * 4 + k])
 
     static int levelHarmonics (int j) noexcept { return 2 << j; }
     static double levelTaper (int k, int K) noexcept
@@ -273,11 +275,13 @@ struct WaveBank
     {
         for (int f = 0; f < (int) Family::count; ++f) { firstFrame[(size_t) f] = frames; frames += kFramesPerFamily[f]; }
         data.assign ((size_t) frames * kLevels * kStride, 0.0f);
+        lowA.assign ((size_t) frames * 4, 0.0); lowPh.assign ((size_t) frames * 4, 0.0);
         std::vector<std::complex<double>> X (N);
         for (int fam = 0; fam < (int) Family::count; ++fam)
             for (int f = 0; f < kFramesPerFamily[fam]; ++f)
             {
                 const Frame F = makeFrame ((Family) fam, f);
+                for (int k = 2; k <= 3; ++k) { lowA[(size_t) (firstFrame[(size_t) fam] + f) * 4 + (size_t) k] = F.a[(size_t) k]; lowPh[(size_t) (firstFrame[(size_t) fam] + f) * 4 + (size_t) k] = F.ph[(size_t) k]; }
                 for (int j = 0; j < kLevels; ++j)
                 {
                     const int K = levelHarmonics (j);
@@ -453,4 +457,128 @@ struct LadderCandidate
         return y;
     }
 };
+//==============================================================================
+// 0.5.0 drive candidates (companion section 3).
+constexpr int kDriveHarmMax = 48;      // candidate projection limit (independent of kResidualHarm)
+constexpr int kBasisHarmMax = 48;      // basis recurrence limit when a candidate needs it (legacy stops at 24)
+
+// candidate drive taper: 1 to 0.40 fs, raised cosine to 0 at 0.45 fs (the wavetable mip limit)
+inline double taper45 (double u) noexcept
+{
+    if (! (u < 0.45)) return 0.0;
+    if (u <= 0.40) return 1.0;
+    return 0.5 + 0.5 * std::cos (kPi * (u - 0.40) / 0.05);
+}
+
+// Projection table to harmonic 48. Oracle: midpoint quadrature over Nq points (validated by doubling in xlab_tests);
+// DC discarded, divided by B1, a -> 0 gives zero residual. Odd k: sine coefficients, even k: cosine (as DriveTable).
+struct DriveTable48
+{
+    static constexpr int kA = DriveTable::kA;
+    std::vector<float> t;   // [shape][kA][kDriveHarmMax - 1]
+    double uMax = 0;
+    static void project (int shape, double a, int K, int N, double* out) noexcept
+    {
+        for (int k = 0; k <= K; ++k) out[k] = 0.0;
+        const double dth = kTwoPi / N;
+        for (int n = 0; n < N; ++n)
+        {
+            const double th = dth * (n + 0.5), y = DriveTable::shaper (shape, a * std::sin (th));
+            out[0] += y / N;
+            const double c1 = std::cos (th), s1 = std::sin (th);
+            double zr = 1.0, zi = 0.0;
+            for (int k = 1; k <= K; ++k)
+            {
+                const double nr = zr * c1 - zi * s1, ni = zr * s1 + zi * c1; zr = nr; zi = ni;
+                out[k] += 2.0 * y * ((k & 1) ? zi : zr) / N;
+            }
+        }
+    }
+    explicit DriveTable48 (int Nq = 4096)
+    {
+        uMax = std::log2 (1.0 + DriveTable::kAMax / DriveTable::kA0);
+        t.assign ((size_t) (2 * kA * (kDriveHarmMax - 1)), 0.0f);
+        double B[kDriveHarmMax + 1];
+        for (int s = 0; s < 2; ++s)
+            for (int i = 0; i < kA; ++i)
+            {
+                const double a = DriveTable::kA0 * (std::exp2 (uMax * i / (kA - 1)) - 1.0);
+                if (a <= 0.0) continue;
+                project (s, a, kDriveHarmMax, Nq, B);
+                for (int k = 2; k <= kDriveHarmMax; ++k) t[(size_t) ((s * kA + i) * (kDriveHarmMax - 1) + (k - 2))] = (float) (B[k] / B[1]);
+            }
+    }
+    static const DriveTable48& get() { static const DriveTable48 d; return d; }
+    // T_k for k = 2..K (K <= 48), symmetric/asymmetric mixed by `asym`
+    void lookup (double a, double asym, int K, float* out) const noexcept
+    {
+        const double u = std::clamp (std::log2 (1.0 + std::max (a, 0.0) / DriveTable::kA0) / uMax * (kA - 1), 0.0, (double) (kA - 1));
+        const int i0 = std::min ((int) u, kA - 2); const float fr = (float) (u - i0);
+        const float as = (float) std::clamp (asym, 0.0, 1.0);
+        for (int k = 0; k < K - 1; ++k)
+        {
+            auto at = [&] (int s, int i) { return t[(size_t) ((s * kA + i) * (kDriveHarmMax - 1) + k)]; };
+            const float sy = at (0, i0) + fr * (at (0, i0 + 1) - at (0, i0));
+            const float an = at (1, i0) + fr * (at (1, i0 + 1) - at (1, i0));
+            out[k] = sy + as * (an - sy);
+        }
+    }
+};
+
+// Envelope-dependent asymmetry (companion section 3): b(A) = bmax A^2 / (A^2 + A50^2), A normalized amplitude.
+inline double asymForLevel (double A, double bmax, double a50) noexcept
+{
+    const double a2 = A * A; return bmax * a2 / (a2 + a50 * a50 + 1.0e-30);
+}
+
+// Feasible-gain oracle for the sub-share target (companion section 3). Bins carry complex peak phasors v (existing sound)
+// and d (proposed added drive) at the same frequency; w = 1_low - eta. q(l) = sum w |v + l d|^2 / 2 = a l^2 + b l + c.
+// Returns the largest l in [0, 1] with q(l) >= 0, or -1 if none (the base patch already violates the target: flag it).
+struct ShareBin { double vr, vi, dr, di; bool low; };
+inline double feasibleGain (const ShareBin* bins, int n, double eta) noexcept
+{
+    double a = 0, b = 0, c = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        const double w = (bins[i].low ? 1.0 : 0.0) - eta;
+        a += 0.5 * w * (bins[i].dr * bins[i].dr + bins[i].di * bins[i].di);
+        b += w * (bins[i].vr * bins[i].dr + bins[i].vi * bins[i].di);
+        c += 0.5 * w * (bins[i].vr * bins[i].vr + bins[i].vi * bins[i].vi);
+    }
+    auto q = [&] (double l) { return (a * l + b) * l + c; };
+    // candidate endpoints: 0, 1 and real roots inside (0, 1); the feasible set is a union of intervals between them
+    double pts[4]; int np = 0; pts[np++] = 0.0;
+    const double scale = std::max ({ std::abs (a), std::abs (b), std::abs (c), 1.0e-300 });
+    if (std::abs (a) <= 1.0e-14 * scale)
+    {   // linear or constant
+        if (std::abs (b) > 1.0e-14 * scale) { const double r = -c / b; if (r > 0.0 && r < 1.0) pts[np++] = r; }
+    }
+    else
+    {
+        const double disc = b * b - 4 * a * c;
+        if (disc >= 0.0)
+        {
+            const double sq = std::sqrt (disc), qq = -0.5 * (b + std::copysign (sq, b));   // stable roots
+            double r1 = qq / a, r2 = qq != 0.0 ? c / qq : r1;
+            if (r1 > r2) std::swap (r1, r2);
+            if (r1 > 0.0 && r1 < 1.0) pts[np++] = r1;
+            if (r2 > 0.0 && r2 < 1.0 && r2 != r1) pts[np++] = r2;
+        }
+    }
+    pts[np++] = 1.0;
+    std::sort (pts, pts + np);
+    const double tol = 1.0e-12 * scale;
+    double best = -1.0;
+    for (int i = 0; i < np; ++i) if (q (pts[i]) >= -tol) best = std::max (best, pts[i]);
+    for (int i = 0; i + 1 < np; ++i) if (q (0.5 * (pts[i] + pts[i + 1])) >= -tol) best = std::max (best, pts[i + 1]);
+    return best;
+}
+
+// Expanded lock weight: 1 at <= 90 Hz, raised cosine to 0 at 150 Hz.
+inline double lockWeight (double f) noexcept
+{
+    if (f <= 90.0) return 1.0;
+    if (f >= 150.0) return 0.0;
+    return 0.5 + 0.5 * std::cos (kPi * (f - 90.0) / 60.0);
+}
 } // namespace xe::synth

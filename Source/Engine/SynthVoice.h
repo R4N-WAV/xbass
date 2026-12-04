@@ -44,6 +44,7 @@ public:
     static constexpr double kRetire = 1.0e-5;       // envelope below this (-100 dB) after the gate: the voice ends
 
     void prepare (double sampleRate, uint32_t seed) noexcept;
+    double lastDriveLambda() const noexcept { return driveLambda; }   // 0.5.0 share-cap gain (tests)
     void hardReset() noexcept;
     void strike (int note, float velocity, const Patch&, const SynthEffective&, double fromPitch = -1.0, float glideMs = 0.0f) noexcept;
     void glideTo (int note, float glideMs) noexcept;
@@ -89,7 +90,9 @@ private:
     double sustainLevel = 1, rel = 1, relMul = 1, relOneShot = 1, envNow = 0, velAmp = 1;
     double atkFrom = 0, atkPos = 1, atkInc = 0;
     // residual / drive coefficients (start of block + per-sample increment)
-    std::array<double, synth::kBasisHarm + 1> rc {}, rcInc {}, dc {}, dcInc {};
+    std::array<double, synth::kBasisHarmMax + 1> rc {}, rcInc {}, dc {}, dcInc {};
+    // 0.5.0 expanded lock (k = 2..3 of the table branch, protected = c(kf) a_k sin(k theta + ph_k)); 808: weight on rc[k]
+    std::array<double, 4> lkS {}, lkC {}, lkSInc {}, lkCInc {}; double lock808[4] {}; int kLock = 0;
     int kResid = 0, kDrive = 0, kBasis = 0;
     double betaBright = 1.6, residAmount = 0, residNorm = 1; bool residOdd = false;
     // tables
@@ -102,6 +105,7 @@ private:
     bool clickNoise = false; Rng clickRng; vanta::Svf clickBp;
     // level
     double lev = 1, levInc = 0;
+    double driveLambda = 1;
     int stealFade = 0, stealLen = 1; float stealGain = 1; bool chokeOnly = false;
 };
 } // namespace xe
