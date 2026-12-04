@@ -200,7 +200,7 @@ measurement, not measured from a real instrument.
 # Part II — VANTA 0.4.0 synth sources (808 / SUSTAIN / DIGITAL)
 
 Code: `Source/Engine/SynthDsp.h` (every law as a pure function or table), `SynthVoice.{h,cpp}` (the voice),
-`Engine.{h,cpp}` (dispatch). Tests: `tests/synth_tests.cpp` (`xsynth_tests`, 29 checks). Labels as in R§1:
+`Engine.{h,cpp}` (dispatch). Tests: `tests/synth_tests.cpp` (`xsynth_tests`, 32 checks). Labels as in R§1:
 **E** established DSP, **P** proposed VANTA model (implemented and measured here; not a novelty claim).
 
 ## 1. Architecture (R§4)

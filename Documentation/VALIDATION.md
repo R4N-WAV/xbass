@@ -10,7 +10,7 @@ before any 0.4.0 change).
 | Check | Result |
 |---|---|
 | `xtests` (0.3.x string suite, unchanged expectations) | **47 / 47 PASS** — Release, ASan+UBSan, and Windows MSVC (CI) |
-| `xsynth_tests` (new: 808 / SUSTAIN / DIGITAL / SCME / transitions) | **29 / 29 PASS** — Release and ASan+UBSan (Linux); added to the Windows CI job |
+| `xsynth_tests` (new: 808 / SUSTAIN / DIGITAL / SCME / transitions) | **32 / 32 PASS** — Release and ASan+UBSan (Linux); added to the Windows CI job |
 | Golden regression: 49 legacy presets (riff + held E1 + A2, float hashes) | **49 / 49 bit-identical** to 0.3.1 (Release and ASan builds); `tools/golden_compare.py`, also in CI |
 | `xuitest state` | **28 / 28 PASS**: 85 parameters round-trip, v3 -> v4 migration (over 808 / SCME / SUSTAIN instances, bit-identical), engine/source presets round-trip, presets keep Tune/Octave/power, all 100 presets load and play in bounds, power, octave, v2 rejection |
 | `xuitest soak` (editor pages rebuilt on source changes, presets across all sources, audio thread running) | **PASS** (60 cycles x 6 pages, 26 014 concurrent audio blocks, Xvfb) |
@@ -39,6 +39,8 @@ before any 0.4.0 change).
 | — | Allocation during storms on all sources + switches | 0 |
 | — | Finite / bounded / silent: all families x filters x drive 0/36 x 44.1/192 kHz | max 1.000 (ceiling), silent after release |
 | — | Latency: synth pad, SCME decimator | 16 samples each (SCME was 15.5 in 0.2) |
+| 5.5 | Note-off + note-on on the same sample (808, SUSTAIN): > 1 kHz content at the restrike vs a fresh onset | -29.9 vs -30.2 dB / -32.3 vs -34.0 dB re note peak; repeat level within 0.33 dB |
+| — | Poly DIGITAL overlap incl. a repeated held key | bounded, silent after release |
 
 ### Alias (`audio_tests/v0.4.0/alias.md`) — bright A4, +24 dB drive, steady tone after 0.5 s
 

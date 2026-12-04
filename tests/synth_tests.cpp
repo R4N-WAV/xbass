@@ -99,6 +99,20 @@ static double peakAbs (const std::vector<float>& x, size_t a = 0, size_t b = SIZ
     double m = 0; for (size_t i = a; i < std::min (b, x.size()); ++i) m = std::max (m, (double) std::abs (x[i])); return m;
 }
 static double dB (double g) { return 20 * std::log10 (std::max (g, 1e-30)); }
+// peak of the content above 1 kHz (4th-order TPT high-pass) in [a, b): a click detector for low notes
+static double hfPeak (const std::vector<float>& x, size_t a, size_t b, double fs)
+{
+    const double g = std::tan (kPi * 1000.0 / fs); double s1 = 0, s2 = 0, s3 = 0, s4 = 0, pk = 0;
+    for (size_t i = 0; i < std::min (b, x.size()); ++i)
+    {
+        auto hp = [&] (double in, double& z1, double& z2)
+        {   const double k = 1.41421356, h = (in - z1 * (g + k) - z2) / (1 + g * (g + k));   // TPT SVF high-pass, Q 0.707
+            const double bp = g * h + z1, lp = g * bp + z2; z1 = g * h + bp; z2 = g * bp + lp; return h; };
+        const double y = hp (hp (x[i], s1, s2), s3, s4);
+        if (i >= a) pk = std::max (pk, std::abs (y));
+    }
+    return pk;
+}
 // rising zero crossings (linear interpolation), in samples
 static std::vector<double> risingZeros (const std::vector<float>& x, size_t a, size_t b)
 {
@@ -445,6 +459,31 @@ int main()
             same = same && run (*used) == run (*fresh);
         }
         check (same, "prepare() restarts every seeded sequence: a used engine renders exactly like a fresh one (0.3.1 bug fixed)", same ? "bit-identical" : "DIFFERENT");
+    }
+
+
+    {   // R§5.5: note-off and note-on on the same sample (gated 808 and SUSTAIN), poly overlap ending in silence
+        for (auto g : { Generator::resonant, Generator::sustained })
+        {
+            Patch p = synthPatch (g); p.sy.decayS = 3; p.sy.sustain = g == Generator::sustained ? 1.0f : 0.0f; p.sy.dropSemis = g == Generator::resonant ? 7.0f : 0.0f;
+            p.vt.releaseMs = 120;
+            std::vector<Ev> ev; for (int i = 0; i < 5; ++i) { ev.push_back ({ i * 0.25, 0, 33, 0.9f }); ev.push_back ({ i * 0.25 + 0.25, 1, 33, 0 }); }
+            std::stable_sort (ev.begin(), ev.end(), [] (const Ev& a, const Ev& b) { return a.t < b.t || (a.t == b.t && a.type > b.type); });   // off before on
+            const auto x = renderEv (p, ev, fs, 1.8);
+            const auto one = renderEv (p, { { 0.0, 0, 33, 0.9f }, { 0.25, 1, 33, 0 } }, fs, 0.5);
+            double hf = 0; for (int i = 1; i < 5; ++i) { const size_t a = (size_t) (i * 0.25 * fs); hf = std::max (hf, hfPeak (x, a, a + 960, fs)); }   // 20 ms from each restrike
+            const double hfOne = hfPeak (one, 0, 960, fs), note = peakAbs (one);
+            double lvl = 0; for (int i = 1; i < 5; ++i) { const size_t a = (size_t) (i * 0.25 * fs) + 200; lvl = std::max (lvl, std::abs (dB (peakAbs (x, a, a + 4800)) - dB (peakAbs (x, 200, 5000)))); }
+            check (dB (hf / note) <= dB (hfOne / note) + 3.0 && lvl < 0.5 && peakAbs (x, (size_t) (1.6 * fs), x.size()) < 1e-6,
+                   g == Generator::resonant ? "R5.5 808: note-off + note-on on the same sample: no more > 1 kHz than a fresh onset, same level, silence after" : "R5.5 SUSTAIN: note-off + note-on on the same sample: no more > 1 kHz than a fresh onset, same level, silence after",
+                   fmt ("content > 1 kHz at restrikes %.1f dB re note peak (first strike %.1f dB); repeat level within %.2f dB", dB (hf / note), dB (hfOne / note), lvl));
+        }
+        Patch p = synthPatch (Generator::digital); p.poly = true; p.polyVoices = 6; p.sy.decayS = 2; p.sy.sustain = 0.6f; p.vt.releaseMs = 200;
+        const auto x = renderEv (p, { { 0.0, 0, 33, 0.9f }, { 0.1, 0, 40, 0.8f }, { 0.2, 0, 45, 0.7f }, { 0.3, 0, 33, 0.9f }, { 0.6, 1, 33, 0 }, { 0.7, 1, 40, 0 }, { 0.8, 1, 45, 0 } }, fs, 2.0);
+        bool fin = true; for (float v : x) fin = fin && std::isfinite (v);
+        // untrimmed test patch at full velocity: four held voices reach the safety ceiling by design; bounded is the criterion
+        check (fin && peakAbs (x) <= 1.0 && peakAbs (x, (size_t) (1.7 * fs), x.size()) < 1e-6, "poly DIGITAL overlap (repeated key while held) bounded, ends in silence",
+               fmt ("peak %.3f, after %.1e", peakAbs (x), peakAbs (x, (size_t) (1.7 * fs), x.size())));
     }
 
     std::printf ("\n%d passed, %d failed\n", passes, failures);
