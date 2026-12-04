@@ -16,8 +16,9 @@ before any 0.4.0 change).
 | `xuitest soak` (editor pages rebuilt on source changes, presets across all sources, audio thread running) | **PASS** (60 cycles x 6 pages, 26 014 concurrent audio blocks, Xvfb) |
 | Plugin build Linux (VST3 + Standalone, Release, LTO) | builds; no warnings from X sources |
 | Windows x64 MSVC, CI run 47314566620 (commit b41a65b, 85 parameters, 100 presets) | **PASS**: build, static-CRT check, `xtests` 47 / 47, Steinberg validator **47 / 47 standard + 537 / 537 extensive**, X Setup tests |
+| Windows MSVC + Linux runner, CI run 47315101362 (commit e90b1fd) | **PASS**: MSVC `xtests` 47 / 47, `xsynth_tests` 29 / 29 (the 3 later checks run in later CI runs), validator **47 / 47 + 537 / 537**; Linux runner ASan/UBSan `xtests` 47 / 47, `xsynth_tests` 29 / 29, **golden 49 / 49 bit-identical on GitHub's machine** |
 | Steinberg validator on Linux | **not run** here: building the downloaded VST3 SDK locally was not permitted in this session; CI (Windows) result above |
-| ThreadSanitizer soak | **not re-run** for 0.4.0 (0.3.0: clean) |
+| `xuitest soak` under ThreadSanitizer (0.4.0 build) | **PASS, 0 ThreadSanitizer warnings** (12 cycles x 6 pages, 37 914 concurrent audio blocks) |
 | DAW hosts (FL Studio, Reaper, ...) | **not tested** — none available |
 | Human listening | **not done** — `audio_tests/v0.4.0/listening/` (12 riffs, 6 blind level-matched pairs + key); full pack from CI or `xrender --listen <dir>` |
 
