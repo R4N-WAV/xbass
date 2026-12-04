@@ -243,6 +243,61 @@ static int character()
     return 0;
 }
 
+
+// ------------------------------------------------------------------------------------------------ --alias (0.4)
+// Steady-tone harmonic-to-alias ratio (20 Hz - 20 kHz, Hann 65536, harmonics = bins within 6 bins of k f0), after 0.5 s.
+// Row 1 reproduces the historical bright A4 +24 dB string setup (xtests 10.4); the 384 kHz column is the high-rate reference
+// (same patch, same metric: what remains there is modelling content, e.g. inharmonic or modulated partials, not aliasing).
+static double h2aBH (const std::vector<float>& x, size_t start, double fs, double f0)   // 4-term Blackman-Harris, sidelobes < -92 dB
+{
+    const size_t N = 1 << 16; std::vector<std::complex<double>> a (N);
+    for (size_t i = 0; i < N; ++i)
+    {
+        const double u = kTwoPi * (double) i / (double) N;
+        a[i] = (0.35875 - 0.48829 * std::cos (u) + 0.14128 * std::cos (2 * u) - 0.01168 * std::cos (3 * u)) * (start + i < x.size() ? x[start + i] : 0.0f);
+    }
+    xt::fft (a); double harm = 0, rest = 0;
+    for (size_t k = 1; k < N / 2; ++k)
+    {
+        const double f = (double) k * fs / (double) N; if (f < 20 || f > 20000) continue;
+        const double h = f / f0, d = std::abs (h - std::round (h)) * f0;
+        ((d < 8.0 * fs / (double) N) ? harm : rest) += std::norm (a[k]);
+    }
+    return 10 * std::log10 (harm / std::max (1e-30, rest));
+}
+static int alias()
+{
+    const auto all = makeFactoryPresets();
+    struct Case { const char* what; Patch p; int note; };
+    std::vector<Case> cases;
+    { Patch p = all[(size_t) presetIndex (all, "Foundation")].patch; p.internal.tension = false; p.internal.noise = false; p.vt.stiffness = 0; p.vt.driveDb = 24;
+      p.vt.contact = 1; p.vt.pluck = 0.06f; p.vt.pickup = 0.06f; p.vt.strike = 0.6f; p.vt.sustainS = 8; p.vt.damping = 0; p.vt.settle = 0;
+      cases.push_back ({ "STRING bright A4 +24 dB (0.3.x test)", p, 69 }); }
+    auto syn = [] (Generator g) { Patch p; p.generator = g; p.macros = {}; p.vt.dynamics = 0; p.vt.velTone = 0; p.sy.decayS = 30; p.sy.sustain = 1; p.sy.punch = 0; return p; };
+    { Patch p = syn (Generator::resonant); p.vt.driveDb = 24; p.sy.shape = 1; p.sy.shapeEnv = 1; cases.push_back ({ "808 A4, growl 100 %, drive +24 dB", p, 69 }); }
+    { Patch p = syn (Generator::sustained); p.sy.wave = SynthWave::saw; p.sy.shape = 1; p.vt.driveDb = 24; cases.push_back ({ "SUSTAIN bright saw A4, drive +24 dB", p, 69 }); }
+    { Patch p = syn (Generator::sustained); p.sy.wave = SynthWave::saw; p.sy.shape = 1; p.vt.driveDb = 24; p.sy.filter = SynthFilter::ladder; p.sy.cutoffHz = 3000; p.sy.reso = 0.7f; p.sy.keyTrack = 0;
+      cases.push_back ({ "SUSTAIN saw A4 + ladder 3 kHz reso 70 %, drive +24", p, 69 }); }
+    { Patch p = syn (Generator::sustained); p.sy.wave = SynthWave::pulse; p.sy.shape = 1; p.vt.driveDb = 24; cases.push_back ({ "SUSTAIN 12 % pulse A4, drive +24 dB", p, 69 }); }
+    { Patch p = syn (Generator::digital); p.sy.table = DigitalTable::glass; p.sy.shape = 1; p.vt.driveDb = 24; cases.push_back ({ "DIGITAL glass A4, drive +24 dB", p, 69 }); }
+    { Patch p; p.engine = EngineKind::scme; p.sc.driveDb = 24; p.sc.attackTiltDb = 18; p.sc.bodyTiltDb = 12; p.sc.t60Base = 8; p.sc.t60Min = 4; cases.push_back ({ "SCME A4, modal drive +24 dB, bright tilts", p, 69 }); }
+    std::printf ("| case | Hann 44.1 | Hann 48 | Hann 384 ref | BH 44.1 | BH 48 | BH 384 ref |\n|---|---|---|---|---|---|---|\n");
+    for (const auto& c : cases)
+    {
+        std::printf ("| %s", c.what);
+        std::vector<double> bh;
+        for (double fs : { 44100.0, 48000.0, 384000.0 })
+        {
+            const auto s = xt::renderPhrase (c.p, { { 0.0, 2.0, c.note, 1.0f } }, fs, 2.0);
+            std::printf (" | %.1f dB", xt::harmonicToAliasDb (s.l, (size_t) (0.5 * fs), fs, noteToHz (c.note)));
+            bh.push_back (h2aBH (s.l, (size_t) (0.5 * fs), fs, noteToHz (c.note)));
+        }
+        for (double v : bh) std::printf (" | %.1f dB", v);
+        std::printf (" |\n");
+    }
+    return 0;
+}
+
 // ------------------------------------------------------------------------------------------------ --golden
 // Regression pack: every factory preset on the reference riff plus held E1 / A2 notes (48 kHz, block 256, 32-bit float).
 // CSV: FNV-1a 64 hash of the float samples (bit-exact identity), peak, short-term max, early (0-50 ms) peak,
@@ -293,6 +348,7 @@ int main (int argc, char** argv)
 {
     if (argc > 1 && std::string (argv[1]) == "--level") return level();
     if (argc > 1 && std::string (argv[1]) == "--character") return character();
+    if (argc > 1 && std::string (argv[1]) == "--alias") return alias();
     if (argc > 1 && std::string (argv[1]) == "--golden") return golden (argc > 2 ? argv[2] : nullptr);
     if (argc > 1 && std::string (argv[1]) == "--crossover") return crossover();
     if (argc > 1 && std::string (argv[1]) == "--sensing") return sensing();

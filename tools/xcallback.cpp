@@ -67,8 +67,10 @@ int main (int argc, char** argv)
     const char* names[] = { "Foundation", "Six Strings", "Grind", "Clean 808", "Long 808", "Sine Sub", "Warm Saw", "Ladder Growl", "Hollow Digital", "Modal Finger" };
     if (csv) std::printf ("preset,voices,fs,block,p50_us,p95_us,p99_us,max_us,deadline_us,p99_pct,max_pct\n");
     else std::printf ("%-16s %2s %6s %5s | %8s %8s %8s %8s | deadline %%: p99   max\n", "preset", "v", "fs", "block", "p50 us", "p95 us", "p99 us", "max us");
+    const std::string only = argc > 2 ? argv[2] : "";   // optional: one preset only
     for (const char* name : names)
     {
+        if (! only.empty() && only != name) continue;
         const int idx = presetIndex (all, name);
         if (idx < 0) continue;
         for (int voices : { 1, 4, 8 })
