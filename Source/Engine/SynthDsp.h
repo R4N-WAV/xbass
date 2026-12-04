@@ -374,4 +374,83 @@ struct Ladder
         return y;
     }
 };
+
+//==============================================================================
+// 0.5.0 ladder candidates (VANTA_DSP_Research_and_Architecture_0.5.0.md section 2). Offline/harness candidates: the
+// shipping path stays `Ladder::tick(...) * sqrt(1 + K)` (legacy) until a candidate wins numerically AND blind.
+//
+//   linear cascade  P(z) = [g (1 + z^-1) / ((1 + g) + (g - 1) z^-1)]^4,  P(1) = 1
+//   A  input makeup        D = (1 + K) x, ordinary feedback tanh(y4)          linear DC gain (1 + K) / (1 + K) = 1
+//   B  HP in the loop      D = x, feedback tanh(HP(y4)), HP = Hh (y4 - q)     DC gain 1 (the loop ignores DC)
+//   C  parallel restore    D = x, ordinary feedback, out = y4 + K/(1+K) LP1(LP1(x)) at fr   DC gain 1/(1+K) + K/(1+K) = 1
+// At K = 0 every candidate is the plain four-pole cascade (no makeup), sample for sample.
+enum class LadderComp : int { legacySqrt = 0, inputMakeup, hpFeedback, parallelRestore };
+
+// Scalar root oracle (bisection, independent of the Newton production path): solve u + K tanh(h (G4 u + S - q)) = D.
+// The bracket [D - K, D + K] is valid for K >= 0 because |tanh| <= 1; F'(u) >= 1 for h >= 0.
+inline double ladderSolveBisect (double D, double K, double G4, double S, double h, double q) noexcept
+{
+    double lo = D - K, hi = D + K;
+    for (int i = 0; i < 56; ++i)
+    {
+        const double u = (lo + hi) * 0.5;
+        const double y4 = G4 * u + S;
+        const double error = u + K * std::tanh (h * (y4 - q)) - D;
+        if (error > 0) hi = u;
+        else lo = u;
+    }
+    return 0.5 * (lo + hi);
+}
+
+// TPT one-pole low-pass (trapezoidal), double state. hp = x - lp = Hh (x - s), Hh = 1 / (1 + g).
+struct OnePoleTpt
+{
+    double s = 0;
+    void reset() noexcept { s = 0; }
+    inline double lp (double x, double g) noexcept { const double v = (x - s) * g / (1.0 + g); const double y = v + s; s = y + v; return y; }
+};
+
+struct LadderCandidate
+{
+    double s[4] {}, q = 0;           // four stage states; B: the HP pole state in the loop
+    OnePoleTpt r1, r2;               // C: the restoration low-pass pair
+    int lastIters = 0; double lastResidual = 0;   // inspection (tests)
+    void reset() noexcept { for (auto& v : s) v = 0; q = 0; r1.reset(); r2.reset(); lastIters = 0; lastResidual = 0; }
+
+    // g = tan(pi fc / fs); K = feedback (0..3.9); gAux = tan(pi f_aux / fs) for B (loop HP corner) or C (restoration
+    // corner), unused for A. Returns the output (makeup included).
+    inline double tick (LadderComp mode, double x, double g, double K, double gAux) noexcept
+    {
+        const double G = g / (1.0 + g), H = 1.0 - G;
+        const double S = G * G * G * H * s[0] + G * G * H * s[1] + G * H * s[2] + H * s[3];
+        const double G4 = G * G * G * G;
+        const bool hpLoop = mode == LadderComp::hpFeedback;
+        const double h = hpLoop ? 1.0 / (1.0 + gAux) : 1.0, qq = hpLoop ? q : 0.0;
+        const double D = mode == LadderComp::inputMakeup ? (1.0 + K) * x : x;
+        double u = D / (1.0 + K * h * G4), lo = D - K, hi = D + K;
+        int it = 0; double F = 0;
+        for (; it < 8; ++it)
+        {
+            const double th = std::tanh (h * (G4 * u + S - qq));
+            F = u + K * th - D;
+            if (std::abs (F) < 1.0e-10) break;
+            if (F > 0) hi = u; else lo = u;
+            double un = u - F / (1.0 + K * h * G4 * (1.0 - th * th));
+            if (! (un > lo && un < hi)) un = 0.5 * (lo + hi);
+            u = un;
+        }
+        lastIters = it; lastResidual = std::abs (u + K * std::tanh (h * (G4 * u + S - qq)) - D);
+        double y = u;
+        for (auto& st : s) { const double yi = G * y + H * st; st = 2.0 * yi - st; y = yi; }
+        if (hpLoop)
+        {   // commit the loop HP state once, after convergence: lp = y4 - hp, s' = 2 lp - s
+            const double hp = h * (y - q), lp = y - hp;
+            q = 2.0 * lp - q;
+        }
+        if (mode == LadderComp::parallelRestore && K > 0.0)
+            y += K / (1.0 + K) * r2.lp (r1.lp (x, gAux), gAux);
+        else if (mode == LadderComp::parallelRestore) { r2.lp (r1.lp (x, gAux), gAux); }   // keep the pair's state live
+        return y;
+    }
+};
 } // namespace xe::synth

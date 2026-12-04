@@ -113,6 +113,7 @@ SynthEffective Engine::computeSynthEffective (const Patch& p, float modWheel) no
     e.level     = std::pow (10.0, std::clamp (fin (v.levelDb, 0.0f), -24.0, 12.0) / 20.0);
     e.dynamics  = std::clamp (fin (v.dynamics, 0.6f), 0.0, 1.0);
     e.velTone   = std::clamp (fin (v.velTone, 0.5f), 0.0, 1.0);
+    e.in = p.syInternal;
     return e;
 }
 

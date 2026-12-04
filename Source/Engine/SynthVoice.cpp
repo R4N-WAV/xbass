@@ -23,7 +23,7 @@ void SynthVoice::prepare (double sampleRate, uint32_t s) noexcept
 void SynthVoice::hardReset() noexcept
 {
     active = gated = false; stealFade = 0; stealGain = 1; chokeOnly = false; pendingNote = -1;
-    svf.reset(); colorSvf.reset(); ladder.reset(); clickBp.reset();
+    svf.reset(); colorSvf.reset(); ladder.reset(); ladCand.reset(); clickBp.reset();
     clickEnv = 0; envNow = 0; rel = 1; relMul = 1; ctrlLeft = 0; snap = true;
     rc.fill (0); rcInc.fill (0); dc.fill (0); dcInc.fill (0); kResid = kDrive = kBasis = 0;
     driftState[0] = driftState[1] = 0; driftCents = 0;
@@ -232,6 +232,12 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
         fgInc = (gT - fg) / N;
         fk = (float) (2.0 - 1.92 * std::clamp (e.reso, 0.0, 1.0));
         ladK = 3.9 * std::clamp (e.reso, 0.0, 1.0);
+        if (e.in.ladderComp == (int) LadderComp::hpFeedback || e.in.ladderComp == (int) LadderComp::parallelRestore)
+        {   // B: loop HP corner at ratio x f0 (default 0.75); C: restoration corner at ratio x f0 (default 2), < 0.45 fs
+            const bool hpB = e.in.ladderComp == (int) LadderComp::hpFeedback;
+            const double ratio = e.in.ladderAuxRatio > 0.0 ? e.in.ladderAuxRatio : (hpB ? 0.75 : 2.0);
+            ladAuxG = std::tan (kPi * std::clamp (ratio * fNow, 1.0, 0.45 * fs) / fs);
+        }
     }
     if (gen == Generator::digital && e.color > 0.0)
     {
@@ -333,7 +339,9 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
                 fg += fgInc;
                 const double x = e.subLock ? high : low + high;
                 double fy;
-                if (e.filter == SynthFilter::ladder) fy = ladder.tick (x, fg, ladK) * std::sqrt (1.0 + ladK);
+                if (e.filter == SynthFilter::ladder)
+                    fy = e.in.ladderComp == 0 ? ladder.tick (x, fg, ladK) * std::sqrt (1.0 + ladK)
+                                              : ladCand.tick ((LadderComp) e.in.ladderComp, x, fg, ladK, ladAuxG);
                 else { float lp, bp, hp; svf.tick ((float) x, fg, fk, lp, bp, hp); fy = e.filter == SynthFilter::bp ? (double) (fk * bp) : (double) lp; }
                 y = e.subLock ? low + fy : fy;
             }

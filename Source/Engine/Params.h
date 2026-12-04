@@ -140,6 +140,22 @@ struct ScmeParams
 };
 struct ScmeAblation { bool excitation = true, harmonicState = true, nonlinear = true, inharmonicity = true; };
 
+// 0.5.0 synth candidates (VANTA_DSP_Research_and_Architecture_0.5.0.md sections 2-3). Internal switches, NOT host
+// parameters and not saved: tests and the lab harness (tools/xlab.cpp) recall them by value. The defaults are the
+// shipping 0.4.0 behaviour, bit for bit. A candidate is promoted only with numerical evidence AND the owner's blind
+// preference (then it gets an appended host ID and an explicit legacy value for saved v4 states).
+struct SynthInternal
+{
+    int ladderComp = 0;          // synth::LadderComp: 0 legacy sqrt(1+K) makeup | 1 A input makeup | 2 B HP in the loop | 3 C parallel restore
+    double ladderAuxRatio = 0;   // B: loop HP corner / f0 (0 -> 0.75); C: restoration corner / f0 (0 -> 2), clamped < 0.45 fs
+    int driveHarm = 16;          // projection harmonics: 16 (0.4.0) .. 48 (candidate)
+    int drivePlace = 0;          // 0 pre-filter (0.4.0) | 1 post-filter (oscillator-synchronous injection after the filter)
+    int lockPolicy = 0;          // 0 fundamental + sub (0.4.0) | 1 expanded: + low harmonics weighted 1 at 90 Hz -> 0 at 150 Hz
+    double asymEnvMax = -1;      // < 0: 0.4.0 linear asymmetric mix; >= 0: envelope-dependent b(A) = bmax A^2 / (A^2 + A50^2)
+    double asymA50 = 0.25;
+    double shareCapDb = 99;      // weight-preserving drive: target sub-power fraction eta (dB, e.g. -6); >= 0 disables
+};
+
 struct Patch
 {
     EngineKind engine = EngineKind::vanta;
@@ -147,6 +163,7 @@ struct Patch
     SynthParams sy;
     ScmeParams sc;
     ScmeAblation ablate;
+    SynthInternal syInternal;   // 0.5.0 candidates (internal, defaults = 0.4.0)
     VantaParams vt;
     VantaInternal internal;
     // macros 0..1 and output

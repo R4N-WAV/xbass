@@ -33,6 +33,7 @@ struct SynthEffective
     double detuneCents = 0, layer = 0, sub = 0, drift = 0, color = 0;
     PhasePolicy phase = PhasePolicy::reset;
     double driveDb = 0, releaseS = 0.18, level = 1, dynamics = 0.6, velTone = 0.5;
+    SynthInternal in;                // 0.5.0 candidates (defaults: 0.4.0 behaviour)
 };
 
 class SynthVoice
@@ -94,7 +95,7 @@ private:
     // tables
     synth::MipChoice mip; int frameA = 0; double wFrame = 0, wFrameInc = 0, layerLevel = 0, subLevel = 0;
     // filter
-    vanta::Svf svf, colorSvf; synth::Ladder ladder;
+    vanta::Svf svf, colorSvf; synth::Ladder ladder; synth::LadderCandidate ladCand; double ladAuxG = 0.1;
     float fg = 0.1f, fgInc = 0, fk = 1.4f, colorG = 0.5f; double ladK = 0;
     // click
     double clickRe = 0, clickIm = 0, clickCr = 1, clickCi = 0, clickEnv = 0, clickDecay = 0, clickGain = 0, clickOn = 0, clickOnInc = 0;

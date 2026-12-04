@@ -1,0 +1,7 @@
+compiler: 13.3.0
+optimized: yes
+NDEBUG: yes
+flags (CMake Release, engine): -O3 -DNDEBUG -ffp-contract=off -Wall -Wextra -Wpedantic -Wshadow -Wconversion
+cpu: Intel(R) Xeon(R) Processor @ 2.30GHz (4 logical)
+kernel: 6.18.44-fc-v1252
+note: this is a cloud Linux container, NOT the reference machine; timings here are not release evidence
