@@ -1,7 +1,9 @@
-// X - VANTA factory presets. Each preset is a playing situation on the same physical model (pluck, contact, pickup,
-// string); the SYNTH family uses the model synthetically (harmonic string, strike excitation, fast settle = the
-// "filter pluck" of classic mono synths). Sustained synth basses (808s, held subs, analog mono basses) need a synth
-// source and arrive with the 0.4.0 engine.
+// X - factory presets. Three tables:
+//   kSpecs       VANTA STRING (0.3.x library, unchanged names, categories and sounds: saved projects keep their sound)
+//   kSynthSpecs  VANTA 808 / SUSTAIN / DIGITAL sources (0.4.0): 808, SUB, ANALOG, DIGITAL categories
+//   kScmeSpecs   SCME engine (the six MODAL presets of X 0.2, restored)
+// The STRING SYNTH family uses the string model synthetically (harmonic string, strike excitation, fast settle = a
+// "filter pluck"); sustained synth basses live in the 0.4.0 synth sources.
 //
 // `out` (level trim, dB; stored in the preset's Level) is measured by `xrender --level` for equal short-term loudness on the reference riff and
 // written back by tools/apply_levels.py; never tune it by hand.
@@ -79,12 +81,91 @@ inline const Spec kSpecs[] = {
     { "Glass Pluck",     "SYNTH",    "Inharmonic, bell-like pluck",                                5.0f, 0.20f, 4.0f, 0.00f, 0.50f, 80,  0.13f, 1.00f, 0.70f, -60, 0.11f,  0.20f, 6500,  2, 300, 0.50f, 0, 0, 1.54f },
     { "Analog Stab",     "SYNTH",    "Very short, driven stab",                                    0.8f, 0.60f, 0.0f, 0.00f, 0.90f, 60,  0.50f, 1.00f, 1.00f, -60, 0.25f,  0.10f, 4000, 22,  60, 0.70f, 0, 0, 1.74f },
     { "Snap Bass",       "SYNTH",    "Hard snap into a short body",                                1.5f, 0.65f, 0.0f, 0.00f, 1.00f, 40,  0.10f, 1.00f, 0.90f, -60, 0.10f,  0.10f, 4500, 16, 100, 0.70f, 0, 0, 3.67f },
-    { "Sub Pluck",       "SYNTH",    "Near-sine pluck: a decaying sub (held subs come in 0.4.0)",  6.0f, 1.00f, 0.0f, 0.00f, 0.00f, 60,  0.50f, 0.00f, 0.00f, -60, 0.35f,  1.00f, 1200,  0, 220, 0.30f, 0, 0, 1.18f },
+    { "Sub Pluck",       "SYNTH",    "Near-sine string pluck: a decaying sub (held subs: SUB)",  6.0f, 1.00f, 0.0f, 0.00f, 0.00f, 60,  0.50f, 0.00f, 0.00f, -60, 0.35f,  1.00f, 1200,  0, 220, 0.30f, 0, 0, 1.18f },
     { "Mono Lead Bass",  "SYNTH",    "Legato synth line with glide and long decay",                6.0f, 0.45f, 0.0f, 0.00f, 0.60f, 120, 0.50f, 1.00f, 0.90f, -60, 0.25f,  0.10f, 4200, 16, 160, 0.60f, 2, 60, 3.18f },
     { "Wire Pluck",      "SYNTH",    "Thin, wiry, metallic pluck",                                 3.0f, 0.30f, 3.0f, 0.00f, 0.60f, 60,  0.05f, 1.00f, 1.00f, -60, 0.05f,  0.05f, 6000, 10, 140, 0.60f, 0, 0, 3.24f },
     { "Wooden Synth",    "SYNTH",    "Soft, woody, dark synth pluck",                              2.0f, 0.75f, 0.0f, 0.00f, 0.50f, 100, 0.40f, 0.40f, 0.40f, -60, 0.30f,  0.40f, 1800,  6, 120, 0.50f, 0, 0, -0.63f },
     { "Brass Pluck",     "SYNTH",    "Bright, saturated, horn-like attack",                        2.5f, 0.35f, 0.0f, 0.00f, 0.70f, 90,  0.50f, 1.00f, 1.00f, -60, 0.20f,  0.10f, 5000, 28, 120, 0.70f, 0, 0, 4.89f },
     { "Retro Mono",      "SYNTH",    "Glide-always mono synth bass",                               3.0f, 0.55f, 0.0f, 0.00f, 0.80f, 150, 0.45f, 1.00f, 0.85f, -60, 0.25f,  0.10f, 3600, 14, 130, 0.60f, 8, 40, 0.62f },
+};
+
+// ---- 0.4.0 synth sources. gen: 1 = 808 (resonant), 2 = SUSTAIN, 3 = DIGITAL. wave: 0 sine 1 tri 2 saw 3 square 4 pulse;
+// table: 0 hollow 1 wood 2 nasal 3 glass 4 keys; filter: 0 off 1 LP12 2 ladder 3 BP; ph: 0 reset 1 free.
+// Times in ms unless marked s; shape/env/hold/punch/asym/reso/key/detune-layer/sub/drift/color 0..1; drive dB; out = measured trim (dB).
+struct SynthSpec
+{
+    const char* name; const char* cat; const char* desc;
+    int gen, wave, table; float shape, shapeEnv, toneMs, drop, dropMs, tail, tailMs, punch, punchMs, decayS, hold, attackMs, clickDb, drive, asym;
+    int filter; float cutoff, reso, fenv, fdecayMs, key; int lock; float detune, layer, sub, drift; int ph; float color, releaseMs, dynamics, velTone;
+    int flags; float glideMs; float out;
+};
+//  name                 cat       desc                                                        g wv tb shape senv  tone  drop dropT tail tailT punch punT decay hold  atk  click drv  asym  f  cut    res  fenv fdec  key lk det lay  sub  drft ph col  rel  dyn  vtn  fl glide out
+inline const SynthSpec kSynthSpecs[] = {
+    // ---- 808: resonant body, two-speed pitch drop, energy decay; mono legato slides unless one-shot
+    { "Clean 808",       "808",    "Long clean 808: firm drop, pure body, slides on overlap",   1, 0, 0, 0.08f, 0.0f,  220, 9.0f, 9,  18, 90,  0.25f,110, 3.5f, 0.0f, 0,  -60,  3, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  140, 0.35f, 0.3f, 2, 70, 2.07f },
+    { "Long 808",        "808",    "Eight-second tail with a slow growl that fades first",       1, 0, 0, 0.12f, 0.2f,  400, 7.0f, 10, 25, 120, 0.15f,120, 8.0f, 0.0f, 0,  -60,  6, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  220, 0.35f, 0.3f, 2, 80, 1.06f },
+    { "Short Punch 808", "808",    "Tight, punchy, short: for fast trap patterns",               1, 0, 0, 0.15f, 0.3f,  120, 12.0f,7,  20, 70,  0.55f, 70, 0.9f, 0.0f, 0,  -26,  8, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,   90, 0.40f, 0.4f, 0, 0, 6.02f },
+    { "Soft Round 808",  "808",    "Gentle drop, rounded top, no click",                         1, 0, 0, 0.00f, 0.0f,  200, 4.0f, 12, 10, 120, 0.10f,140, 2.5f, 0.0f, 2,  -60,  0, 0.0f, 1,  900, 0.0f, 0,  300, 0.2f, 1, 0,  0,   0,   0,   0, 0,  160, 0.30f, 0.2f, 2, 60, 1.78f },
+    { "Vintage Boom",    "808",    "Drum-machine style one-shot: beater click, short boom",      1, 0, 0, 0.05f, 0.0f,  150, 3.0f, 18, 30, 150, 0.30f, 90, 1.8f, 0.0f, 0,  -30,  2, 0.0f, 1,  600, 0.15f,0,  300, 0.0f, 1, 0,  0,   0,   0,   0, 0,  200, 0.45f, 0.3f, 4, 0, 3.13f },
+    { "Glide 808",       "808",    "Melodic 808 with long legato slides",                        1, 0, 0, 0.15f, 0.1f,  300, 6.0f, 8,  15, 90,  0.20f,110, 4.0f, 0.0f, 0,  -60,  6, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  160, 0.35f, 0.3f, 2, 140, 1.78f },
+    { "Phone Growl 808", "808",    "Harmonic growl that carries on small speakers",              1, 2, 0, 0.55f, 0.6f,  350, 8.0f, 8,  20, 100, 0.25f,110, 3.0f, 0.0f, 0,  -60, 14, 0.3f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  150, 0.35f, 0.4f, 2, 80, 1.40f },
+    { "Crunch 808",      "808",    "Saturated 808 with even-harmonic crunch",                    1, 0, 0, 0.30f, 0.3f,  250, 9.0f, 8,  20, 90,  0.40f,100, 2.2f, 0.0f, 0,  -40, 22, 0.45f,0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  140, 0.35f, 0.5f, 2, 70, 2.56f },
+    { "Clipped 808",     "808",    "Hard-driven, near-square 808 for aggressive mixes",          1, 2, 0, 0.40f, 0.5f,  300, 10.0f,6,  25, 90,  0.30f,100, 2.5f, 0.0f, 0,  -60, 34, 0.15f,0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  140, 0.30f, 0.5f, 2, 70, 1.54f },
+    { "Asym Knock 808",  "808",    "Asymmetric knock: punchy even harmonics, short body",        1, 0, 0, 0.20f, 0.4f,  120, 9.0f, 6,  10, 80,  0.45f, 80, 1.6f, 0.0f, 0,  -24, 16, 1.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  110, 0.40f, 0.5f, 0, 0, 3.74f },
+    { "Double Body 808", "808",    "Two-stage decay: loud shoulder, then a long body",           1, 0, 0, 0.10f, 0.2f,  250, 5.0f, 10, 40, 200, 0.60f,250, 6.0f, 0.0f, 0,  -60,  5, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  200, 0.35f, 0.3f, 2, 90, 3.44f },
+    { "Held 808",        "808",    "Held variant: the body settles to a steady level while held",1, 0, 0, 0.12f, 0.2f,  250, 7.0f, 8,  15, 90,  0.30f,110, 1.2f, 0.55f,0,  -60,  5, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  180, 0.35f, 0.3f, 2, 80, 1.61f },
+    { "Square Knock 808","808",    "Odd-harmonic growl through a snapping ladder filter",        1, 3, 0, 0.45f, 0.5f,  150, 8.0f, 7,  15, 80,  0.35f, 90, 1.4f, 0.0f, 0,  -40, 10, 0.0f, 2, 1800, 0.2f, 24, 120, 0.3f, 1, 0,  0,   0,   0,   0, 0,  120, 0.40f, 0.4f, 0, 0, 3.53f },
+    { "Distant 808",     "808",    "Dark, deep, far away: almost pure sub",                      1, 0, 0, 0.10f, 0.0f,  300, 5.0f, 14, 20, 150, 0.15f,150, 5.0f, 0.0f, 3,  -60,  2, 0.0f, 1,  300, 0.0f, 0,  300, 0.0f, 1, 0,  0,   0,   0,   0, 0,  300, 0.30f, 0.2f, 2, 90, 1.39f },
+    // ---- SUB: held sine-based subs (never fade while the key is down)
+    { "Sine Sub",        "SUB",    "Pure sine sub, held, clean release",                         2, 0, 0, 0.00f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 1.0f, 3,  -60,  0, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,   80, 0.30f, 0.0f, 0, 0, 0.11f },
+    { "Warm Sub",        "SUB",    "Sine with second and third harmonic support",                2, 0, 0, 0.50f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 1.0f, 3,  -60,  4, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  100, 0.30f, 0.2f, 0, 0, -0.11f },
+    { "Fat Sub",         "SUB",    "Thick sub: strong low harmonics, gentle asymmetric drive",   2, 0, 0, 1.00f, 0.0f,  120, 0.0f, 6,  0,  80,  0.10f,100, 1.5f, 0.9f, 3,  -60,  8, 0.2f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  100, 0.30f, 0.3f, 0, 0, -0.49f },
+    { "Deep Pulse Sub",  "SUB",    "Square sub under a low filter; fundamental locked",          2, 4, 0, 0.00f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 1.0f, 3,  -60,  0, 0.0f, 1,  260, 0.1f, 0,  300, 0.3f, 1, 0,  0,   0,   0,   0, 0,   90, 0.30f, 0.2f, 0, 0, -0.30f },
+    { "Rounded Tri Sub", "SUB",    "Triangle sub, free-running phase, slight drift",             2, 1, 0, 0.50f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 1.0f, 3,  -60,  2, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0.15f,1,0,  100, 0.30f, 0.2f, 0, 0, 0.01f },
+    { "Legato Sub",      "SUB",    "Sine sub for sliding lines: overlap to glide",               2, 0, 0, 0.20f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 1.0f, 3,  -60,  2, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 1,  120, 0.30f, 0.2f, 2, 90, 0.09f },
+    { "Octave Sub",      "SUB",    "Sine plus a phase-locked octave below",                      2, 0, 0, 0.30f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 1.0f, 3,  -60,  2, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0.6f,0,   0, 0,  100, 0.30f, 0.2f, 0, 0, -1.33f },
+    { "Pluck Sub",       "SUB",    "Sub with a bright attack that settles to a held tone",       2, 0, 0, 0.50f, 0.5f,   90, 0.0f, 6,  0,  80,  0.30f, 90, 0.6f, 0.6f, 1,  -60,  4, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  100, 0.40f, 0.4f, 0, 0, 1.71f },
+    { "Reese Sub",       "SUB",    "Detuned saw layer over a locked, beat-free sub",             2, 2, 0, 0.30f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 1.0f, 4,  -60,  6, 0.0f, 2,  700, 0.1f, 0,  300, 0.4f, 1, 14, 1.0f,0,   0.3f,1, 0,  150, 0.30f, 0.3f, 0, 0, -2.93f },
+    // ---- ANALOG: analog-inspired mono basses (not an emulation of any instrument)
+    { "Warm Saw",        "ANALOG", "Warm ladder-filtered saw, drifting, free-running",           2, 2, 0, 0.50f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 0.8f, 1,  -60,  6, 0.0f, 2,  900, 0.25f,20, 300, 0.5f, 0, 0,  0,   0,   0.2f,1, 0,  110, 0.50f, 0.4f, 0, 0, 0.61f },
+    { "Hollow Pulse",    "ANALOG", "30 % pulse, hollow and round",                              2, 4, 0, 0.50f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 0.9f, 1,  -60,  4, 0.0f, 1, 1400, 0.1f, 12, 250, 0.5f, 0, 0,  0,   0,   0.2f,1, 0,  110, 0.50f, 0.4f, 0, 0, -1.54f },
+    { "Ladder Growl",    "ANALOG", "Resonant ladder sweep with drive: a growling mono bass",    2, 2, 0, 0.70f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 0.85f,1,  -60, 12, 0.0f, 2,  400, 0.6f, 36, 220, 0.5f, 0, 0,  0,   0,   0.1f,1, 0,  120, 0.50f, 0.5f, 0, 0, 0.45f },
+    { "Filtered Tri",    "ANALOG", "Soft triangle under a gentle low-pass",                     2, 1, 0, 0.50f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 1.0f, 2,  -60,  2, 0.0f, 1, 1200, 0.0f, 0,  300, 0.4f, 0, 0,  0,   0,   0.1f,1, 0,  110, 0.40f, 0.2f, 0, 0, 0.02f },
+    { "Detuned Saw",     "ANALOG", "Two saws' worth of motion, one clean fundamental",          2, 2, 0, 0.50f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 0.9f, 1,  -60,  6, 0.0f, 2, 1100, 0.2f, 18, 300, 0.5f, 1, 9,  0.7f,0,   0.25f,1,0,  120, 0.50f, 0.4f, 0, 0, -3.44f },
+    { "Elastic Pluck",   "ANALOG", "Snappy filter pluck that decays to a soft hold",            2, 2, 0, 0.60f, 0.0f,  120, 0.0f, 6,  0,  80,  0.20f, 80, 0.45f,0.35f,0,  -60,  6, 0.0f, 2,  250, 0.45f,48, 160, 0.5f, 0, 0,  0,   0,   0.1f,0, 0,   90, 0.55f, 0.5f, 0, 0, 3.84f },
+    { "Acid Line",       "ANALOG", "Squelchy resonant saw line with constant glide",            2, 2, 0, 0.60f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 0.6f, 0.5f, 0,  -60, 10, 0.0f, 2,  300, 0.8f, 42, 180, 0.5f, 0, 0,  0,   0,   0.05f,1,0,   80, 0.50f, 0.6f, 8, 60, 2.23f },
+    { "Square Mono",     "ANALOG", "Woody square through a light ladder",                       2, 3, 0, 0.50f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 0.9f, 1,  -60,  4, 0.0f, 2,  800, 0.15f,20, 250, 0.5f, 0, 0,  0,   0,   0.15f,1,0,  110, 0.50f, 0.4f, 0, 0, 1.21f },
+    { "Brass Mono",      "ANALOG", "Slow-opening brassy saw with a swell",                      2, 2, 0, 0.80f, 0.2f,  300, 0.0f, 6,  0,  80,  0.00f,120, 1.2f, 0.85f,12, -60,  8, 0.0f, 1,  600, 0.1f, 30, 400, 0.5f, 0, 0,  0,   0,   0.2f,1, 0,  140, 0.50f, 0.4f, 0, 0, -3.20f },
+    { "Round Ladder",    "ANALOG", "Triangle-to-saw blend, round resonant ladder",              2, 1, 0, 0.90f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 0.9f, 1,  -60,  4, 0.0f, 2,  700, 0.3f, 14, 300, 0.5f, 0, 0,  0,   0,   0.25f,1,0,  120, 0.45f, 0.3f, 0, 0, 2.68f },
+    { "Bite Saw",        "ANALOG", "Bright band-passed saw over an untouched fundamental",      2, 2, 0, 1.00f, 0.0f,  120, 0.0f, 6,  0,  80,  0.00f,120, 1.0f, 0.9f, 1,  -60,  8, 0.0f, 3,  900, 0.3f, 12, 200, 0.5f, 1, 0,  0,   0,   0.1f,1, 0,  110, 0.50f, 0.5f, 0, 0, -1.77f },
+    { "Stab Bass",       "ANALOG", "Narrow pulse stab: short, percussive, resonant",            2, 4, 0, 0.90f, 0.0f,  120, 0.0f, 6,  0,  80,  0.20f, 60, 0.25f,0.25f,0,  -60,  6, 0.0f, 2,  500, 0.35f,40,  90, 0.5f, 0, 0,  0,   0,   0,   0, 0,   80, 0.55f, 0.5f, 0, 0, 0.25f },
+    // ---- DIGITAL: original procedural spectral frames (no sampled or proprietary material)
+    { "Hollow Digital",  "DIGITAL","Hollow odd-harmonic digital bass with a bright attack",     3, 0, 0, 0.00f, 0.0f,   40, 0.0f, 6,  0,  80,  0.10f,120, 1.5f, 0.7f, 0,  -60,  2, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0.25f,110,0.50f, 0.4f, 0, 0, -0.55f },
+    { "Wood Keys",       "DIGITAL","Woody knock attack into a round body",                      3, 0, 1, 0.00f, 0.0f,   50, 0.0f, 6,  0,  80,  0.20f,120, 1.8f, 0.3f, 0,  -30,  2, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0.3f, 140,0.50f, 0.4f, 0, 0, 0.96f },
+    { "Nasal Lead Bass", "DIGITAL","Formant-rich nasal bass that cuts through",                 3, 0, 2, 0.30f, 0.0f,   40, 0.0f, 6,  0,  80,  0.00f,120, 1.5f, 0.8f, 0,  -60,  4, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0.2f, 110,0.50f, 0.4f, 0, 0, 0.07f },
+    { "Glass Octave",    "DIGITAL","Glossy octave-rich tone with a slow detuned shimmer",       3, 0, 3, 0.50f, 0.0f,   40, 0.0f, 6,  0,  80,  0.00f,120, 2.0f, 0.75f,0,  -60,  2, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 4,  0.3f,0,   0,   0, 0.1f, 160,0.50f, 0.3f, 0, 0, -3.26f },
+    { "Keyboard Sub",    "DIGITAL","Bright key attack that rounds into a sub",                  3, 0, 4, 0.00f, 0.0f,   40, 0.0f, 6,  0,  80,  0.10f,120, 2.0f, 0.5f, 0,  -60,  2, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,    120,0.50f, 0.3f, 0, 0, -0.03f },
+    { "Workstation Pick","DIGITAL","Picked digital bass: contact click, quick settle",          3, 0, 1, 0.20f, 0.0f,   25, 0.0f, 6,  0,  80,  0.20f, 90, 1.0f, 0.4f, 0,  -22,  4, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0.4f, 100,0.55f, 0.5f, 0, 0, 1.53f },
+    { "Lo-Fi Digital",   "DIGITAL","Narrow-bandwidth hollow tone, darker up the keys",          3, 0, 0, 0.60f, 0.0f,   40, 0.0f, 6,  0,  80,  0.00f,120, 1.5f, 0.8f, 0,  -60,  2, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0.8f, 110,0.50f, 0.3f, 0, 0, -0.59f },
+    { "Bright Keys Bass","DIGITAL","Keys family held on a brighter frame",                      3, 0, 4, 1.00f, 0.0f,   80, 0.0f, 6,  0,  80,  0.00f,120, 1.5f, 0.8f, 0,  -60,  3, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0.15f,110,0.50f, 0.4f, 0, 0, -0.35f },
+    { "Digital Slap",    "DIGITAL","Fast nasal attack, contact snap, short body",               3, 0, 2, 0.50f, 0.0f,   20, 0.0f, 6,  0,  80,  0.40f, 70, 0.7f, 0.35f,0,  -18,  6, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0.2f,  90,0.60f, 0.5f, 0, 0, 3.06f },
+    { "Soft Digital",    "DIGITAL","Round keys tone through a soft low-pass",                   3, 0, 4, 0.20f, 0.0f,   60, 0.0f, 6,  0,  80,  0.00f,120, 1.5f, 0.8f, 1,  -60,  0, 0.0f, 1, 1500, 0.0f, 0,  300, 0.4f, 0, 0,  0,   0,   0,   0, 0.5f, 130,0.45f, 0.3f, 0, 0, 0.13f },
+};
+
+// ---- SCME (X 0.2 MODAL presets, values as shipped in db0549b; the trim is Output, as in 0.2, re-measured)
+struct ScmeSpec
+{
+    const char* name; const char* desc;
+    int modes; float pluck, pickup, attackTilt, bodyTilt, transientMs, inharm, t60, t60Min, damping, dampCurve, oddEven, drive, cutoff, releaseMs, velBright;
+    int flags; float glideMs; float out;
+};
+inline const ScmeSpec kScmeSpecs[] = {
+    { "Modal Finger",  "Finger-plucked modal string: soft attack, round body",       24, 0.22f, 0.16f, 12,  7, 40, 0.0f,     3.0f, 0.25f, 0.25f, 1.2f, 0, 4,  6000, 160, 0.5f, 0, 0, -8.68f },
+    { "Steel Pick",    "Bridge pick, stiff string, driven attack",                   32, 0.08f, 0.08f, 16,  9, 20, 0.00025f, 2.5f, 0.08f, 0.5f,  1.2f, 0, 10, 9000, 120, 0.5f, 0, 0, -7.87f },
+    { "Thumb Pop",     "Percussive bright strike, quick decay to a dark body",       28, 0.12f, 0.10f, 18,  4, 10, 0.0f,     1.8f, 0.06f, 0.8f,  1.0f, 0, 14, 11000, 90, 0.8f, 0, 0, -4.26f },
+    { "Fretless Line", "Legato glide, long hollow ring",                             24, 0.30f, 0.20f,  9,  6, 80, 0.0f,     6.0f, 0.3f,  0.12f, 1.5f, 4, 3,  5000, 220, 0.5f, 2, 110, -6.05f },
+    { "Muted Dub",     "Palm-muted, deep and short",                                 20, 0.22f, 0.18f,  8,  2, 20, 0.0f,     0.9f, 0.05f, 0.5f,  1.0f, 0, 6,  1800,  80, 0.5f, 0, 0, -3.79f },
+    { "Iron Strings",  "Polyphonic stretched-string body",                           24, 0.18f, 0.12f, 15,  8, 40, 0.0004f,  4.0f, 0.2f,  0.3f,  1.4f, 0, 2,  12000, 300, 0.5f, 1, 0, -9.66f },
 };
 } // namespace presetdata
 
@@ -109,6 +190,56 @@ inline std::vector<FactoryPreset> makeFactoryPresets()
         if (p.glideAlways) p.legato = true;
         v.levelDb = s.out;   // the measured trim lives in the preset's Level: the user's Output knob starts at 0 dB on every preset
         out.push_back ({ s.name, s.cat, s.desc, p });
+    }
+    for (const auto& s : kSynthSpecs)
+    {
+        Patch p;
+        p.generator = (Generator) s.gen;
+        auto& y = p.sy; auto& v = p.vt;
+        y.wave = (SynthWave) s.wave; y.table = (DigitalTable) s.table; y.shape = s.shape; y.shapeEnv = s.shapeEnv; y.toneMs = s.toneMs;
+        y.dropSemis = s.drop; y.dropMs = s.dropMs; y.tailCents = s.tail; y.tailMs = s.tailMs; y.punch = s.punch; y.punchMs = s.punchMs;
+        y.decayS = s.decayS; y.sustain = s.hold; y.attackMs = s.attackMs; y.clickDb = s.clickDb; y.asym = s.asym;
+        y.filter = (SynthFilter) s.filter; y.cutoffHz = s.cutoff; y.reso = s.reso; y.fenvSemis = s.fenv; y.fdecayMs = s.fdecayMs; y.keyTrack = s.key;
+        y.subLock = s.lock != 0; y.detuneCents = s.detune; y.layer = s.layer; y.sub = s.sub; y.drift = s.drift;
+        y.phase = s.ph ? PhasePolicy::free : PhasePolicy::reset; y.color = s.color;
+        v.driveDb = s.drive; v.releaseMs = s.releaseMs; v.dynamics = s.dynamics; v.velTone = s.velTone; v.levelDb = s.out;
+        p.poly = (s.flags & kPoly) != 0; p.polyVoices = p.poly ? 6 : 4;
+        p.legato = (s.flags & kLegato) != 0; p.oneShot = (s.flags & kOneShot) != 0;
+        p.glideAlways = (s.flags & kGlideAlways) != 0; p.glideMs = s.glideMs;
+        if (p.glideAlways) p.legato = true;
+        // macro conventions (0 offset at the preset's macro position: WEIGHT 50 %, BITE 30 %, MOTION 0 %)
+        if (p.generator == Generator::resonant)
+        {   // WEIGHT: body length; BITE: drive + growl; MOTION: deeper pitch drop
+            p.macros[0] = {{ { Target::syDecay, -0.4f, 0.4f } }};
+            p.macros[1] = {{ { Target::driveDb, -4.5f, 10.5f }, { Target::syShape, -0.15f, 0.35f } }};
+            p.macros[2] = {{ { Target::syDrop, 0.0f, 7.0f } }};
+        }
+        else
+        {   // WEIGHT: filter cutoff (darker <-> brighter); BITE: drive + resonance; MOTION: spectral shape
+            p.macros[0] = {{ { Target::syCutoff, -12.0f, 12.0f } }};
+            p.macros[1] = {{ { Target::driveDb, -4.5f, 10.5f }, { Target::syReso, -0.06f, 0.14f } }};
+            p.macros[2] = {{ { Target::syShape, 0.0f, p.generator == Generator::digital ? 0.6f : 0.4f } }};
+        }
+        out.push_back ({ s.name, s.cat, s.desc, p });
+    }
+    for (const auto& s : kScmeSpecs)
+    {
+        Patch p;
+        p.engine = EngineKind::scme;
+        p.legato = false; p.glideMs = 0;
+        // X 0.2 SCME macro convention: WEIGHT body tilt, BITE attack tilt + drive, MOTION ring + pluck
+        p.macros[0] = {{ { Target::scBodyTilt, -5, 5 } }};
+        p.macros[1] = {{ { Target::scAttackTilt, -3, 7 }, { Target::scDriveDb, -3, 7 } }};
+        p.macros[2] = {{ { Target::scDecayScale, 0, 1.0f }, { Target::scPluck, 0, 0.12f } }};
+        auto& c = p.sc;
+        c.modes = s.modes; c.pluck = s.pluck; c.pickup = s.pickup; c.attackTiltDb = s.attackTilt; c.bodyTiltDb = s.bodyTilt;
+        c.transientMs = s.transientMs; c.inharmonicity = s.inharm; c.t60Base = s.t60; c.t60Min = s.t60Min; c.damping = s.damping;
+        c.dampingCurve = s.dampCurve; c.oddEvenDb = s.oddEven; c.driveDb = s.drive; c.cutoffHz = s.cutoff; c.releaseMs = s.releaseMs;
+        c.velBright = s.velBright;
+        p.outputDb = s.out;   // as in X 0.2: SCME's Modal Level sits before its saturator, so the measured trim is the (post) Output
+        p.poly = (s.flags & kPoly) != 0; p.polyVoices = p.poly ? 6 : 4;
+        p.legato = (s.flags & kLegato) != 0; p.glideMs = s.glideMs;
+        out.push_back ({ s.name, "MODAL", s.desc, p });
     }
     return out;
 }

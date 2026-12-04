@@ -208,13 +208,26 @@ void XAudioProcessor::setStateInformation (const void* data, int size)
 
 void XAudioProcessor::applyStateTree (juce::ValueTree tree)
 {
-    // States older than version 3 were written by the removed VA/SCME engines: their parameters and macro target
-    // numbers mean something else. They are not reinterpreted; the instrument loads its first factory preset instead.
-    if ((int) tree.getProperty ("stateVersion", 1) < xp::kStateVersion)
+    // States older than version 3 were written by the 0.1/0.2 engines (VA + SCME with other parameter IDs and macro target
+    // numbers). They are not reinterpreted; the instrument loads its startup preset instead (policy unchanged since 0.3.0).
+    const int version = (int) tree.getProperty ("stateVersion", 1);
+    if (version < 3)
     {
         applyPreset (xe::presetIndex (presets, xe::kStartupPreset));
         return;
     }
+    // Version 3 (0.3.x) -> 4: the appended IDs are absent. JUCE's replaceState() would leave an absent parameter at its
+    // CURRENT value (e.g. an 808 source from the preset loaded before), so every missing parameter is written with its
+    // default here: a 0.3.x project opens on VANTA / String with exactly its 0.3.x sound. The same rule makes any
+    // incomplete state deterministic. Macro target numbers are append-only, so v3 macro maps keep their meaning.
+    for (const auto& sp : xp::specs())
+        if (! tree.getChildWithProperty ("id", juce::String (sp.sid)).isValid())
+        {
+            juce::ValueTree child ("PARAM");
+            child.setProperty ("id", juce::String (sp.sid), nullptr);
+            child.setProperty ("value", sp.def, nullptr);
+            tree.appendChild (child, nullptr);
+        }
     const auto macros = macrosFromTree (tree.getChildWithName ("MACROS"));
     currentProgram = juce::jlimit (-1, (int) presets.size() - 1, (int) tree.getProperty ("program", 0));
     tree.removeChild (tree.getChildWithName ("MACROS"), nullptr);

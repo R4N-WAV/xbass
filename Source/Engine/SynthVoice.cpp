@@ -15,7 +15,7 @@ constexpr double kDriftNorm = 18.0;
 void SynthVoice::prepare (double sampleRate, uint32_t s) noexcept
 {
     fs = sampleRate > 0.0 && std::isfinite (sampleRate) ? sampleRate : 48000.0;
-    seed = s;
+    seed = s; strikeCount = 0; age = 0;
     (void) WaveBank::get(); (void) DriveTable::get(); (void) lnK();   // build the shared tables here, never in render()
     hardReset();
 }

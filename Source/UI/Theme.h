@@ -57,7 +57,16 @@ namespace L
     }
 
     // category chips, in the order they are printed on the faceplate
-    inline juce::StringArray chipNames() { return { "ALL", "FINGER", "PICK", "SLAP", "FRETLESS", "MUTED", "DRIVEN", "POLY", "SYNTH" }; }
+    inline juce::StringArray chipNames() { return { "ALL", "808", "SUB", "ANALOG", "DIGITAL", "FINGER", "PICK", "SYNTH", "MODAL" }; }
+    // 0.4.0: nine chips (fixed by the artwork), synth-bass first. String categories share chips; the list shows each preset's own category.
+    inline bool chipMatches (const juce::String& chip, const juce::String& category)
+    {
+        if (chip == "ALL" || chip == category) return true;
+        if (chip == "FINGER") return category == "FRETLESS" || category == "MUTED";
+        if (chip == "PICK") return category == "SLAP" || category == "DRIVEN";
+        if (chip == "SYNTH") return category == "POLY";
+        return false;
+    }
 }
 
 namespace skin

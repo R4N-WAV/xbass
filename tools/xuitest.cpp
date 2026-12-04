@@ -165,11 +165,74 @@ static int stateTest()
     d.setStateInformation (junk, (int) sizeof (junk));
     check (d.currentPresetName() == "Foundation", "garbage state ignored safely (instance keeps its default preset)");
 
-    // ---- VANTA (state version 3)
+    // ---- VANTA (state version 3); 0.4.0: SCME restored as a selectable engine (new ID x_engine; the 0.2 g_engine and the VA
+    // parameters stay removed). Expectation changed in 0.4.0 because the 0.4.0 specification restores SCME.
     XAudioProcessor fresh;
     check (fresh.currentPresetName() == "Foundation", "a new instance starts on the first VANTA preset (Foundation)");
-    check (fresh.state.getParameter ("g_engine") == nullptr && fresh.state.getParameter ("sc_pluck") == nullptr
-               && fresh.state.getParameter ("f_cutoff") == nullptr, "no engine selector and no VA/SCME parameters exist");
+    check (fresh.state.getParameter ("g_engine") == nullptr && fresh.state.getParameter ("f_cutoff") == nullptr
+               && fresh.state.getParameter ("x_engine") != nullptr && fresh.state.getParameter ("sc_pluck") != nullptr
+               && fresh.state.getParameter ("vt_gen") != nullptr, "engine selector is x_engine (VANTA|SCME); no VA parameters; SCME parameters restored");
+    check (fresh.getParameters().size() == xp::numParams && xp::numParams == 85, "85 parameters (31 of 0.3.1 + 54 appended)");
+
+    // ---- 0.4.0: state version 3 -> 4 migration. A 0.3.x project has none of the appended IDs; it must open on VANTA / String
+    // with its 0.3.x sound even if the instance was on an 808 or SCME preset before (replaceState keeps absent parameters).
+    {
+        auto v3xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+        v3xml->setAttribute ("stateVersion", 3);
+        for (int i = v3xml->getNumChildElements(); --i >= 0;)
+            if (auto* c = v3xml->getChildElement (i); c->hasTagName ("PARAM"))
+            {
+                bool appended = true;
+                for (const auto& sp : xp::specs()) if (c->getStringAttribute ("id") == sp.sid) appended = sp.id >= xp::kFirstV4Param;
+                if (appended) v3xml->removeChildElement (c, true);
+            }
+        juce::MemoryBlock v3; juce::AudioProcessor::copyXmlToBinary (*v3xml, v3);
+        for (const char* before : { "Clean 808", "Modal Finger", "Warm Saw" })
+        {
+            XAudioProcessor m;
+            m.prepareToPlay (48000.0, 256);
+            m.loadFactoryPreset (xe::presetIndex (m.factoryPresets(), before));
+            m.setStateInformation (v3.getData(), (int) v3.getSize());
+            const bool vanta = m.state.getRawParameterValue ("x_engine")->load() < 0.5f && m.state.getRawParameterValue ("vt_gen")->load() < 0.5f;
+            m.prepareToPlay (48000.0, 256); b.prepareToPlay (48000.0, 256);
+            check (vanta && render (m) == render (b) && std::abs (m.state.getParameter ("vt_pickup")->getValue() - 0.37f) < 1e-4f,
+                   (juce::String ("v3 state loaded over '") + before + "' -> VANTA / String, same values, bit-identical to the v4 restore").toRawUTF8());
+        }
+    }
+    // ---- 0.4.0: engine / generator presets restore, and presets never touch the globals or power
+    for (const char* name : { "Clean 808", "Warm Saw", "Hollow Digital", "Modal Finger", "Sine Sub" })
+    {
+        XAudioProcessor s1; s1.prepareToPlay (48000.0, 256);
+        auto* tune = s1.state.getParameter ("g_tune"); tune->setValueNotifyingHost (tune->convertTo0to1 (436.0f));
+        auto* oct = s1.state.getParameter ("g_octave"); oct->setValueNotifyingHost (oct->convertTo0to1 (0.0f));
+        s1.loadFactoryPreset (xe::presetIndex (s1.factoryPresets(), name));
+        s1.state.getParameter ("m_bite")->setValueNotifyingHost (0.66f);
+        juce::MemoryBlock st; s1.getStateInformation (st);
+        XAudioProcessor s2; s2.prepareToPlay (48000.0, 256);
+        s2.loadFactoryPreset (xe::presetIndex (s2.factoryPresets(), "Foundation"));
+        s2.setStateInformation (st.getData(), (int) st.getSize());
+        bool eq = true;
+        for (auto* prm : s1.getParameters())
+            if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (prm))
+                eq = eq && std::abs (r->getValue() - s2.state.getParameter (r->getParameterID())->getValue()) < 1e-6f;
+        s1.prepareToPlay (48000.0, 256); s2.prepareToPlay (48000.0, 256);
+        const auto r1 = render (s1), r2 = render (s2);
+        float pk = 0; for (float x : r1) pk = std::max (pk, std::abs (x));
+        check (eq && r1 == r2 && pk > 0.01f && std::abs (tune->convertFrom0to1 (tune->getValue()) - 436.0f) < 0.01f
+                   && std::lround (oct->convertFrom0to1 (oct->getValue())) == 0,
+               (juce::String ("'") + name + "': state round trip (all parameters, bit-identical audio); preset kept Tune 436 Hz / Octave 0").toRawUTF8());
+    }
+    {   // every factory preset loads through the processor and sounds
+        XAudioProcessor all; all.prepareToPlay (48000.0, 256);
+        int silent = 0; juce::String which;
+        for (int i = 0; i < (int) all.factoryPresets().size(); ++i)
+        {
+            all.loadFactoryPreset (i); all.prepareToPlay (48000.0, 256);
+            const auto r = render (all); float pk = 0; for (float x : r) pk = std::max (pk, std::abs (x));
+            if (! (pk > 0.003f && pk < 0.99f)) { ++silent; which += juce::String (all.factoryPresets()[(size_t) i].name) + " "; }
+        }
+        check (silent == 0 && all.factoryPresets().size() == 100, ("all 100 factory presets load and play within bounds " + which).toRawUTF8());
+    }
 
     // ---- 0.3.1: global tuning/octave, octave transpose without stuck notes, no quality parameter
     {
@@ -225,7 +288,9 @@ static int stateTest()
         pr.setStateInformation (off.getData(), (int) off.getSize());
         check (! pr.isPowered(), "power state is saved with the project");
         pr.loadFactoryPreset (3);
-        check (! pr.isPowered(), "loading a preset never switches X back on");
+        pr.loadFactoryPreset (xe::presetIndex (pr.factoryPresets(), "Clean 808"));
+        pr.loadFactoryPreset (xe::presetIndex (pr.factoryPresets(), "Modal Finger"));
+        check (! pr.isPowered(), "loading a preset (string, 808, SCME) never switches X back on");
         pr.setPowered (true);
         check (peakOf (pr) > 0.01f, "power on again: X plays");
     }

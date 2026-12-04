@@ -71,7 +71,7 @@ void PresetBrowser::applyFilter()
     const auto q = search.getText().trim();
     shown.clear();
     for (const auto& e : all)
-        if ((category == "ALL" || e.category == category) && (q.isEmpty() || e.name.containsIgnoreCase (q)))
+        if (L::chipMatches (category, e.category) && (q.isEmpty() || e.name.containsIgnoreCase (q)))
             shown.push_back (e);
     list.updateContent();
     syncSelection();

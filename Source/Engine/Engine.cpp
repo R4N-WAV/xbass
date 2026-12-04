@@ -15,7 +15,7 @@ void Engine::prepare (double hostSampleRate) noexcept
     dcx = dcy = 0.0f;
     outSm.setTime (0.02f, hostFs);
     outSm.reset (dbToGain (p.outputDb));
-    stackSize = 0; keyDown.fill (false); sustainDown = false; monoIndex = -1; lastPolyNote = -1;
+    stackSize = 0; keyDown.fill (false); sustainDown = false; monoIndex = -1; lastPolyNote = -1; ageCounter = 0;
     samplePos = 0; lastOnSample = std::numeric_limits<int64_t>::min() / 2; lastVelIn = -1.0f; sameVelStreak = 0;
     pool = poolFor (p);
     updateEffective();

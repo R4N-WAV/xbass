@@ -169,7 +169,7 @@ private:
             r.removeFromTop (8);
             g.setColour (col::legend); g.fillRect (r.removeFromTop (2.0f)); r.removeFromTop (16);
             g.setColour (col::legend); g.setFont (assets.font (14.0f, false));
-            g.drawFittedText (about::overview(), r.removeFromTop (100).toNearestInt(), juce::Justification::topLeft, 8, 1.0f);
+            g.drawFittedText (about::overview(), r.removeFromTop (124).toNearestInt(), juce::Justification::topLeft, 8, 1.0f);
             r.removeFromTop (14);
             drawLabel (g, assets, "SPECIFICATIONS", r.removeFromTop (18), col::legend, 11.0f);
             g.setColour (col::legendSoft); g.fillRect (r.removeFromTop (1.0f)); r.removeFromTop (8);
@@ -273,6 +273,10 @@ private:
                 detail->onClose = [safe = juce::Component::SafePointer<Face> (this)]
                 {
                     juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->openSection (-1); });
+                };
+                detail->onSourceChanged = [safe = juce::Component::SafePointer<Face> (this), s]   // page follows the selected source
+                {
+                    juce::MessageManager::callAsync ([safe, s] { if (safe != nullptr && safe->activeSection == s) safe->openSection (s); });
                 };
                 addAndMakeVisible (*detail);
                 detail->setBounds (L::detail);

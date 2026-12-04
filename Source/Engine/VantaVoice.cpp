@@ -21,6 +21,7 @@ void VantaVoice::prepare (double sampleRate, uint32_t s) noexcept
 {
     fs = sampleRate > 0.0 && std::isfinite (sampleRate) ? sampleRate : 48000.0;
     seed = s;
+    strikeCount = 0;   // 0.4.0 fix: the strike-seeded contact noise restarts at prepare(), so every bounce after prepareToPlay is identical
     hardReset();
 }
 

@@ -241,6 +241,10 @@ inline Frame makeFrame (Family fam, int f)
             default: break;
         }
     }
+    // DIGITAL families: Schroeder-type phase offsets -pi k (k - 1) / 32 lower the crest factor of the attack frames (same offset
+    // in every frame of a family, so frame crossfades never cancel). Analog families keep their textbook phases.
+    if ((int) fam >= (int) Family::hollow)
+        for (int k = 2; k <= kFrameHarm; ++k) F.ph[(size_t) k] = (float) std::remainder ((double) F.ph[(size_t) k] - kPi * k * (k - 1) / 32.0, kTwoPi);
     // bound the residual norm (6.2): RMS of the residual at most 2x the fundamental's
     double n2 = 0; for (int k = 2; k <= kFrameHarm; ++k) n2 += (double) F.a[(size_t) k] * F.a[(size_t) k];
     if (n2 > 4.0) { const float s = (float) (2.0 / std::sqrt (n2)); for (auto& v : F.a) v *= s; }

@@ -13,8 +13,8 @@
 #include <cstring>
 #include <chrono>
 
-// 0 = VANTA string (the only generator in 0.3.1); later versions report engine*10 + generator.
-static int generatorTag (const xe::Patch&) { return 0; }
+// engine * 10 + generator: 0 = VANTA string (the only source in 0.3.1), 1/2/3 = 808/SUSTAIN/DIGITAL, 10 = SCME
+static int generatorTag (const xe::Patch& p) { return p.engine == xe::EngineKind::scme ? 10 : (int) p.generator; }
 
 namespace fs = std::filesystem;
 using namespace xe;
@@ -108,9 +108,10 @@ static int level()
     std::string table = "{ ";
     for (size_t i = 0; i < all.size(); ++i)
     {
-        Patch p = all[i].patch; p.outputDb = 0.0f; p.vt.levelDb = 0.0f;   // measure untrimmed
+        Patch p = all[i].patch; p.outputDb = 0.0f; p.vt.levelDb = 0.0f; p.sc.levelDb = 0.0f;   // measure untrimmed
         const auto s = xt::renderPhrase (p, riff(), 48000, kRiffSeconds);
-        const double st = shortTermMaxDb (s), trim = target - st;
+        // loudness trim, capped so the riff peak stays <= -3 dBFS (spec 12: bright, resonant presets are not pushed into the ceiling)
+        const double st = shortTermMaxDb (s), trim = std::min (target - st, -3.0 - peakDb (s.l));
         std::printf ("  %-16s %6.2f dBFS -> %+.2f dB (peak after trim %.2f dBFS)\n", all[i].name.c_str(), st, trim, peakDb (s.l) + trim);
         std::ostringstream o; o << std::fixed << std::setprecision (2) << trim << "f";
         table += o.str() + (i + 1 < all.size() ? ", " : " }");

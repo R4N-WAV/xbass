@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(X VERSION 0.3.1 LANGUAGES C CXX)
+project(X VERSION 0.4.0 LANGUAGES C CXX)
 
 # Windows: link the C/C++ runtime statically (/MT). A plugin must not depend on the host's MSVCP140/VCRUNTIME140:
 # a host (or the PC) with an older runtime than our compiler makes X fail to load or crash during the host's scan.
@@ -54,7 +54,7 @@ if(X_BUILD_TOOLS)
         endif()
     endforeach()
     if(X_SANITIZE AND NOT MSVC)
-        foreach(t xengine xrender xtests xbench xsynth_tests)
+        foreach(t xengine xrender xtests xbench xsynth_tests xcallback)
             target_compile_options(${t} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
             target_link_options(${t} PRIVATE -fsanitize=address,undefined)
         endforeach()

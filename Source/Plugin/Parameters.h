@@ -6,7 +6,10 @@
 
 namespace xp
 {
-constexpr int kStateVersion = 3;   // 3: VANTA. States < 3 belong to the removed VA/SCME engines and are not loaded.
+// 3: VANTA (0.3.x). 4: VANTA generators + restored SCME (0.4.0): IDs appended, v3 states migrate (STRING, VANTA, defaults
+// for every appended ID). States < 3 belong to the 0.1/0.2 engines and load the startup preset (unchanged policy).
+constexpr int kStateVersion = 4;
+constexpr int kFirstV4Param = 31;   // Id index of the first parameter appended in state version 4
 
 enum Id : int
 {
@@ -18,6 +21,13 @@ enum Id : int
     vtPluck, vtContact, vtStrike, vtDynamics, vtVelTone, vtNoise,
     vtPickup, vtPickupWidth, vtPickupTone,
     vtDrive, vtRelease, vtLevel,
+    // ---- state version 4 (0.4.0), appended: engine, VANTA generator, synth source
+    xEngine, vtGen, syWave, syTable, syShape, syShapeEnv, syToneTime, syDrop, syDropTime, syTail, syTailTime,
+    syPunch, syPunchTime, syDecay, sySustain, syAttack, syClick, syAsym,
+    syFilter, syCutoff, syReso, syFEnv, syFDecay, syKey, syLock, syDetune, syLayer, sySub, syDrift, syPhase, syColor,
+    // SCME (restored; string IDs as in X 0.2)
+    scModes, scInharm, scT60, scT60Min, scDamp, scDampCurve, scPluck, scPickup, scVelCurve, scVelBright,
+    scAttackTilt, scBodyTilt, scOddEven, scTransient, scSat, scDrive, scFType, scCutoff, scRes, scKey, scAttack, scRelease, scLevel,
     numParams
 };
 
@@ -33,6 +43,7 @@ struct Spec
 
 const std::array<Spec, numParams>& specs();
 inline bool isGlobal (Id id) noexcept { return id == gTune || id == gOctave; }   // presets never change these
+static_assert (xEngine == kFirstV4Param, "parameter IDs are append-only");
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
 // Plain values <-> patch. read() runs on the audio thread: array lookups only, no allocation.
