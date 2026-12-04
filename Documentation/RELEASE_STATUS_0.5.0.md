@@ -16,7 +16,7 @@ knob follows the engine, the host tail is derived from the patch, version 0.5.0,
 | Phone Growl 808 phone share ≥ −20 dB at 0.10 and 0.35 s | **fails** (−18.74 / −27.07) | `drive/drive.csv` |
 | preset macro audit (≤ 1 dB fundamental loss) | **58 / 100 fail**; 3 hit the ceiling | `presets/macro_audit.csv` |
 | xtests / xsynth_tests / xlab_tests (Release) | 47/47, 32/32, 15/15 | — |
-| ASan/UBSan (tools) | see `asan_ubsan.txt` | `audio_tests/v0.5.0/asan_ubsan.txt` |
+| ASan/UBSan (tools) | 47/47, 32/32, 15/15; golden 0.4.0 100/100 bit-identical under sanitizers | `audio_tests/v0.5.0/asan_ubsan.txt` |
 | xuitest state (Linux, Release) | 30/30 | `xuitest_state.txt` |
 | editor soak (Linux) | pass (40 cycles × 6 pages, 17 601 blocks) | `xuitest_soak.txt` |
 | container callback cost | informational only | `cost_container.csv` |
