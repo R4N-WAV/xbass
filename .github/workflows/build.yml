@@ -123,6 +123,8 @@ jobs:
           ./build/xrender --sensing | tee audio_tests_ci/sensing.txt
           ./build/xrender --level | tee audio_tests_ci/level.txt
           ./build/xrender --character | tee audio_tests_ci/character.txt
+          ./build/xrender --alias | tee audio_tests_ci/alias.md
+          ./build/xrender --listen audio_tests_ci/listening
       - uses: actions/upload-artifact@v4
         with:
           name: X-render-pack-${{ env.X_VERSION }}

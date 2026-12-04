@@ -1,0 +1,7 @@
+Blind A/B key (do not open before listening). Level-matched to -16 dBFS short-term max on the riff.
+pair1: A = Clean 808, B = Phone Growl 808
+pair2: A = Sine Sub, B = Warm Saw
+pair3: A = Wood Keys, B = Hollow Digital
+pair4: A = Foundation, B = Modal Finger
+pair5: A = Distant 808, B = Long 808
+pair6: A = Detuned Saw, B = Reese Sub

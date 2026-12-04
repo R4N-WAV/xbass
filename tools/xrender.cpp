@@ -298,6 +298,71 @@ static int alias()
     return 0;
 }
 
+
+// ------------------------------------------------------------------------------------------------ --listen (0.4)
+// Listening pack. For every 0.4.0 preset (808 / SUB / ANALOG / DIGITAL / MODAL): the reference riff, held E1 + A1 (2 s each),
+// hard repeats (A1 eighths at 150 BPM) and a slide pair. Mono 24-bit 48 kHz. Plus blind A/B pairs at matched short-term level
+// (riff), labelled A/B by a fixed seed; the key is written to a separate file. events.txt lists every event list used.
+static void writeMono24 (const std::string& path, const std::vector<float>& x, double fs)
+{
+    xt::Stereo s; s.fs = fs; s.l = x; s.r = x;
+    FILE* f = std::fopen (path.c_str(), "wb"); if (! f) return;
+    const uint32_t n = (uint32_t) x.size(), sr = (uint32_t) fs, bytes = n * 3;
+    auto u32 = [&] (uint32_t v) { std::fwrite (&v, 4, 1, f); }; auto u16 = [&] (uint16_t v) { std::fwrite (&v, 2, 1, f); };
+    std::fwrite ("RIFF", 1, 4, f); u32 (36 + bytes); std::fwrite ("WAVEfmt ", 1, 8, f); u32 (16); u16 (1); u16 (1); u32 (sr); u32 (sr * 3); u16 (3); u16 (24);
+    std::fwrite ("data", 1, 4, f); u32 (bytes);
+    for (float v : x) { const int32_t q = (int32_t) std::lround (std::clamp (v, -1.0f, 1.0f) * 8388607.0f); const uint8_t b[3] = { (uint8_t) (q & 0xff), (uint8_t) ((q >> 8) & 0xff), (uint8_t) ((q >> 16) & 0xff) }; std::fwrite (b, 1, 3, f); }
+    std::fclose (f);
+}
+static int listen (const char* dir, bool subset)
+{
+    const auto all = makeFactoryPresets();
+    fs::create_directories (fs::path (dir) / "presets"); fs::create_directories (fs::path (dir) / "blind_ab");
+    const double sr = 48000;
+    const std::vector<xt::Note> held { { 0.0, 2.0, 28, 0.9f }, { 2.3, 4.3, 33, 0.9f } };
+    std::vector<xt::Note> reps; for (int i = 0; i < 8; ++i) reps.push_back ({ i * 0.2, i * 0.2 + 0.15, 33, 0.85f });
+    const std::vector<xt::Note> slide { { 0.0, 0.9, 28, 0.9f }, { 0.6, 1.6, 40, 0.9f }, { 1.4, 2.4, 35, 0.9f } };
+    std::ofstream ev (fs::path (dir) / "events.txt");
+    auto dump = [&] (const char* name, const std::vector<xt::Note>& n) { ev << name << ":"; for (auto& x : n) ev << " [on " << x.on << " s, off " << x.off << " s, note " << x.note << ", vel " << x.vel << "]"; ev << "\n"; };
+    dump ("riff", riff()); dump ("held", held); dump ("repeats", reps); dump ("slide", slide);
+    ev << "rate 48000 Hz, block 256, mono 24-bit WAV, engine build " << X_BUILD_ID << "\n";
+    const char* keep[] = { "Clean 808", "Phone Growl 808", "Vintage Boom", "Sine Sub", "Reese Sub", "Warm Saw", "Ladder Growl", "Acid Line",
+                           "Hollow Digital", "Wood Keys", "Glass Octave", "Modal Finger" };
+    for (const auto& pr : all)
+    {
+        if (pr.patch.engine == EngineKind::vanta && pr.patch.generator == Generator::string) continue;
+        if (subset && std::find_if (std::begin (keep), std::end (keep), [&] (const char* k) { return pr.name == k; }) == std::end (keep)) continue;
+        const auto base = (fs::path (dir) / "presets" / slug (pr.name)).string();
+        writeMono24 (base + "_riff.wav", xt::renderPhrase (pr.patch, riff(), sr, kRiffSeconds).l, sr);
+        if (subset) continue;
+        writeMono24 (base + "_held_e1_a1.wav", xt::renderPhrase (pr.patch, held, sr, 5.0).l, sr);
+        writeMono24 (base + "_repeats.wav", xt::renderPhrase (pr.patch, reps, sr, 2.0).l, sr);
+        writeMono24 (base + "_slide.wav", xt::renderPhrase (pr.patch, slide, sr, 3.0).l, sr);
+    }
+    // blind A/B pairs, matched short-term level (riff), fixed seed
+    const std::pair<const char*, const char*> pairs[] = { { "Clean 808", "Phone Growl 808" }, { "Sine Sub", "Warm Saw" }, { "Hollow Digital", "Wood Keys" },
+                                                          { "Foundation", "Modal Finger" }, { "Long 808", "Distant 808" }, { "Detuned Saw", "Reese Sub" } };
+    std::ofstream key (fs::path (dir) / "blind_ab_KEY.txt");
+    key << "Blind A/B key (do not open before listening). Level-matched to -16 dBFS short-term max on the riff.\n";
+    uint32_t rng = 0xB11D5EEDu; int i = 0;
+    for (const auto& [x, y] : pairs)
+    {
+        rng = rng * 1664525u + 1013904223u; const bool swap = (rng >> 16) & 1;
+        const char* a = swap ? y : x; const char* b = swap ? x : y;
+        for (const char* nm : { a, b })
+        {
+            Patch p = all[(size_t) presetIndex (all, nm)].patch;
+            auto s = xt::renderPhrase (p, riff(), sr, kRiffSeconds);
+            const double g = std::pow (10.0, (-16.0 - shortTermMaxDb (s)) / 20.0);
+            for (auto& v : s.l) v = (float) (v * g);
+            writeMono24 ((fs::path (dir) / "blind_ab" / ("pair" + std::to_string (i + 1) + (nm == a ? "_A.wav" : "_B.wav"))).string(), s.l, sr);
+        }
+        key << "pair" << i + 1 << ": A = " << a << ", B = " << b << "\n"; ++i;
+    }
+    std::printf ("wrote listening pack to %s\n", dir);
+    return 0;
+}
+
 // ------------------------------------------------------------------------------------------------ --golden
 // Regression pack: every factory preset on the reference riff plus held E1 / A2 notes (48 kHz, block 256, 32-bit float).
 // CSV: FNV-1a 64 hash of the float samples (bit-exact identity), peak, short-term max, early (0-50 ms) peak,
@@ -349,6 +414,7 @@ int main (int argc, char** argv)
     if (argc > 1 && std::string (argv[1]) == "--level") return level();
     if (argc > 1 && std::string (argv[1]) == "--character") return character();
     if (argc > 1 && std::string (argv[1]) == "--alias") return alias();
+    if (argc > 2 && std::string (argv[1]) == "--listen") return listen (argv[2], argc > 3 && std::string (argv[3]) == "subset");
     if (argc > 1 && std::string (argv[1]) == "--golden") return golden (argc > 2 ? argv[2] : nullptr);
     if (argc > 1 && std::string (argv[1]) == "--crossover") return crossover();
     if (argc > 1 && std::string (argv[1]) == "--sensing") return sensing();
