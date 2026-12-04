@@ -73,6 +73,7 @@ struct VantaInternal
 {
     vanta::Sensing sensing = vanta::Sensing::magnetic;
     double crossoverHz = 130.0;   // chosen from `xrender --crossover` (70-160 Hz candidates; Documentation/VALIDATION.md)
+    double splitRho = 0.0;        // 0.4.0 ablation: > 0 -> note-aware crossover clamp(rho f0, 50, 400) Hz per voice (`xrender --character`)
     bool tension = true, settle = true, noise = true, drive = true;
 };
 

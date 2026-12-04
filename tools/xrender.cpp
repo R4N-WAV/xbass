@@ -11,6 +11,7 @@
 #include <iomanip>
 #include <sstream>
 #include <cstring>
+#include <chrono>
 
 // 0 = VANTA string (the only generator in 0.3.1); later versions report engine*10 + generator.
 static int generatorTag (const xe::Patch&) { return 0; }
@@ -159,6 +160,88 @@ static int sensing()
 }
 
 
+
+// ------------------------------------------------------------------------------------------------ --character (0.4 stage C)
+// A: phase-coherent projection residual (synth voice drive). B: the 0.3.1 split-band drive (LR4 130 Hz, 2x ADAA) applied to
+// the same clean source. Matched source, note, drive dB; 48 kHz; measured after 0.25 s. Also: note-aware split for strings.
+static double residDb (const std::vector<float>& x, size_t a, double fs, double f)   // harmonics 2..16 re the fundamental (energy)
+{
+    double e = 0; for (int k = 2; k <= 16 && k * f < 0.45 * fs; ++k) e += std::pow (10.0, toneDb (x, a, 32768, fs, k * f) / 10.0);
+    return 10 * std::log10 (std::max (e, 1e-30)) - toneDb (x, a, 32768, fs, f);
+}
+static void harmAlias (const std::vector<float>& x, size_t a, double fs, double f, double& fundDb, double& upperDb, double& h2aDb)
+{
+    const size_t N = 32768; std::vector<std::complex<double>> b (N);
+    for (size_t i = 0; i < N; ++i)
+    {
+        const double u = kTwoPi * (double) i / (double) N;
+        b[i] = (0.35875 - 0.48829 * std::cos (u) + 0.14128 * std::cos (2 * u) - 0.01168 * std::cos (3 * u)) * (a + i < x.size() ? x[a + i] : 0.0f);
+    }
+    xt::fft (b); double harm = 0, rest = 0, up = 0, tot = 0;
+    for (size_t k = 2; k < N / 2; ++k)
+    {
+        const double fk = (double) k * fs / (double) N, p = std::norm (b[k]), h = fk / f, d = std::abs (h - std::round (h)) * f;
+        ((d < 8.0 * fs / (double) N) ? harm : rest) += p; tot += p; if (fk > 1500) up += p;
+    }
+    fundDb = toneDb (x, a, 32768, fs, f); upperDb = 10 * std::log10 (std::max (up, 1e-30) / tot); h2aDb = 10 * std::log10 (harm / std::max (rest, 1e-30));
+}
+static int character()
+{
+    const double fs = 48000;
+    std::printf ("source        note drive | method        | fund change dB | h2-16 re fund dB | share >1.5k dB | harm-to-alias dB | CPU us/s audio\n");
+    for (int src = 0; src < 2; ++src)
+        for (int note : { 28, 40 })
+            for (float d : { 6.0f, 18.0f, 36.0f })
+            {
+                Patch p; p.generator = src == 0 ? Generator::resonant : Generator::sustained; p.macros = {};
+                p.vt.dynamics = 0; p.vt.velTone = 0; p.sy.decayS = 30; p.sy.sustain = 1; p.sy.punch = 0; p.sy.wave = SynthWave::saw; p.sy.shape = src == 0 ? 0.0f : 0.5f;
+                const double f = noteToHz (note);
+                Patch clean = p; clean.vt.driveDb = 0;
+                const auto c = xt::renderPhrase (clean, { { 0.0, 2.0, note, 1.0f } }, fs, 1.2);
+                double f0, u0, a0; harmAlias (c.l, 12000, fs, f, f0, u0, a0);
+                if (d == 6.0f) std::printf ("%-12s %5d clean | (no drive)    | %14s | %16.1f | %14.1f | %16.1f |\n", src == 0 ? "808 sine" : "SUSTAIN saw", note, "-", residDb (c.l, 12000, fs, f), u0, a0);
+                // A
+                Patch q = p; q.vt.driveDb = d;
+                auto t0 = std::chrono::steady_clock::now();
+                const auto x = xt::renderPhrase (q, { { 0.0, 2.0, note, 1.0f } }, fs, 1.2);
+                const double cpuA = std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - t0).count() / 1.2;
+                double fa, ua, aa; harmAlias (x.l, 12000, fs, f, fa, ua, aa);
+                // B: split drive on the clean render (same g and make-up law as the string path)
+                vanta::SplitBandDrive sd; sd.prepare (fs, 130.0);
+                const float g = (float) std::pow (10.0, d / 20.0), mk = (float) vanta::driveMakeup (g);
+                std::vector<float> y (c.l.size());
+                t0 = std::chrono::steady_clock::now();
+                for (size_t i = 0; i < y.size(); ++i) y[i] = sd.process (c.l[i] / 0.95f * 4.0f, g, mk, 2) * 0.95f / 4.0f;   // drive the source at string-like level
+                const double cpuB = std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - t0).count() / 1.2;
+                double fb, ub, ab; harmAlias (y, 12000 + 16, fs, f, fb, ub, ab);
+                const char* sn = src == 0 ? "808 sine" : "SUSTAIN saw";
+                std::printf ("%-12s %5d %5.0f | A projection  | %+14.3f | %16.1f | %14.1f | %16.1f | %8.1f (whole voice)\n", sn, note, d, fa - f0, residDb (x.l, 12000, fs, f), ua, aa, cpuA);
+                std::printf ("%-12s %5d %5.0f | B split 130Hz | %+14.3f | %16.1f | %14.1f | %16.1f | %8.1f (drive stage only)\n", sn, note, d, fb - f0, residDb (y, 12016, fs, f), ub, ab, cpuB);
+            }
+    std::printf ("\nclean reference: share > 1.5 kHz of the undriven source is the baseline for 'upper density'\n");
+    // note-aware split for the STRING path (Foundation, tension/noise off), fundamental change 0 -> 36 dB drive
+    std::printf ("\nstring split | fundamental change 0->36 dB drive (notes 23/28/33/40/45, dB) | upper density gain (>1.5 kHz, dB, mean)\n");
+    for (double rho : { 0.0, 1.3, 1.5, 1.8, 2.5 })
+    {
+        double worst = 0, dens = 0; std::string row;
+        for (int note : { 23, 28, 33, 40, 45 })
+        {
+            double fd[2], dd[2];
+            for (int i = 0; i < 2; ++i)
+            {
+                const auto allp = makeFactoryPresets(); Patch p = allp[(size_t) presetIndex (allp, "Foundation")].patch;
+                p.internal.splitRho = rho; p.internal.tension = false; p.internal.noise = false; p.vt.driveDb = i == 0 ? 0.0f : 36.0f;
+                const auto s = xt::renderPhrase (p, { { 0.0, 1.0, note, 1.0f } }, 48000, 1.0);
+                fd[i] = toneDb (s.l, 4800, 32768, 48000, noteToHz (note)); dd[i] = bandShareDb (s.l, 4800, 32768, 48000, 1500);
+            }
+            worst = std::max (worst, std::abs (fd[1] - fd[0])); dens += (dd[1] - dd[0]) / 5.0;
+            char b[32]; std::snprintf (b, sizeof b, " %+.2f", fd[1] - fd[0]); row += b;
+        }
+        std::printf ("%s |%s (worst %.2f) | %+.1f\n", rho == 0 ? "fixed 130 Hz" : (std::string ("rho ") + std::to_string (rho).substr (0, 3) + "     ").c_str(), row.c_str(), worst, dens);
+    }
+    return 0;
+}
+
 // ------------------------------------------------------------------------------------------------ --golden
 // Regression pack: every factory preset on the reference riff plus held E1 / A2 notes (48 kHz, block 256, 32-bit float).
 // CSV: FNV-1a 64 hash of the float samples (bit-exact identity), peak, short-term max, early (0-50 ms) peak,
@@ -208,6 +291,7 @@ static int golden (const char* dir)
 int main (int argc, char** argv)
 {
     if (argc > 1 && std::string (argv[1]) == "--level") return level();
+    if (argc > 1 && std::string (argv[1]) == "--character") return character();
     if (argc > 1 && std::string (argv[1]) == "--golden") return golden (argc > 2 ? argv[2] : nullptr);
     if (argc > 1 && std::string (argv[1]) == "--crossover") return crossover();
     if (argc > 1 && std::string (argv[1]) == "--sensing") return sensing();

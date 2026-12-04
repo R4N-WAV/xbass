@@ -1,0 +1,38 @@
+source        note drive | method        | fund change dB | h2-16 re fund dB | share >1.5k dB | harm-to-alias dB | CPU us/s audio
+808 sine        28 clean | (no drive)    |              - |           -104.7 |         -124.0 |             98.9 |
+808 sine        28     6 | A projection  |         +0.000 |            -23.5 |         -126.1 |             98.8 |   4451.3 (whole voice)
+808 sine        28     6 | B split 130Hz |         +0.001 |           -104.0 |         -134.1 |             99.1 |   1353.2 (drive stage only)
+808 sine        28    18 | A projection  |         +0.000 |             -8.5 |         -140.9 |             97.2 |   4421.3 (whole voice)
+808 sine        28    18 | B split 130Hz |         +0.015 |            -99.2 |         -133.8 |             99.1 |   1367.5 (drive stage only)
+808 sine        28    36 | A projection  |         +0.000 |             -6.9 |         -142.1 |             96.9 |   3416.7 (whole voice)
+808 sine        28    36 | B split 130Hz |         +0.127 |            -61.2 |         -131.5 |             99.1 |   1035.6 (drive stage only)
+808 sine        40 clean | (no drive)    |              - |           -117.4 |         -127.7 |             93.6 |
+808 sine        40     6 | A projection  |         +0.000 |            -23.5 |         -129.8 |             93.6 |   4316.7 (whole voice)
+808 sine        40     6 | B split 130Hz |         -0.012 |            -59.2 |         -117.3 |             93.4 |   1406.6 (drive stage only)
+808 sine        40    18 | A projection  |         +0.000 |             -8.6 |         -142.2 |             93.6 |   3314.7 (whole voice)
+808 sine        40    18 | B split 130Hz |         -0.135 |            -39.4 |         -117.3 |             93.4 |   1199.9 (drive stage only)
+808 sine        40    36 | A projection  |         +0.000 |             -7.0 |         -144.8 |             93.6 |   3591.3 (whole voice)
+808 sine        40    36 | B split 130Hz |         -0.725 |            -32.6 |          -59.3 |             93.4 |   1137.7 (drive stage only)
+SUSTAIN saw     28 clean | (no drive)    |              - |             -2.3 |          -18.1 |             95.4 |
+SUSTAIN saw     28     6 | A projection  |         +0.000 |             -1.9 |          -18.3 |             95.3 |   4800.9 (whole voice)
+SUSTAIN saw     28     6 | B split 130Hz |         +0.074 |             -4.0 |          -32.2 |             95.7 |   1093.0 (drive stage only)
+SUSTAIN saw     28    18 | A projection  |         +0.000 |              0.3 |          -19.2 |             94.6 |   4774.6 (whole voice)
+SUSTAIN saw     28    18 | B split 130Hz |         -0.083 |             -5.2 |          -37.7 |             96.2 |   1264.4 (drive stage only)
+SUSTAIN saw     28    36 | A projection  |         -0.000 |              0.8 |          -19.5 |             94.6 |   5017.8 (whole voice)
+SUSTAIN saw     28    36 | B split 130Hz |         -0.143 |             -5.9 |          -43.2 |             94.5 |   1391.0 (drive stage only)
+SUSTAIN saw     40 clean | (no drive)    |              - |             -2.3 |          -15.6 |             93.0 |
+SUSTAIN saw     40     6 | A projection  |         +0.000 |             -2.0 |          -15.7 |             93.1 |   5045.8 (whole voice)
+SUSTAIN saw     40     6 | B split 130Hz |         -0.060 |             -7.1 |          -27.6 |             70.4 |   1381.9 (drive stage only)
+SUSTAIN saw     40    18 | A projection  |         +0.000 |              0.2 |          -16.7 |             93.2 |   5147.5 (whole voice)
+SUSTAIN saw     40    18 | B split 130Hz |         -0.705 |            -10.8 |          -31.8 |             68.0 |   1355.6 (drive stage only)
+SUSTAIN saw     40    36 | A projection  |         +0.000 |              0.8 |          -17.0 |             93.2 |   5241.4 (whole voice)
+SUSTAIN saw     40    36 | B split 130Hz |         -1.088 |            -13.8 |          -37.0 |             72.3 |   1423.0 (drive stage only)
+
+clean reference: share > 1.5 kHz of the undriven source is the baseline for 'upper density'
+
+string split | fundamental change 0->36 dB drive (notes 23/28/33/40/45, dB) | upper density gain (>1.5 kHz, dB, mean)
+fixed 130 Hz | -0.24 -0.41 -0.66 -1.21 -1.39 (worst 1.39) | +39.6
+rho 1.3      | -0.82 -1.59 -1.53 -1.26 -1.04 (worst 1.59) | +42.0
+rho 1.5      | -0.82 -1.15 -1.23 -1.28 -1.21 (worst 1.28) | +41.2
+rho 1.8      | -0.72 -0.78 -0.96 -1.06 -1.05 (worst 1.06) | +39.7
+rho 2.5      | -0.76 -0.66 -0.61 -0.73 -0.76 (worst 0.76) | +37.9

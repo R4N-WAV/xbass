@@ -211,7 +211,8 @@ void VantaVoice::strike (int note, float velocity, const Patch& p, const VantaEf
     {
         hardReset();
         quality = std::clamp ((int) p.quality, 0, 2);
-        drive.prepare (fs, p.internal.crossoverHz);
+        drive.prepare (fs, p.internal.splitRho > 0.0 ? std::clamp (p.internal.splitRho * noteToHz (note + p.tuningSemis), 50.0, 400.0)
+                                                     : p.internal.crossoverHz);
     }
     // a new strike lifts the finger mute at once: a still-fading mute would also damp the new strike (-1.4 dB in 0.3.0)
     currentNote = note; gated = true; muteTarget = 0.0; muteSigma = 0.0;
