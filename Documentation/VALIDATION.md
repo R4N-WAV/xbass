@@ -1,5 +1,72 @@
 # VANTA — validation
 
+## X 0.4.0 (2026-12-04)
+
+Linux container (Ubuntu 24.04, GCC 13.3, Xeon @ 2.10 GHz shared 4 vCPU), JUCE at the pinned submodule, Windows via
+GitHub Actions (`windows-latest`, MSVC). Every number below comes from a run in this session; files in
+`audio_tests/v0.4.0/` (candidate) and `audio_tests/baseline_0.3.1/` (recorded on the untouched 0.3.1 engine, fc0b8ac,
+before any 0.4.0 change).
+
+| Check | Result |
+|---|---|
+| `xtests` (0.3.x string suite, unchanged expectations) | **47 / 47 PASS** — Release, ASan+UBSan, and Windows MSVC (CI) |
+| `xsynth_tests` (new: 808 / SUSTAIN / DIGITAL / SCME / transitions) | **29 / 29 PASS** — Release and ASan+UBSan (Linux); added to the Windows CI job |
+| Golden regression: 49 legacy presets (riff + held E1 + A2, float hashes) | **49 / 49 bit-identical** to 0.3.1 (Release and ASan builds); `tools/golden_compare.py`, also in CI |
+| `xuitest state` | **28 / 28 PASS**: 85 parameters round-trip, v3 -> v4 migration (over 808 / SCME / SUSTAIN instances, bit-identical), engine/source presets round-trip, presets keep Tune/Octave/power, all 100 presets load and play in bounds, power, octave, v2 rejection |
+| `xuitest soak` (editor pages rebuilt on source changes, presets across all sources, audio thread running) | **PASS** (60 cycles x 6 pages, 26 014 concurrent audio blocks, Xvfb) |
+| Plugin build Linux (VST3 + Standalone, Release, LTO) | builds; no warnings from X sources |
+| Windows x64 MSVC, CI run 47314566620 (commit b41a65b, 85 parameters, 100 presets) | **PASS**: build, static-CRT check, `xtests` 47 / 47, Steinberg validator **47 / 47 standard + 537 / 537 extensive**, X Setup tests |
+| Steinberg validator on Linux | **not run** here: building the downloaded VST3 SDK locally was not permitted in this session; CI (Windows) result above |
+| ThreadSanitizer soak | **not re-run** for 0.4.0 (0.3.0: clean) |
+| DAW hosts (FL Studio, Reaper, ...) | **not tested** — none available |
+| Human listening | **not done** — `audio_tests/v0.4.0/listening/` (12 riffs, 6 blind level-matched pairs + key); full pack from CI or `xrender --listen <dir>` |
+
+### Analytical / numerical results (`audio_tests/v0.4.0/xsynth_tests.txt`)
+
+| R§ | Check | Measured |
+|---|---|---|
+| 5.2 | 808 pitch trajectory vs independent phase integral (12 st / 8 ms + 40 ct / 90 ms, A1) | worst 0.037 cent per period (vs a reference without the output DC blocker: 2.87 cent) |
+| 5.3 | Energy reservoir envelope vs closed form | worst 0.008 dB, 0.02-0.9 s |
+| 5.4 | 808 residual harmonics vs `0.6 k^-beta(t)/n_ref` | worst 0.016 dB; growl k4 -20.3 dB (50 ms) -> -27.5 dB (1.2 s) re fundamental |
+| 5.5 | Reset policy repeats / free retrigger | step = single strike, repeat level within 0.35 dB; free: step 1.56x held (pitch change) |
+| 6 | Held 20 s E1 sub | 0.00000 dB change 2 s -> 19 s; release to < -180 dBFS |
+| 6.1 | Saw table harmonics k = 2..24 vs 1/k | worst 0.009 dB |
+| 6.1 | Bright saw notes 84 / 96 / 103, harmonic-to-rest (Blackman-Harris) | 91.8 / 94.2 / 94.5 dB |
+| 8.2 | Drive 0-36 dB on an E1 808: fundamental change / alias | 0.0000 dB / 96.9 dB |
+| 8.2 | Projection table vs 4096-point quadrature | max 4e-5 |
+| — | Tuning: A4 = 432 Hz; static f0 notes 23-72 x 44.1/48/96 kHz | 432.0000 Hz; worst 0.0001 cent |
+| — | Block sizes 1/17/64/256/1024 (808, SUSTAIN, DIGITAL, SCME) | bit-identical |
+| — | Allocation during storms on all sources + switches | 0 |
+| — | Finite / bounded / silent: all families x filters x drive 0/36 x 44.1/192 kHz | max 1.000 (ceiling), silent after release |
+| — | Latency: synth pad, SCME decimator | 16 samples each (SCME was 15.5 in 0.2) |
+
+### Alias (`audio_tests/v0.4.0/alias.md`) — bright A4, +24 dB drive, steady tone after 0.5 s
+
+The historical metric (Hann window) reproduces the ledger for the string (57.7 dB at 48 kHz, 56.2 dB at 384 kHz) but
+is floor-limited near 57 dB for every source **including the 384 kHz references**, so it cannot rank aliasing. With a
+4-term Blackman-Harris window: STRING 59.6 / 71.5 dB (44.1 / 48 kHz) vs 92.0 dB at 384 kHz — the 0.3.x split drive
+does alias at +24 dB (unchanged in 0.4.0); 808 96.5 / 93.5 (ref 98.0), SUSTAIN saw 93.8 / 93.2 (94.7), saw + ladder
+reso 70 % 92.8 / 93.1 (93.1), 12 % pulse 93.1 / 92.9 (94.1), DIGITAL glass 94.8 / 93.0 (96.0), SCME 90.8 / 92.1 (92.5).
+
+### Character comparison, level and CPU
+
+`character.txt` (projection vs split drive; Part II §5 of the architecture document), `level.txt` (100 trims,
+riff peak <= -3.0 dBFS for all), `golden.csv` (per-preset early peak, 50-300 ms RMS, sub fraction, crest), `callback.csv`
+(p50/p95/p99/max per callback; Part II §8). Interleaved 0.3.1 vs 0.4.0 builds, string 8 voices 48 kHz / 64: medians
+248 vs 253 us (no measurable change).
+
+### Problems found during 0.4.0 work (and fixed)
+- Synth phase convention: output used the advanced phase (1-sample time offset, ~2 cent during fast drops) -> y[n] = sin phi[n].
+- Synth retirement evaluated per rendered chunk -> different end sample at block size 1 -> moved to the control grid.
+- SCME 2x decimator pairing: 15.5-sample latency (0.2) -> 16.
+- `prepare()` did not restart the contact-noise seed counter (0.3.1 bug): bounces after `prepareToPlay` differed.
+- SCME presets: trim in Modal Level is pre-saturator (non-linear) -> trims in Output as in 0.2.
+- CMake: `xcallback` missing from the sanitizer link list (CI Linux job failed on commit b014c42).
+
+---
+
+## X 0.3.0 record (unchanged below)
+
 Date 2026-12-03. Linux container (Ubuntu 24.04, GCC 13.3, Xeon 2.3 GHz), JUCE 9.0.6, VST3 SDK 3.8.1. Every result below
 was produced by a run in this session; nothing is carried over from the removed engines.
 

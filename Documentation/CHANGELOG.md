@@ -2,6 +2,24 @@
 
 Earlier history (VA engine, PROJECT X editor, installer) is in git log and `docs/`.
 
+## 2026-12-04 — X 0.4.0: a synth-bass instrument (VANTA sources) + SCME restored
+- **VANTA sources** under one voice / pitch / envelope / drive system: **808** (two-speed pitch drop, punch + body
+  energy decay, held or one-shot, growl that darkens as it decays, click), **SUSTAIN** (exact sine fundamental +
+  band-limited harmonic families Sine/Tri/Saw/Square/Pulse with spectral flow, detuned residual layer, sub octave,
+  drift; held notes never decay), **DIGITAL** (five original spectral families with attack frames: Hollow, Wood, Nasal,
+  Glass, Keys; key-tracked bandwidth), **STRING** (0.3.x, sound unchanged).
+- **Harmonic-projection drive** for synth sources: harmonics of a saturated fundamental, fundamental untouched, no
+  aliasing. Filters: TPT LP12 / BP, 4-pole ladder with bounded saturating feedback, Sub Lock.
+- **SCME** restored as a selectable engine (`x_engine`), its six MODAL presets and 23 parameters (0.2 IDs); now
+  exactly 16 samples latency (was 15.5).
+- **100 presets**: 49 string (unchanged), 14 × 808, 9 × SUB, 12 × ANALOG, 10 × DIGITAL, 6 × MODAL. Chips: ALL, 808,
+  SUB, ANALOG, DIGITAL, FINGER, PICK, SYNTH, MODAL.
+- **85 parameters**, state version 4; 0.3.x projects open on VANTA / String with their exact 0.3.x sound.
+- Section pages follow the selected engine/source (titles name the page, e.g. "808 / PITCH"); artwork unchanged.
+- Fix: bounces after `prepareToPlay` are now identical (contact-noise seed restarts at prepare).
+- Tools: `xrender --golden / --character / --alias / --listen`, `xcallback`, `tools/golden_compare.py`; tests
+  `xsynth_tests` (29). No DAW test and no listening review yet.
+
 ## 2026-12-04 — X 0.3.1: the 3D unit
 - **Interface:** the plugin is a rendered physical unit (Blender/Cycles, `design/concepts_031/x_unit.py`) in a dark room
   on a 1960s teal work table, lit by one softbox: two-tone worn enamel with handling wear and real scratches, satin

@@ -1,5 +1,30 @@
 # VANTA — performance
 
+## X 0.4.0: whole-engine callback timings (`tools/xcallback.cpp`)
+
+Xeon @ 2.10 GHz shared VM (4 vCPU), GCC 13.3 `-O3`, x86-64 baseline ISA, one thread, 6 s per case, 0.5 s warm-up
+excluded; every `Engine::render()` call timed. Pattern: every 250 ms a chord of N voices (held 200 ms). Full table
+(1/4/8 voices x 48/96 kHz x 64/512 blocks): `audio_tests/v0.4.0/callback.csv`; 0.3.1 baseline:
+`audio_tests/baseline_0.3.1/callback.csv`. Max values include VM scheduling noise.
+
+| preset (8 voices, 48 kHz, 64-sample blocks) | p50 us | p99 us | p99 % of 1333 us |
+|---|---|---|---|
+| Clean 808 | 55.6 | 74.7 | 5.6 |
+| Sine Sub | 41.4 | 64.4 | 4.8 |
+| Warm Saw (ladder) | 83.5 | 112.1 | 8.4 |
+| Ladder Growl | 106.0 | 177.4 | 13.3 |
+| Hollow Digital | 52.6 | 122.6 | 9.2 |
+| Modal Finger (SCME, 2x) | 96.3 | 165.9 | 12.4 |
+| Foundation (STRING) | ~250 | ~420 | ~32-47 (VM noise) |
+
+STRING regression check, interleaved runs of a 0.3.1 build (worktree at fc0b8ac) and the 0.4.0 build, identical
+flags: p50 medians 248 vs 253 us (ranges 203-252 vs 249-343): no measurable change. At 96 kHz / 64 samples the
+string's 8-voice p99 approaches the deadline on this VM (as in 0.3.1); synth sources stay <= 27 %.
+
+---
+
+## X 0.3.0 measurements
+
 Machine: Linux container, Intel Xeon @ 2.30 GHz (4 vCPU, shared VM), GCC 13.3, `-O3`, one thread. Tool: `xbench`
 (`tools/xbench.cpp`), best of 3 runs. VM timing noise is visible in single-block maxima; medians and percentiles are
 reported where it matters. Reproduce: `./build/tools/xbench` (baseline) and a build with `-DX_AVX2=ON`.

@@ -147,3 +147,35 @@ Format: problem → options → choice → consequences → **what would falsify
   second-order law keeps -12 dB/oct above 0.73/T. Velocity varies T (x3 each way), giving +5 dB upper-partial share
   from v 0.2 to 1.0. **Falsified if** listening finds finger strikes too bright or too dull at default settings.
 
+
+### D-027 SCME restored as a selectable engine — *Accepted (0.4.0 specification supersedes D-020's removal)*
+- The 0.4.0 specification restores SCME (the last explicit user requirement: retain both; listening result 2026-12-03:
+  SCME preferred in most pairs). Restored from db0549b, DSP unchanged, new selector ID `x_engine` (the 0.2 `g_engine`
+  stays retired). No third engine. **Falsified if** a later explicit user decision asks for one engine again.
+
+### D-028 VANTA sources: one synth voice type (808 / SUSTAIN / DIGITAL) beside the string voice — *Accepted, measured*
+- A generator is a patch property; voice pools are preallocated; an unused pool runs no loop. Legacy states -> STRING.
+  The string voice is untouched (49 presets bit-identical).
+
+### D-029 Synth character = harmonic projection, not split drive — *Accepted, measured*
+- `xrender --character`: projection keeps the fundamental at 0.000 dB and adds h2-16 at -23.5 .. -6.9 dB on an E1 sine;
+  split drive adds -104 .. -61 dB there and aliases a saw (72 vs 93 dB). **Falsified if** listening prefers the
+  intermodulation of full-signal saturation for some presets (then add it as an option, not a replacement).
+
+### D-030 SUSTAIN / DIGITAL residual from mip-mapped tables, fundamental generated exactly — *Accepted, measured*
+- Tables (k <= 512, N 4096, two-level crossfade) match the additive oracle within 0.009 dB and stay 92-95 dB alias-free;
+  additive for all partials rejected for cost. 808 residual stays additive (k <= 24, beta(t) per block).
+
+### D-031 Ladder filter at the host rate — *Accepted, measured*
+- With +24 dB drive and 70 % resonance the alias ratio equals the 384 kHz render's (93.1 dB). No oversampling.
+
+### D-032 Trim cap: riff peak <= -3 dBFS — *Accepted*
+- Loudness trims (-16 dBFS short-term) are capped by peak for bright/resonant presets; no 0.3.1 trim changes.
+
+### D-033 State v4: write defaults for absent parameters before replaceState — *Accepted, verified*
+- JUCE keeps absent parameters at their current values; without this a 0.3.x project opened over an 808 instance kept
+  the 808 source.
+
+### D-034 String path unchanged in 0.4.0; candidates recorded — *Accepted*
+- Measured candidates not adopted without listening: note-aware split rho 1.8 (worst fundamental change 1.06 vs 1.39 dB),
+  and the string drive's aliasing at +24 dB (Blackman-Harris 59.6 / 71.5 dB at 44.1 / 48 kHz vs 92.0 dB at 384 kHz).
