@@ -10,6 +10,10 @@
 #include <fstream>
 #include <iomanip>
 #include <sstream>
+#include <cstring>
+
+// 0 = VANTA string (the only generator in 0.3.1); later versions report engine*10 + generator.
+static int generatorTag (const xe::Patch&) { return 0; }
 
 namespace fs = std::filesystem;
 using namespace xe;
@@ -154,10 +158,57 @@ static int sensing()
     return 0;
 }
 
+
+// ------------------------------------------------------------------------------------------------ --golden
+// Regression pack: every factory preset on the reference riff plus held E1 / A2 notes (48 kHz, block 256, 32-bit float).
+// CSV: FNV-1a 64 hash of the float samples (bit-exact identity), peak, short-term max, early (0-50 ms) peak,
+// 50-300 ms RMS, sub (< 120 Hz) fraction, crest. With a directory argument the riffs are also written as float WAV.
+static uint64_t fnv (const std::vector<float>& x, uint64_t h = 1469598103934665603ull)
+{
+    for (float v : x) { uint32_t b; std::memcpy (&b, &v, 4); for (int i = 0; i < 4; ++i) { h ^= (b >> (8 * i)) & 0xffu; h *= 1099511628211ull; } }
+    return h;
+}
+static bool writeWavF32 (const std::string& path, const std::vector<float>& x, double fs)
+{
+    FILE* f = std::fopen (path.c_str(), "wb"); if (! f) return false;
+    const uint32_t n = (uint32_t) x.size(), sr = (uint32_t) fs, bytes = n * 4;
+    auto u32 = [&] (uint32_t v) { std::fwrite (&v, 4, 1, f); }; auto u16 = [&] (uint16_t v) { std::fwrite (&v, 2, 1, f); };
+    std::fwrite ("RIFF", 1, 4, f); u32 (36 + bytes); std::fwrite ("WAVEfmt ", 1, 8, f);
+    u32 (16); u16 (3); u16 (1); u32 (sr); u32 (sr * 4); u16 (4); u16 (32); std::fwrite ("data", 1, 4, f); u32 (bytes);
+    std::fwrite (x.data(), 4, n, f); std::fclose (f); return true;
+}
+static double subFractionDb (const std::vector<float>& x, double fs)
+{
+    double a = std::exp (-kTwoPi * 120.0 / fs), z[4] {}, lo = 0, tot = 0;
+    for (float v : x) { double y = v; for (auto& s : z) { s = y + a * (s - y); y = s; } lo += y * y; tot += (double) v * v; }
+    return 10 * std::log10 (std::max (lo, 1e-30) / std::max (tot, 1e-30));
+}
+static int golden (const char* dir)
+{
+    const auto all = makeFactoryPresets();
+    if (dir) fs::create_directories (dir);
+    std::printf ("preset,engine_gen,hash_riff,hash_e1,hash_a2,peak_db,stmax_db,early_peak_db,rms_50_300_db,sub_frac_db,crest_db,e1_rms_db,a2_rms_db\n");
+    for (const auto& pr : all)
+    {
+        const auto r = xt::renderPhrase (pr.patch, riff(), 48000, kRiffSeconds);
+        const auto e1 = xt::renderPhrase (pr.patch, { { 0.0, 1.0, 28, 1.0f } }, 48000, 1.5);
+        const auto a2 = xt::renderPhrase (pr.patch, { { 0.0, 1.0, 45, 1.0f } }, 48000, 1.5);
+        double ep = 0; for (size_t i = 0; i < 2400; ++i) ep = std::max (ep, (double) std::abs (r.l[i]));
+        const double pk = peakDb (r.l);
+        std::printf ("%s,%d,%016llx,%016llx,%016llx,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f\n", pr.name.c_str(), generatorTag (pr.patch),
+                     (unsigned long long) fnv (r.l), (unsigned long long) fnv (e1.l), (unsigned long long) fnv (a2.l), pk, shortTermMaxDb (r),
+                     20 * std::log10 (std::max (ep, 1e-20)), rmsDb (e1.l, 2400, 14400), subFractionDb (r.l, 48000), pk - rmsDb (r.l, 0, r.l.size()),
+                     rmsDb (e1.l, 0, e1.l.size()), rmsDb (a2.l, 0, a2.l.size()));
+        if (dir) writeWavF32 ((fs::path (dir) / ("riff_" + slug (pr.name) + ".wav")).string(), r.l, 48000);
+    }
+    return 0;
+}
+
 // ------------------------------------------------------------------------------------------------ render pack
 int main (int argc, char** argv)
 {
     if (argc > 1 && std::string (argv[1]) == "--level") return level();
+    if (argc > 1 && std::string (argv[1]) == "--golden") return golden (argc > 2 ? argv[2] : nullptr);
     if (argc > 1 && std::string (argv[1]) == "--crossover") return crossover();
     if (argc > 1 && std::string (argv[1]) == "--sensing") return sensing();
     const fs::path out = argc > 1 ? argv[1] : "audio_tests";

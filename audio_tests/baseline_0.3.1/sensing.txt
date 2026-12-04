@@ -1,0 +1,4 @@
+sensing      | RMS 0.6 s (dB) | centroid (Hz) | share > 2 kHz (dB) | note 40, v 0.9, default preset, drive/tension/noise off
+displacement |         -20.00 |           113 |              -83.2
+velocity     |         -20.12 |           164 |              -58.6
+magnetic     |         -20.12 |           165 |              -56.1

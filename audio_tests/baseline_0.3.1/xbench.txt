@@ -1,0 +1,43 @@
+# xbench (x86-64 baseline (SSE2) build)
+
+## Engine: render 5 s after striking N voices (Six Strings preset, poly 8, notes E1..)
+
+| fs | quality | voices | x realtime | % of one core | us per voice-second |
+|---|---|---|---|---|---|
+| 48000 | Eco | 1 | 147.6 | 0.68 | 6776.7 |
+| 48000 | Eco | 2 | 187.6 | 0.53 | 2665.9 |
+| 48000 | Eco | 4 | 193.5 | 0.52 | 1292.1 |
+| 48000 | Eco | 8 | 63.6 | 1.57 | 1966.5 |
+| 48000 | Normal | 1 | 113.2 | 0.88 | 8837.4 |
+| 48000 | Normal | 2 | 115.2 | 0.87 | 4341.1 |
+| 48000 | Normal | 4 | 119.8 | 0.83 | 2087.2 |
+| 48000 | Normal | 8 | 43.3 | 2.31 | 2885.6 |
+| 48000 | High | 1 | 77.4 | 1.29 | 12918.4 |
+| 48000 | High | 2 | 85.9 | 1.16 | 5819.3 |
+| 48000 | High | 4 | 78.4 | 1.28 | 3189.7 |
+| 48000 | High | 8 | 36.8 | 2.72 | 3399.8 |
+| 96000 | Eco | 1 | 123.6 | 0.81 | 8087.4 |
+| 96000 | Eco | 2 | 118.4 | 0.84 | 4223.5 |
+| 96000 | Eco | 4 | 123.0 | 0.81 | 2032.2 |
+| 96000 | Eco | 8 | 38.1 | 2.62 | 3278.5 |
+| 96000 | Normal | 1 | 76.0 | 1.32 | 13152.0 |
+| 96000 | Normal | 2 | 71.1 | 1.41 | 7029.4 |
+| 96000 | Normal | 4 | 69.1 | 1.45 | 3617.6 |
+| 96000 | Normal | 8 | 24.4 | 4.10 | 5125.5 |
+| 96000 | High | 1 | 50.0 | 2.00 | 20006.8 |
+| 96000 | High | 2 | 46.7 | 2.14 | 10707.2 |
+| 96000 | High | 4 | 51.4 | 1.94 | 4859.3 |
+| 96000 | High | 8 | 18.6 | 5.38 | 6729.9 |
+
+## Worst case: 8 voices x 3 strikes in one block (Six Strings, High, 48 kHz), 64-sample blocks
+
+attack blocks (24 strikes + 64 samples): median 139.7 us, 95th pct 264.6 us (19.8 % of the 1333 us budget)
+sustain blocks (8 voices, up to 3 layers each): median 126.6 us, 99th pct 285.4 us, max 1707.4 us (max includes OS scheduling noise)
+
+## Modal kernel layouts: ns per mode-sample (8 voice-layers x m modes, 16-sample control blocks)
+
+| modes | scalar | SIMD across modes (production) | SIMD across voices |
+|---|---|---|---|
+| 32 | 1.195 | 0.481 | 0.444 |
+| 64 | 1.110 | 0.413 | 0.422 |
+| 128 | 1.912 | 0.407 | 0.423 |
