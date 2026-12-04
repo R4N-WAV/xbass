@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>X 0.5.0 Listening Round 2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE a calm studio session you can do on a phone with one thumb
+   IDEA the X unit's smoked-glass readout and big coloured chassis keys
+   PICTURE the player: the clip's waveform with a moving playhead, and huge A / B keys under it
+   COLOUR enamel cream / smoked brown-black, amber readout, teal A, coral B
+   TYPE Chakra Petch readouts + IBM Plex Sans text
+   LAYOUT one question per screen: top bar with progress, scrolling card, fixed Back / Next bar at the thumb */
+:root{color-scheme:light dark;--bg:light-dark(#ece6d8,#14110d);--panel:light-dark(#f8f4eb,#1e1a15);--ink:light-dark(#1c1813,#efe8d8);--soft:light-dark(#5b5348,#ada291);--rule:light-dark(#cfc6b4,#3a3229);--glass:#17130e;--amber:#f4a940;--amberDim:#8f6428;--a:#4fae9b;--b:#e0634a;--accent:light-dark(#9c5600,#f4a940)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 "IBM Plex Sans",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{flex:none;background:var(--glass);color:var(--amber);padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
+.hrow{display:flex;align-items:center;justify-content:space-between;gap:10px;max-width:640px;margin:0 auto}
+.step{font:600 17px "Chakra Petch",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hbtn{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--amberDim);background:transparent;color:var(--amber);font:500 15px "Chakra Petch",sans-serif}
+.bar{max-width:640px;margin:8px auto 0;height:6px;border-radius:3px;background:#3a2f22;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--amber);width:0;transition:width .25s}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.card{max-width:640px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-left,0px)) 28px}
+h1{font:600 30px/1.08 "Chakra Petch",sans-serif;letter-spacing:-.02em;margin:4px 0 8px;text-wrap:balance}
+h2{font:600 24px/1.15 "Chakra Petch",sans-serif;margin:2px 0 6px;text-wrap:balance}
+.kicker{font:600 15px "Chakra Petch",sans-serif;color:var(--accent);margin:0 0 4px}
+p{margin:0 0 12px}
+.soft{color:var(--soft);font-size:15px}
+.q{font-size:19px;font-weight:600;margin:6px 0 14px}
+.player{background:var(--glass);border-radius:14px;padding:12px;color:var(--amber);margin:6px 0 16px;box-shadow:0 8px 24px #0003}
+.pstat{display:flex;justify-content:space-between;gap:8px;font:600 14px "Chakra Petch",sans-serif;min-height:20px}
+.pstat span:last-child{color:var(--amberDim);white-space:nowrap}
+.fig{position:relative;height:84px;margin:8px 0}
+.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.key{min-height:84px;border:0;border-radius:12px;font:600 34px "Chakra Petch",sans-serif;color:#14110d;box-shadow:0 5px 0 #000a;touch-action:manipulation}
+.key small{display:block;font:500 13px "IBM Plex Sans";opacity:.8}
+.key.on{transform:translateY(4px);box-shadow:0 1px 0 #000a;outline:3px solid var(--amber);outline-offset:3px}
+.ka{background:var(--a)}.kb{background:var(--b)}
+.bigplay{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:72px;border:0;border-radius:12px;background:var(--amber);color:#14110d;font:600 22px "Chakra Petch",sans-serif;box-shadow:0 5px 0 #0009;touch-action:manipulation}
+.bigplay.on{background:#d8d2c4}
+.stopln{display:block;width:100%;min-height:44px;margin-top:10px;border:1px solid var(--amberDim);border-radius:10px;background:transparent;color:var(--amber);font:500 15px "Chakra Petch",sans-serif}
+.opts{display:grid;gap:8px;margin:4px 0 12px}
+.opt{min-height:54px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:10px;font:500 17px "IBM Plex Sans";text-align:left;padding:10px 16px;display:flex;align-items:center;gap:12px;touch-action:manipulation}
+.opt b{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;color:#14110d;font:600 15px "Chakra Petch",sans-serif;flex:none}
+.opt[aria-pressed=true]{background:var(--glass);color:var(--amber);border-color:var(--glass)}
+.stars{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:4px 0 4px}
+.stars button{min-height:58px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:10px;font:600 22px "Chakra Petch",sans-serif;touch-action:manipulation}
+.stars button[aria-pressed=true]{background:var(--glass);color:var(--amber);border-color:var(--glass)}
+.scalecap{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin-bottom:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.chip{min-height:44px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:22px;padding:6px 14px;font:500 15px "IBM Plex Sans";touch-action:manipulation}
+.chip[aria-pressed=true]{background:var(--glass);color:var(--amber);border-color:var(--glass)}
+.pf{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 14px}
+.pf button{min-height:58px;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:10px;font:600 18px "Chakra Petch",sans-serif}
+.pf button[aria-pressed=true]{background:var(--glass);color:var(--amber);border-color:var(--glass)}
+details{margin:0 0 12px}summary{min-height:44px;display:flex;align-items:center;color:var(--accent);font-weight:500;cursor:pointer}
+textarea{width:100%;min-height:84px;font:16px "IBM Plex Sans";color:var(--ink);background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:10px}
+.reveal{background:var(--panel);border-left:4px solid var(--accent);border-radius:8px;padding:10px 12px;font-size:15px}
+.err{background:#e0634a22;border-left:4px solid var(--b);border-radius:8px;padding:10px 12px;font-size:15px;margin:0 0 12px}
+ul.how{padding-left:20px;margin:0 0 16px}ul.how li{margin-bottom:6px}
+footer{flex:none;background:var(--panel);border-top:1px solid var(--rule);padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.nav{display:grid;grid-template-columns:1fr 2fr;gap:10px;max-width:640px;margin:0 auto}
+.nav button{min-height:56px;border-radius:12px;font:600 18px "Chakra Petch",sans-serif;border:1px solid var(--rule);background:var(--bg);color:var(--ink);touch-action:manipulation}
+.nav .next{background:var(--glass);color:var(--amber);border-color:var(--glass)}
+.nav .next.ready{background:var(--amber);color:#14110d;border-color:var(--amber)}
+.nav button:disabled{opacity:.35}
+.list{display:grid;gap:6px}
+.li{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:48px;padding:8px 14px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);color:var(--ink);font:15px "IBM Plex Sans";text-align:left}
+.li em{font-style:normal;font-size:13px;color:var(--soft);white-space:nowrap}
+.li.done em{color:var(--accent)}
+.grp{font:600 16px "Chakra Petch",sans-serif;color:var(--accent);margin:16px 0 6px}
+pre{background:var(--glass);color:var(--amber);border-radius:10px;padding:12px;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow-y:auto}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:6px 14px;border:1px solid var(--rule);border-radius:10px;background:var(--panel);margin:0 0 16px}
+.toggle input{width:26px;height:26px;accent-color:#c46f00}
+button{cursor:pointer}
+button:focus-visible,summary:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media(min-width:700px){h1{font-size:38px}.key{min-height:96px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow"><span class="step" id="step">Listening test</span><button class="hbtn" id="allBtn" aria-expanded="false">All questions</button></div>
+  <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+</header>
+<main id="main"><div class="card" id="view"><p class="soft">Loading the test ...</p></div></main>
+<footer><div class="nav"><button id="back">Back</button><button class="next" id="next">Next</button></div></footer>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const FLAGS = ["thin low end", "boomy", "harsh top", "clicks", "too quiet", "too loud", "like another preset", "great"];
+const SCALE = ["A much better", "A a bit better", "No difference", "B a bit better", "B much better"];
+const DOT = ["A", "A", "=", "B", "B"];
+let M = null, S = { route: "", device: "", R: {}, i: 0, auto: true, ver: "original" };
+try { const d = JSON.parse(localStorage.getItem("x050r2") || "null"); if (d) S = Object.assign(S, d); } catch (e) {}
+const persist = () => { try { localStorage.setItem("x050r2", JSON.stringify(S)); } catch (e) {} };
+window.claude?.hot?.snapshot?.(() => S);
+
+/* ---------- audio: two <audio> elements (play in iPhone silent mode), unlocked on the first tap ---------- */
+const els = [new Audio(), new Audio()];
+els.forEach(e => { e.preload = "auto"; e.setAttribute("playsinline", ""); });
+let unlocked = false;
+const silent = (() => { const n = 2400, b = new ArrayBuffer(44 + n * 2), v = new DataView(b); const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 48000, true); v.setUint32(28, 96000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, n * 2, true);
+  return URL.createObjectURL(new Blob([b], { type: "audio/wav" })); })();
+function unlock() { if (unlocked) return; unlocked = true; els.forEach(e => { e.src = silent; const p = e.play(); if (p) p.then(() => e.pause()).catch(() => {}); }); }
+document.addEventListener("pointerdown", unlock, { capture: true });
+document.addEventListener("touchend", unlock, { capture: true });
+
+const cache = new Map();
+function load(f) {
+  if (!cache.has(f)) cache.set(f, fetch(f).then(r => { if (!r.ok) throw new Error("could not load " + f + " (" + r.status + ")"); return r.arrayBuffer(); }).then(buf => {
+    const v = new DataView(buf); let o = 12, data = 44, len = buf.byteLength - 44;
+    while (o + 8 <= buf.byteLength) { const id = String.fromCharCode(v.getUint8(o), v.getUint8(o + 1), v.getUint8(o + 2), v.getUint8(o + 3)), sz = v.getUint32(o + 4, true); if (id === "data") { data = o + 8; len = Math.min(sz, buf.byteLength - data); break; } o += 8 + sz + (sz & 1); }
+    const pcm = new Int16Array(buf.slice(data, data + (len & ~1)));
+    return { url: URL.createObjectURL(new Blob([buf], { type: "audio/wav" })), pcm, dur: pcm.length / 48000 };
+  }));
+  return cache.get(f);
+}
+const filesOf = it => it.t === "d" ? M.decisions[it.i].files[S.ver].slice() : [];
+function preload(k) { for (let j = k; j < Math.min(items.length, k + 2); j++) filesOf(items[j]).forEach(f => load(f).catch(() => {})); }
+
+let P = { files: [], side: 0, on: false, token: 0, data: [] };
+function status(t) { const el = $("#pstat"); if (el) el.textContent = t; }
+function stopAll() { els.forEach(e => { try { e.pause(); } catch (x) {} }); P.on = false; ui(); }
+async function start(files, opts = {}) {
+  const tok = ++P.token; stopAll();
+  P.files = files; P.side = opts.side || 0; P.loop = !!opts.loop;
+  status("Loading ...");
+  let d;
+  try { d = await Promise.all(files.map(load)); } catch (e) { if (tok === P.token) showErr(e.message); return; }
+  if (tok !== P.token) return;
+  P.data = d;
+  d.forEach((x, k) => { const e = els[k]; if (e.src !== x.url) e.src = x.url; e.loop = P.loop; e.currentTime = 0; });
+  const e = els[P.side];
+  e.onended = () => { if (!P.loop && P.on) { P.on = false; ui(); } };
+  try { await e.play(); P.on = true; hideErr(); } catch (er) { showErr("Your browser blocked playback (" + er.name + "). Tap the play key again."); }
+  ui();
+}
+function switchTo(side) {
+  if (P.data.length < 2) return;
+  if (!P.on) { start(P.files, { loop: true, side }); return; }
+  if (side === P.side) return;
+  const from = els[P.side], to = els[side];
+  to.currentTime = from.currentTime;
+  const p = to.play(); from.pause(); P.side = side;
+  if (p) p.catch(er => showErr("Playback blocked (" + er.name + ")."));
+  ui();
+}
+function showErr(m) { const el = $("#perr"); if (el) { el.hidden = false; el.textContent = m + " If you still hear nothing: check the phone's volume and that no Bluetooth device is taking the sound."; } status("Not playing"); }
+function hideErr() { const el = $("#perr"); if (el) el.hidden = true; }
+function ui() {
+  document.querySelectorAll("[data-side]").forEach(b => b.classList.toggle("on", P.on && +b.dataset.side === P.side));
+  const bp = $("#bigplay"); if (bp) { bp.classList.toggle("on", P.on); bp.innerHTML = P.on ? "&#9632;&nbsp; Stop" : "&#9654;&nbsp; Play"; }
+  if (!P.on) status(P.data.length ? "Stopped" : "Tap to play");
+}
+function draw() {
+  const cv = $("#wave");
+  if (cv && P.data.length) {
+    const W = cv.clientWidth, H = cv.clientHeight, r = window.devicePixelRatio || 1;
+    if (cv.width !== Math.round(W * r)) { cv.width = Math.round(W * r); cv.height = Math.round(H * r); cv._peaks = null; }
+    const x = P.data[P.side] || P.data[0], g = cv.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0);
+    if (!cv._peaks || cv._src !== x) { const n = x.pcm.length, st = n / W, pk = []; for (let i = 0; i < W; i++) { let m = 0; const a = Math.floor(i * st), b = Math.min(n, Math.floor((i + 1) * st)); for (let j = a; j < b; j += 8) { const v = Math.abs(x.pcm[j]); if (v > m) m = v; } pk.push(m / 32768); } cv._peaks = pk; cv._src = x; }
+    const e = els[P.side], p = x.dur ? Math.min(1, e.currentTime / x.dur) : 0;
+    g.clearRect(0, 0, W, H);
+    cv._peaks.forEach((v, i) => { g.fillStyle = i / W < p ? "#f4a940" : "#6d4c22"; const h = Math.max(1, v * H * 1.6); g.fillRect(i, (H - h) / 2, 1, h); });
+    g.fillStyle = "#f4a940"; g.fillRect(p * W, 0, 2, H);
+    if (P.on) status((P.data.length > 1 ? "Playing " + "AB"[P.side] : "Playing") + "  " + e.currentTime.toFixed(1) + " / " + x.dur.toFixed(1) + " s");
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+document.addEventListener("click", e => {
+  const cv = e.target.closest("#wave");
+  if (cv && P.data.length && P.on) { const r = cv.getBoundingClientRect(), x = P.data[P.side]; els[P.side].currentTime = (e.clientX - r.left) / r.width * x.dur; }
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopAll(); });
+
+/* ---------- items and screens (round 2: blind decisions, original + octave-up as ONE decision) ---------- */
+const ROUTES = [["earbuds", "Phone + earbuds"], ["speaker", "Phone speaker"], ["headphones", "Headphones"]];
+const ANS = [["A", "A"], ["B", "B"], ["none", "No difference"], ["unsure", "Unsure"]];
+const LOW = [["A", "A"], ["B", "B"], ["tie", "Same"]];
+const CONF = [["low", "Guess"], ["mid", "Fairly sure"], ["high", "Sure"]];
+let items = [], showAll = false;
+const R = () => (S.R[S.route] = S.R[S.route] || {});
+function buildItems() { items = [{ t: "intro" }]; M.decisions.forEach((q, i) => items.push({ t: "d", i })); items.push({ t: "done" }); }
+const answered = it => it.t === "d" ? !!R()[M.decisions[it.i].id]?.v : it.t === "intro" ? !!S.route : false;
+const count = () => items.filter(it => it.t === "d" && answered(it)).length, total = () => M.decisions.length;
+const stepName = it => it.t === "intro" ? "Before you start" : it.t === "done" ? "Results" : "Decision " + (it.i + 1) + " / " + M.decisions.length;
+const playerHtml = (pair) => `
+  <div class="player">
+    <div class="pstat"><span id="pstat">Tap to play</span><span>${pair ? "loops, A and B stay in sync" : ""}</span></div>
+    <div class="fig"><canvas id="wave" aria-label="Waveform, tap to jump while playing"></canvas></div>
+    ${pair ? `<div class="keys"><button class="key ka" data-side="0">A<small>tap to hear A</small></button><button class="key kb" data-side="1">B<small>tap to hear B</small></button></div><button class="stopln" id="stopln">Stop</button>`
+           : `<button class="bigplay" id="bigplay">&#9654;&nbsp; Play</button>`}
+  </div>
+  <div class="err" id="perr" hidden></div>`;
+const group = (name, opts, val, label) => `<p class="soft" style="margin:4px 0 6px">${label}</p><div class="pf" role="group" aria-label="${esc(label)}" style="grid-template-columns:repeat(${opts.length},1fr)">${opts.map(([k, t]) => `<button data-${name}="${k}" aria-pressed="${val === k}">${t}</button>`).join("")}</div>`;
+function render() {
+  const it = items[S.i] || items[0], v = $("#view");
+  $("#step").textContent = showAll ? "All decisions" : stepName(it);
+  $("#prog").style.width = (100 * count() / total()) + "%";
+  $("#allBtn").textContent = showAll ? "Close" : "All decisions";
+  $("#back").disabled = showAll || S.i === 0;
+  const nx = $("#next"); nx.disabled = showAll || S.i >= items.length - 1 || (it.t === "intro" && !S.route);
+  nx.textContent = it.t === "intro" ? "Start" : S.i === items.length - 2 ? "See results" : "Next";
+  nx.classList.toggle("ready", answered(it));
+  if (showAll) { v.innerHTML = listHtml(); return; }
+  if (it.t === "intro") v.innerHTML = `
+    <h1>X 0.5.0 &middot; round 2</h1>
+    <p>${M.decisions.length} blind decisions, about 45 seconds each (under 12 minutes). Nothing tells you what A and B are; that is revealed only after you send the results.</p>
+    <ul class="how">
+      <li><b>Pick how you are listening.</b> Do one full pass per way of listening; each keeps its own answers.</li>
+      <li>Set a comfortable, fairly loud volume with the sound check, then <b>leave the volume alone</b>.</li>
+      <li>Every decision has an <b>Original</b> and an <b>Octave up</b> version of the same pair. Use either or both: it is one answer, not two.</li>
+      <li>"No difference" and "Unsure" are good answers.</li>
+    </ul>
+    ${group("route", ROUTES, S.route, "How are you listening?")}
+    <p class="soft" style="margin:4px 0 6px">Phone / earbuds model (optional)</p>
+    <textarea id="device" style="min-height:44px" placeholder="e.g. phone model + earbuds">${esc(S.device || "")}</textarea>
+    <p class="kicker" style="margin-top:14px">Sound check</p>
+    ${playerHtml(false)}
+    <label class="toggle"><span>Play each new pair automatically</span><input type="checkbox" id="auto" ${S.auto ? "checked" : ""}></label>`;
+  else if (it.t === "d") {
+    const q = M.decisions[it.i], a = R()[q.id] || {};
+    v.innerHTML = `<p class="kicker">Decision ${it.i + 1} &middot; ${esc(ROUTES.find(r => r[0] === S.route)?.[1] || "")}</p><p class="q">${esc(q.question)}</p>
+      ${group("ver", [["original", "Original"], ["octave", "Octave up"]], S.ver, "Version (same pair, one decision)")}
+      ${playerHtml(true)}
+      ${group("v", ANS, a.v, "Which do you prefer?")}
+      ${group("low", LOW, a.low, "Which has more low-end weight?")}
+      ${group("conf", CONF, a.conf, "How sure are you?")}
+      <details${a.n ? " open" : ""}><summary>Add words (optional)</summary><textarea data-note="1" placeholder="What did you hear?">${esc(a.n || "")}</textarea></details>`;
+  } else {
+    v.innerHTML = `<h1>Results</h1><p>${count()} of ${total()} answered for this way of listening. Tap Copy, then paste it into the chat.</p>
+      <button class="bigplay" id="copy">Copy results</button><p class="soft" id="copyMsg" aria-live="polite" style="margin-top:8px"></p>
+      <pre id="out">${esc(resultsText())}</pre>
+      <button class="stopln" id="reset" style="color:var(--b);border-color:var(--b)">Clear answers for this way of listening</button>`;
+  }
+  P.data = []; P.files = [];
+}
+function listHtml() {
+  return "<h2>All decisions</h2><div class='list'>" + items.map((it, k) => it.t === "d" ? `<button class="li${answered(it) ? " done" : ""}" data-go="${k}"><span>${it.i + 1}. ${esc(M.decisions[it.i].question)}</span><em>${answered(it) ? "done" : "open"}</em></button>` : "").join("")
+    + `</div><div class="grp">Finish</div><div class="list"><button class="li" data-go="${items.length - 1}"><span><b>Results</b></span><em>copy</em></button></div>`;
+}
+function go(k, viaTap) {
+  stopAll(); showAll = false;
+  S.i = Math.max(0, Math.min(items.length - 1, k)); persist(); render(); $("#main").scrollTop = 0; preload(S.i);
+  const it = items[S.i], f = filesOf(it);
+  if (viaTap && S.auto && it.t === "d") start(f, { loop: true, side: 0 });
+}
+function resultsText() {
+  const L = ["X 0.5.0 listening round 2 (" + new Date().toLocaleDateString() + ")", "route: " + (S.route || "-") + " | device: " + (S.device || "-"), "",
+             "id | preferred (A/B/none/unsure) | low-end weight (A/B/tie) | confidence | words"];
+  M.decisions.forEach(q => { const a = R()[q.id] || {}; L.push(q.id + " | " + (a.v || "-") + " | " + (a.low || "-") + " | " + (a.conf || "-") + (a.n ? " | " + a.n.replace(/\s+/g, " ") : "")); });
+  return L.join("\n");
+}
+document.addEventListener("click", e => {
+  const t = e.target, it = items[S.i];
+  const sd = t.closest("[data-side]"); if (sd) { const s = +sd.dataset.side; if (!P.data.length || !P.on) start(filesOf(it), { loop: true, side: s }); else switchTo(s); return; }
+  if (t.closest("#stopln")) { stopAll(); return; }
+  if (t.closest("#bigplay")) { if (P.on) stopAll(); else start(["soundcheck.wav"], { loop: false }); return; }
+  const rt = t.closest("[data-route]"); if (rt) { S.route = rt.dataset.route; persist(); render(); return; }
+  const vr = t.closest("[data-ver]"); if (vr) { const was = P.on, side = P.side; S.ver = vr.dataset.ver; persist(); render(); if (was) start(filesOf(it), { loop: true, side }); return; }
+  for (const k of ["v", "low", "conf"]) { const b = t.closest("[data-" + k + "]"); if (b) { const id = M.decisions[it.i].id; R()[id] = Object.assign(R()[id] || {}, { [k]: b.dataset[k] }); persist(); keepPlaying(render); return; } }
+  const gl = t.closest("[data-go]"); if (gl) { go(+gl.dataset.go, true); return; }
+  if (t.closest("#copy")) { navigator.clipboard.writeText(resultsText()).then(() => { $("#copyMsg").textContent = "Copied. Paste it into the chat."; }).catch(() => { $("#copyMsg").textContent = "Copy was blocked: press and hold the text below, Select All, Copy."; }); return; }
+  if (t.closest("#reset")) { const m = $("#copyMsg"); if (m.dataset.arm !== "1") { m.dataset.arm = "1"; m.textContent = "Tap again to clear these answers."; return; } S.R[S.route] = {}; persist(); go(0, false); }
+});
+function keepPlaying(fn) { const keep = { data: P.data, files: P.files }; fn(); P.data = keep.data; P.files = keep.files; ui(); }
+document.addEventListener("change", e => { if (e.target.id === "auto") { S.auto = e.target.checked; persist(); } });
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.id === "device") { S.device = t.value; persist(); return; }
+  if (!t.dataset.note) return;
+  const id = M.decisions[items[S.i].i].id; R()[id] = Object.assign(R()[id] || {}, { n: t.value }); persist();
+});
+$("#back").onclick = () => go(S.i - 1, true);
+$("#next").onclick = () => go(S.i + 1, true);
+$("#allBtn").onclick = () => { stopAll(); showAll = !showAll; render(); $("#main").scrollTop = 0; };
+document.addEventListener("keydown", e => {
+  if (e.target.closest("textarea")) return;
+  if (e.key === "a" || e.key === "A") switchTo(0); else if (e.key === "b" || e.key === "B") switchTo(1);
+  else if (e.key === "ArrowRight") go(S.i + 1, true); else if (e.key === "ArrowLeft") go(S.i - 1, true);
+});
+fetch("manifest.json").then(r => { if (!r.ok) throw new Error("manifest " + r.status); return r.json(); })
+  .then(m => { M = m; buildItems(); if (S.i >= items.length) S.i = 0; render(); preload(S.i); })
+  .catch(e => { $("#view").innerHTML = `<div class="err">Could not load the test material: ${esc(e.message)}</div>`; });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+"round": "X 0.5.0 candidate, listening round 2",
+"decisions": [
+ {"id":"d1","question":"Resonant filter bass: which sounds heavier while the filter still speaks?","files":{"original":["d1_A.wav","d1_B.wav"],"octave":["d1_oct_A.wav","d1_oct_B.wav"]}},
+ {"id":"d2","question":"808 pitch: which sounds more natural after the initial drop?","files":{"original":["d2_A.wav","d2_B.wav"],"octave":["d2_oct_A.wav","d2_oct_B.wav"]}},
+ {"id":"d3","question":"The filter resonance rises during the clip. Which keeps the bottom through the sweep?","files":{"original":["d3_A.wav","d3_B.wav"],"octave":["d3_oct_A.wav","d3_oct_B.wav"]}},
+ {"id":"d4","question":"Driven 808: which reads as heavier and grittier?","files":{"original":["d4_A.wav","d4_B.wav"],"octave":["d4_oct_A.wav","d4_oct_B.wav"]}},
+ {"id":"d5","question":"Driven 808: which sounds better: weight, grit, clarity on the low notes?","files":{"original":["d5_A.wav","d5_B.wav"],"octave":["d5_oct_A.wav","d5_oct_B.wav"]}},
+ {"id":"d6","question":"Driven resonant bass: which gets gritty without thinning?","files":{"original":["d6_A.wav","d6_B.wav"],"octave":["d6_oct_A.wav","d6_oct_B.wav"]}},
+ {"id":"d7","question":"Which holds weight while the filter still speaks?","files":{"original":["d7_A.wav","d7_B.wav"],"octave":["d7_oct_A.wav","d7_oct_B.wav"]}},
+ {"id":"d8","question":"Fingerstyle: which sounds more like a real, playable bass?","files":{"original":["d8_A.wav","d8_B.wav"],"octave":["d8_oct_A.wav","d8_oct_B.wav"]}},
+ {"id":"d9","question":"808 body: which has the better attack-to-tail shape?","files":{"original":["d9_A.wav","d9_B.wav"],"octave":["d9_oct_A.wav","d9_oct_B.wav"]}},
+ {"id":"d10","question":"Which do you prefer?","files":{"original":["d10_A.wav","d10_B.wav"],"octave":["d10_oct_A.wav","d10_oct_B.wav"]}}
+]
+}

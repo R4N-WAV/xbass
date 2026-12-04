@@ -16,6 +16,9 @@
 #include <fstream>
 #include <map>
 #include <sstream>
+#include <filesystem>
+#include <functional>
+#include <iomanip>
 
 using namespace xe;
 using namespace xe::synth;
@@ -422,6 +425,170 @@ int drive()
                 }
     return 0;
 }
+
+// ------------------------------------------------------------------------------------------------ --round2 (section 5)
+// Phone-ready blind round 2. Page material (neutral ids, no labels) -> <pageDir>; key, raw factory-gain copies and the
+// matched-gain log -> <keyDir> (kept apart from the page). Sides are assigned from a recorded private seed.
+std::vector<xt::Note> riffNotes (int transpose)
+{
+    std::vector<xt::Note> r = { { 0.00, 0.25, 28, 1.00f }, { 0.30, 0.55, 28, 0.55f }, { 0.60, 0.80, 40, 0.80f }, { 0.90, 1.15, 28, 0.60f },
+                                { 1.20, 1.70, 31, 0.90f }, { 1.80, 2.05, 33, 0.85f }, { 2.10, 2.35, 33, 0.50f }, { 2.40, 2.75, 35, 0.90f },
+                                { 2.65, 3.00, 38, 0.80f }, { 3.00, 4.00, 28, 1.00f } };
+    for (auto& n : r) n.note += transpose;
+    return r;
+}
+constexpr double kRiffS = 4.8;
+double stMaxDb (const std::vector<float>& x)
+{
+    double best = 0; const size_t w = 4800;
+    for (size_t a = 0; a + w < x.size(); a += 480) { double e = 0; for (size_t i = a; i < a + w; ++i) e += (double) x[i] * x[i]; best = std::max (best, e / (double) w); }
+    return 10 * std::log10 (std::max (best, 1e-20));
+}
+void wav16 (const std::string& path, const std::vector<float>& x, uint32_t seed)
+{
+    FILE* f = std::fopen (path.c_str(), "wb"); if (! f) { std::fprintf (stderr, "cannot write %s\n", path.c_str()); std::exit (3); }
+    const uint32_t n = (uint32_t) x.size(), bytes = n * 2;
+    auto u32 = [&] (uint32_t v) { std::fwrite (&v, 4, 1, f); }; auto u16 = [&] (uint16_t v) { std::fwrite (&v, 2, 1, f); };
+    std::fwrite ("RIFF", 1, 4, f); u32 (36 + bytes); std::fwrite ("WAVEfmt ", 1, 8, f); u32 (16); u16 (1); u16 (1); u32 (48000); u32 (96000); u16 (2); u16 (16);
+    std::fwrite ("data", 1, 4, f); u32 (bytes);
+    uint32_t r = seed; auto rnd = [&] { r = r * 1664525u + 1013904223u; return (double) (r >> 8) / 16777216.0; };
+    for (float v : x) { const int16_t q = (int16_t) std::clamp (std::lround (std::clamp ((double) v, -1.0, 1.0) * 32767.0 + (rnd() - rnd())), -32768L, 32767L); std::fwrite (&q, 2, 1, f); }
+    std::fclose (f);
+}
+uint64_t fnv (const std::vector<float>& x) { uint64_t h = 1469598103934665603ull; for (float v : x) { uint32_t b; std::memcpy (&b, &v, 4); for (int i = 0; i < 4; ++i) { h ^= (b >> (8 * i)) & 0xff; h *= 1099511628211ull; } } return h; }
+std::string jsEsc (const std::string& t) { std::string o; for (char c : t) { if (c == '"' || c == '\\') o += '\\'; o += c; } return o; }
+
+// render with a resonance ramp (setPatch every 64 samples; the engine's documented control path)
+std::vector<float> renderResoSweep (Patch p, const std::vector<xt::Note>& notes, double r0, double r1)
+{
+    auto e = std::make_unique<Engine>(); p.sy.reso = (float) r0; e->setPatch (p); e->prepare (48000);
+    struct Ev { long pos; bool on; int note; float vel; }; std::vector<Ev> ev;
+    for (auto& n : notes) { ev.push_back ({ (long) (n.on * 48000), true, n.note, n.vel }); ev.push_back ({ (long) (n.off * 48000), false, n.note, 0 }); }
+    std::stable_sort (ev.begin(), ev.end(), [] (const Ev& a, const Ev& b) { return a.pos < b.pos; });
+    const long total = (long) (kRiffS * 48000); std::vector<float> l ((size_t) total), r ((size_t) total);
+    size_t k = 0; long pos = 0;
+    while (pos < total)
+    {
+        long end = std::min (total, pos + 64);
+        while (k < ev.size() && ev[k].pos <= pos) { if (ev[k].on) e->noteOn (ev[k].note, ev[k].vel); else e->noteOff (ev[k].note); ++k; }
+        if (k < ev.size() && ev[k].pos < end) end = ev[k].pos;
+        p.sy.reso = (float) (r0 + (r1 - r0) * (double) pos / (double) total); e->setPatch (p);
+        e->render (l.data() + pos, r.data() + pos, (int) (end - pos));
+        pos = end;
+    }
+    return l;
+}
+std::vector<float> splitDriveRiff (Patch p, float driveDb, int tr)
+{
+    p.vt.driveDb = 0; const auto x = xt::renderPhrase (p, riffNotes (tr), 48000, kRiffS).l;
+    vanta::SplitBandDrive sd; sd.prepare (48000, 130.0);
+    const float g = (float) std::pow (10.0, driveDb / 20.0), mk = (float) vanta::driveMakeup (g);
+    std::vector<float> y (x.size());
+    for (size_t i = 0; i < x.size(); ++i) y[i] = sd.process (x[i] / 0.95f * 4.0f, g, mk, 2) * 0.95f / 4.0f;
+    // the projection side carries the engine's 16-sample latency; the split stage adds its own 16: align to the engine
+    std::vector<float> a (y.size(), 0.0f); for (size_t i = 16; i < y.size(); ++i) a[i - 16] = y[i];
+    return a;
+}
+
+int round2 (const char* pageDir, const char* keyDir, uint32_t privateSeed)
+{
+    namespace fsys = std::filesystem;
+    fsys::create_directories (pageDir); fsys::create_directories (std::string (keyDir) + "/raw");
+    struct Side { std::string label; std::function<std::vector<float> (int)> make; };
+    struct Dec { std::string question, decision, hold; Side x, y; };
+    auto pr = [] (const char* n) { return preset (n); };
+    auto riffOf = [] (Patch p, int tr) { return xt::renderPhrase (p, riffNotes (tr), 48000, kRiffS).l; };
+    auto c8 = [] (Patch p) { p.syInternal.ladderComp = 3; p.syInternal.ladderAuxRatio = 8; return p; };
+    std::vector<Dec> d;
+    // 1. ladder core, Lock off, resonance sweep 0 -> 0.9 across the riff
+    { Patch a = pr ("Ladder Growl"); a.sy.subLock = false; Patch b = c8 (a);
+      d.push_back ({ "The filter resonance rises during the clip. Which keeps the bottom through the sweep?", "ladder core (Lock off)", "Ladder Growl, Lock off, same cutoff, resonance 0 -> 90 %",
+                     { "0.4.0 ladder (sqrt makeup)", [a] (int t) { return renderResoSweep (a, riffNotes (t), 0.0, 0.9); } },
+                     { "candidate C: parallel low restore at 8 f0", [b] (int t) { return renderResoSweep (b, riffNotes (t), 0.0, 0.9); } } }); }
+    // 2. candidate core (Lock off) vs the owner's round-1 preference (old ladder + Sub Lock on)
+    { Patch a = pr ("Ladder Growl"); a.sy.subLock = true; Patch b = c8 (pr ("Ladder Growl")); b.sy.subLock = false;
+      d.push_back ({ "Resonant filter bass: which sounds heavier while the filter still speaks?", "candidate core vs Sub Lock", "Ladder Growl, factory resonance",
+                     { "0.4.0 ladder + Sub Lock on", [=] (int t) { return riffOf (a, t); } }, { "candidate C 8 f0, Lock off", [=] (int t) { return riffOf (b, t); } } }); }
+    // 3. lock policy on the fixed candidate core
+    { Patch a = c8 (pr ("Ladder Growl")); a.sy.subLock = true; Patch b = a; b.syInternal.lockPolicy = 1;
+      d.push_back ({ "Which holds weight while the filter still speaks?", "lock policy (fixed core C 8 f0)", "Ladder Growl, candidate core, Lock on",
+                     { "Lock: fundamental + sub", [=] (int t) { return riffOf (a, t); } }, { "Lock: + low harmonics up to 150 Hz", [=] (int t) { return riffOf (b, t); } } }); }
+    // 4. pre vs post drive placement, same projection, same resonant filter
+    { Patch a = pr ("Ladder Growl"); a.vt.driveDb = 30; Patch b = a; b.syInternal.drivePlace = 1;
+      d.push_back ({ "Driven resonant bass: which gets gritty without thinning?", "drive placement", "Ladder Growl, drive 30 dB, same projection and filter",
+                     { "drive before the filter (0.4.0)", [=] (int t) { return riffOf (a, t); } }, { "drive after the filter", [=] (int t) { return riffOf (b, t); } } }); }
+    // 5. projection 16 vs 48 harmonics, filter off
+    { Patch a = pr ("Phone Growl 808"); a.vt.driveDb = 30; Patch b = a; b.syInternal.driveHarm = 48;
+      d.push_back ({ "Driven 808: which reads as heavier and grittier?", "projection harmonic count", "Phone Growl 808, drive 30 dB, filter off",
+                     { "projection H2-16 (0.4.0)", [=] (int t) { return riffOf (a, t); } }, { "projection H2-48", [=] (int t) { return riffOf (b, t); } } }); }
+    // 6. round 1 leftover: 808 drive method with the preset trim kept
+    { Patch a = pr ("Clean 808"); a.vt.driveDb = 18;
+      d.push_back ({ "Driven 808: which sounds better: weight, grit, clarity on the low notes?", "round 1: 808 drive method (trims kept)", "Clean 808, drive 18 dB, preset trim",
+                     { "projection drive (synth method)", [=] (int t) { return riffOf (a, t); } }, { "split drive above 130 Hz (string method)", [=] (int t) { return splitDriveRiff (a, 18, t); } } }); }
+    // 7. round 1 leftover: fingerstyle VANTA vs SCME
+    d.push_back ({ "Fingerstyle: which sounds more like a real, playable bass?", "round 1: fingerstyle engine", "riff, factory trims",
+                   { "VANTA STRING Foundation", [=] (int t) { return riffOf (pr ("Foundation"), t); } }, { "SCME Modal Finger", [=] (int t) { return riffOf (pr ("Modal Finger"), t); } } });
+    // 8. round 1 leftover: punch model
+    { Patch a = pr ("Clean 808"), b = a; b.sy.punch = 0.0f;
+      d.push_back ({ "808 body: which has the better attack-to-tail shape?", "round 1: punch", "Clean 808, one option changes",
+                     { "punch + body (two-stage decay)", [=] (int t) { return riffOf (a, t); } }, { "single exponential decay", [=] (int t) { return riffOf (b, t); } } }); }
+    // 9. round 1 leftover: tail bend
+    { Patch a = pr ("Long 808"), b = a; b.sy.tailCents = 0.0f;
+      d.push_back ({ "808 pitch: which sounds more natural after the initial drop?", "round 1: tail bend", "Long 808, one option changes",
+                     { "fast drop + slow settle", [=] (int t) { return riffOf (a, t); } }, { "fast drop only", [=] (int t) { return riffOf (b, t); } } }); }
+    // 10. hidden identical control
+    d.push_back ({ "Which do you prefer?", "control (identical bytes and gain)", "Warm Saw both sides",
+                   { "Warm Saw", [=] (int t) { return riffOf (pr ("Warm Saw"), t); } }, { "Warm Saw (identical)", [=] (int t) { return riffOf (pr ("Warm Saw"), t); } } });
+
+    // private shuffle of decision order and sides
+    std::vector<int> order (d.size()); for (size_t i = 0; i < d.size(); ++i) order[i] = (int) i;
+    uint32_t r = privateSeed; auto rnd = [&] { r = r * 1664525u + 1013904223u; return r >> 8; };
+    for (size_t i = order.size() - 1; i > 0; --i) std::swap (order[i], order[rnd() % (i + 1)]);
+    std::ostringstream man, key; man << std::fixed << std::setprecision (2); key << std::fixed << std::setprecision (3);
+    man << "{\n\"round\": \"X 0.5.0 candidate, listening round 2\",\n\"decisions\": [\n";
+    key << "{\n\"private_seed\": " << privateSeed << ",\n\"note\": \"KEY - keep away from the listener until the results are exported. Gains are the presentation gains applied to the 16-bit page files; raw/ holds factory-gain copies.\",\n\"decisions\": [\n";
+    for (size_t n = 0; n < order.size(); ++n)
+    {
+        const Dec& q = d[(size_t) order[n]];
+        const bool swap = (rnd() & 1) != 0;
+        const std::string id = "d" + std::to_string (n + 1);
+        man << " {\"id\":\"" << id << "\",\"question\":\"" << jsEsc (q.question) << "\",\"files\":{";
+        key << " {\"id\":\"" << id << "\",\"decision\":\"" << jsEsc (q.decision) << "\",\"held_constant\":\"" << jsEsc (q.hold) << "\",\"A\":\"" << jsEsc (swap ? q.y.label : q.x.label)
+            << "\",\"B\":\"" << jsEsc (swap ? q.x.label : q.y.label) << "\",\"versions\":{";
+        for (int v = 0; v < 2; ++v)
+        {
+            const int tr = v ? 12 : 0; const char* vn = v ? "octave" : "original";
+            std::vector<float> A = (swap ? q.y : q.x).make (tr), B = (swap ? q.x : q.y).make (tr);
+            const bool control = q.decision.rfind ("control", 0) == 0;
+            if (control) B = A;
+            const std::string ra = std::string (keyDir) + "/raw/" + id + "_" + vn + "_A.wav", rb = std::string (keyDir) + "/raw/" + id + "_" + vn + "_B.wav";
+            wav16 (ra, A, 7u); wav16 (rb, B, 7u);
+            const double sa = stMaxDb (A), sb = stMaxDb (B), target = std::min (sa, sb);
+            double ga = target - sa, gb = target - sb;
+            double pk = std::max (20 * std::log10 (peakAbs (A)) + ga, 20 * std::log10 (peakAbs (B)) + gb);
+            const double safety = pk > -1.0 ? -1.0 - pk : 0.0;   // both reduced equally
+            ga += safety; gb += safety;
+            for (auto& x : A) x = (float) (x * std::pow (10.0, ga / 20)); for (auto& x : B) x = (float) (x * std::pow (10.0, gb / 20));
+            const double f0 = noteToHz (28 + tr);
+            const double fa = demodDbF (A, 150000, 190000, 48000, f0), fb = demodDbF (B, 150000, 190000, 48000, f0);
+            const std::string fa1 = id + (v ? "_oct" : "") + "_A.wav", fb1 = id + (v ? "_oct" : "") + "_B.wav";
+            wav16 (std::string (pageDir) + "/" + fa1, A, control ? 99u : 11u + (uint32_t) n); wav16 (std::string (pageDir) + "/" + fb1, B, control ? 99u : 101u + (uint32_t) n);
+            man << (v ? "," : "") << "\"" << vn << "\":[\"" << fa1 << "\",\"" << fb1 << "\"]";
+            key << (v ? "," : "") << "\"" << vn << "\":{\"gain_db_A\":" << ga << ",\"gain_db_B\":" << gb << ",\"st_max_matched_A\":" << stMaxDb (A) << ",\"st_max_matched_B\":" << stMaxDb (B)
+                << ",\"peak_matched_A\":" << 20 * std::log10 (peakAbs (A)) << ",\"peak_matched_B\":" << 20 * std::log10 (peakAbs (B))
+                << ",\"long_low_note_fund_matched_A_dbfs\":" << fa << ",\"long_low_note_fund_matched_B_dbfs\":" << fb
+                << ",\"raw_float_fnv_A\":\"" << std::hex << fnv (A) << "\",\"raw_float_fnv_B\":\"" << fnv (B) << std::dec << "\"}";
+        }
+        man << "}}" << (n + 1 < order.size() ? ",\n" : "\n");
+        key << "}}" << (n + 1 < order.size() ? ",\n" : "\n");
+    }
+    man << "]\n}\n"; key << "]\n}\n";
+    wav16 (std::string (pageDir) + "/soundcheck.wav", xt::renderPhrase (preset ("Foundation"), riffNotes (12), 48000, kRiffS).l, 3u);   // not part of any pair
+    std::ofstream (std::string (pageDir) + "/manifest.json") << man.str();
+    std::ofstream (std::string (keyDir) + "/round2_KEY.json") << key.str();
+    std::printf ("round 2: %zu decisions -> %s (key in %s)\n", d.size(), pageDir, keyDir);
+    return 0;
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -437,6 +604,7 @@ int main (int argc, char** argv)
     if (m == "--ladder-alias") return ladderAlias();
     if (m == "--ladder-engine") return ladderEngine();
     if (m == "--drive") return drive();
+    if (m == "--round2" && argc > 4) return round2 (argv[2], argv[3], (uint32_t) std::strtoul (argv[4], nullptr, 10));
     std::fprintf (stderr, "usage: xlab --identity|--e1bands|--history|--ladder-fixture|--ladder-scalar|--ladder-sweep|--ladder-linear|--ladder-alias|--ladder-engine\n");
     return 1;
 }
