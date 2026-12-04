@@ -285,7 +285,7 @@ void DetailPanel::paint (juce::Graphics& g)
 
     drawAmber (g, pageTitle, juce::Rectangle<float> (34, 20, 520, 40), assets.font (30.0f, true).withExtraKerningFactor (0.06f));
     drawAmber (g, "PAGE 0" + juce::String (section + 1) + "  /  " + (sourceName == "SCME" ? juce::String ("SCME") : "VANTA " + sourceName),
-               { sheets > 1 ? 440 : 560, 30, 360, 20 }, assets.font (11.0f, true).withExtraKerningFactor (0.2f), col::amberDim);
+               { sheets > 1 ? 440.0f : 560.0f, 30.0f, 360.0f, 20.0f }, assets.font (11.0f, true).withExtraKerningFactor (0.2f), col::amberDim);
     g.setColour (col::amberDim);
     g.fillRect (b.withTrimmedLeft (34).withTrimmedRight (34).withY (64).withHeight (1.5f));
     for (auto& grp : groups)
