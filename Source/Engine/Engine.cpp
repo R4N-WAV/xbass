@@ -5,18 +5,32 @@ namespace xe
 void Engine::prepare (double hostSampleRate) noexcept
 {
     hostFs = hostSampleRate > 0.0 && std::isfinite (hostSampleRate) ? hostSampleRate : 48000.0;
-    for (size_t i = 0; i < voices.size(); ++i)
-        voices[i].prepare (hostFs, 0x1234567u + (uint32_t) i * 7919u);
+    for (size_t i = 0; i < strings.size(); ++i)
+        strings[i].prepare (hostFs, 0x1234567u + (uint32_t) i * 7919u);
+    for (size_t i = 0; i < synths.size(); ++i)
+        synths[i].prepare (hostFs, 0x5A17u + (uint32_t) i * 104729u);
+    for (auto& v : scmes) v.prepare (2.0 * hostFs);   // SCME: 2x internal rate (its 0.2 High quality path)
+    scmeDec.reset(); scmeTail = 0;
     padBuf.fill (0.0f); padPos = 0;
     dcx = dcy = 0.0f;
     outSm.setTime (0.02f, hostFs);
     outSm.reset (dbToGain (p.outputDb));
     stackSize = 0; keyDown.fill (false); sustainDown = false; monoIndex = -1; lastPolyNote = -1;
     samplePos = 0; lastOnSample = std::numeric_limits<int64_t>::min() / 2; lastVelIn = -1.0f; sameVelStreak = 0;
-    eff = computeEffective (p, modWheel);
+    pool = poolFor (p);
+    updateEffective();
 }
 
-VantaEffective Engine::computeEffective (const Patch& p, float modWheel) noexcept
+void Engine::updateEffective() noexcept
+{
+    eff = computeEffective (p, modWheel);
+    syEff = computeSynthEffective (p, modWheel);
+    scEff = computeScmeEffective (p, modWheel);
+}
+
+namespace
+{
+std::array<float, (size_t) Target::count> macroOffsets (const Patch& p, float modWheel) noexcept
 {
     std::array<float, (size_t) Target::count> off {};
     const float m[3] = { p.weight, p.bite, std::clamp (p.motion + modWheel, 0.0f, 1.0f) };
@@ -24,8 +38,15 @@ VantaEffective Engine::computeEffective (const Patch& p, float modWheel) noexcep
         for (const auto& s : p.macros[(size_t) i])
             if (s.target != Target::none && s.target != Target::count)
                 off[(size_t) s.target] += lerp (s.min, s.max, m[i]);
+    return off;
+}
+inline double fin (float v, float d) noexcept { return std::isfinite (v) ? (double) v : (double) d; }
+} // namespace
+
+VantaEffective Engine::computeEffective (const Patch& p, float modWheel) noexcept
+{
+    const auto off = macroOffsets (p, modWheel);
     auto o = [&] (Target t) { return (double) off[(size_t) t]; };
-    auto fin = [] (float v, float d) { return std::isfinite (v) ? (double) v : (double) d; };
     const auto& v = p.vt;
     VantaEffective e;
     e.t60Low       = std::clamp (fin (v.sustainS, 4.5f) * std::max (0.05, 1.0 + o (Target::sustain)), 0.3, 8.0);
@@ -50,19 +71,113 @@ VantaEffective Engine::computeEffective (const Patch& p, float modWheel) noexcep
     return e;
 }
 
-void Engine::setPatch (const Patch& np) noexcept
+SynthEffective Engine::computeSynthEffective (const Patch& p, float modWheel) noexcept
 {
-    p = np;
-    eff = computeEffective (p, modWheel);
+    const auto off = macroOffsets (p, modWheel);
+    auto o = [&] (Target t) { return (double) off[(size_t) t]; };
+    const auto& s = p.sy; const auto& v = p.vt;
+    SynthEffective e;
+    e.gen = p.generator == Generator::string ? Generator::resonant : p.generator;
+    e.family = e.gen == Generator::digital ? (int) synth::Family::hollow + std::clamp ((int) s.table, 0, 4)
+                                          : std::clamp ((int) s.wave, 0, 4);
+    e.shape     = std::clamp (fin (s.shape, 0.0f) + o (Target::syShape), 0.0, 1.0);
+    e.shapeEnv  = std::clamp (fin (s.shapeEnv, 0.0f), -1.0, 1.0);
+    e.toneS     = std::clamp (fin (s.toneMs, 120.0f), 5.0, 3000.0) * 0.001;
+    e.dropCents = 100.0 * std::clamp (fin (s.dropSemis, 0.0f) + o (Target::syDrop), 0.0, 36.0);
+    e.dropS     = std::clamp (fin (s.dropMs, 6.0f), 1.0, 80.0) * 0.001;
+    e.tailCents = std::clamp (fin (s.tailCents, 0.0f), 0.0, 100.0);
+    e.tailS     = std::clamp (fin (s.tailMs, 80.0f), 20.0, 400.0) * 0.001;
+    e.punch     = std::clamp (fin (s.punch, 0.25f) + o (Target::syPunch), 0.0, 1.0);
+    e.punchT60  = std::clamp (fin (s.punchMs, 120.0f), 10.0, 500.0) * 0.001;
+    e.decayT60  = std::clamp (fin (s.decayS, 1.5f) * std::max (0.05, 1.0 + o (Target::syDecay)), 0.05, 30.0);
+    e.sustain   = std::clamp (fin (s.sustain, 1.0f), 0.0, 1.0);
+    e.attackS   = std::clamp (fin (s.attackMs, 0.0f), 0.0, 500.0) * 0.001;
+    e.clickGain = fin (s.clickDb, -60.0f) <= -60.0 ? 0.0 : std::pow (10.0, std::min (fin (s.clickDb, -60.0f), 0.0) / 20.0);
+    e.asym      = std::clamp (fin (s.asym, 0.0f), 0.0, 1.0);
+    e.filter    = s.filter;
+    e.cutoffSemis = 12.0 * std::log2 (std::clamp (fin (s.cutoffHz, 8000.0f), 20.0, 20000.0) / 440.0) + o (Target::syCutoff);
+    e.reso      = std::clamp (fin (s.reso, 0.0f) + o (Target::syReso), 0.0, 1.0);
+    e.fenvSemis = std::clamp (fin (s.fenvSemis, 0.0f), 0.0, 72.0);
+    e.fdecayS   = std::clamp (fin (s.fdecayMs, 300.0f), 5.0, 3000.0) * 0.001;
+    e.keyTrack  = std::clamp (fin (s.keyTrack, 0.5f), 0.0, 1.0);
+    e.subLock   = s.subLock;
+    e.detuneCents = std::clamp (fin (s.detuneCents, 0.0f), 0.0, 50.0);
+    e.layer     = std::clamp (fin (s.layer, 0.0f), 0.0, 1.0);
+    e.sub       = std::clamp (fin (s.sub, 0.0f), 0.0, 1.0);
+    e.drift     = std::clamp (fin (s.drift, 0.0f), 0.0, 1.0);
+    e.color     = std::clamp (fin (s.color, 0.0f), 0.0, 1.0);
+    e.phase     = s.phase;
+    // shared with the string: drive (and its BITE macro), release, level, dynamics, velocity tone
+    e.driveDb   = std::clamp (fin (v.driveDb, 6.0f) + o (Target::driveDb), 0.0, 36.0);
+    e.releaseS  = std::clamp (fin (v.releaseMs, 180.0f), 10.0, 3000.0) * 0.001;
+    e.level     = std::pow (10.0, std::clamp (fin (v.levelDb, 0.0f), -24.0, 12.0) / 20.0);
+    e.dynamics  = std::clamp (fin (v.dynamics, 0.6f), 0.0, 1.0);
+    e.velTone   = std::clamp (fin (v.velTone, 0.5f), 0.0, 1.0);
+    return e;
 }
 
-VantaVoice* Engine::findVoice (int poolSize, int exclude) noexcept
+// SCME macro application, as in X 0.2 (Engine::computeEffective, SCME part).
+scme::Effective Engine::computeScmeEffective (const Patch& p, float modWheel) noexcept
 {
-    VantaVoice* oldest = nullptr;
+    const auto off = macroOffsets (p, modWheel);
+    auto o = [&] (Target t) { return off[(size_t) t]; };
+    scme::Effective e;
+    e.scAttackTilt = std::clamp (p.sc.attackTiltDb + o (Target::scAttackTilt), -24.0f, 24.0f);
+    e.scBodyTilt = std::clamp (p.sc.bodyTiltDb + o (Target::scBodyTilt), -24.0f, 24.0f);
+    e.scT60Scale = std::max (0.05f, 1.0f + o (Target::scDecayScale));
+    e.scDriveGain = dbToGain (std::clamp (p.sc.driveDb + o (Target::scDriveDb), 0.0f, 36.0f));
+    e.scPluck = std::clamp (p.sc.pluck + o (Target::scPluck), 0.02f, 0.5f);
+    e.scCutoffSemis = 12.0f * std::log2 (std::max (16.0f, p.sc.cutoffHz) / 440.0f) + o (Target::scCutoffSemis);
+    e.scLevel = dbToGain (std::clamp (p.sc.levelDb, -60.0f, 24.0f));
+    return e;
+}
+
+//==============================================================================
+template <class V> auto& Engine::poolArray() noexcept
+{
+    if constexpr (std::is_same_v<V, VantaVoice>) return strings;
+    else if constexpr (std::is_same_v<V, SynthVoice>) return synths;
+    else return scmes;
+}
+template <class V> const auto& Engine::effFor() const noexcept
+{
+    if constexpr (std::is_same_v<V, VantaVoice>) return eff;
+    else if constexpr (std::is_same_v<V, SynthVoice>) return syEff;
+    else return scEff;
+}
+template <class V> double Engine::releaseFor() const noexcept
+{
+    if constexpr (std::is_same_v<V, SynthVoice>) return syEff.releaseS;
+    else return eff.releaseS;
+}
+
+void Engine::switchPool (Pool to) noexcept
+{
+    // A patch moved new notes to another source: the old source's voices end within a bounded time (string: fret-mute
+    // <= 40 ms; synth and SCME: 4 ms choke), so no tail keeps reading a patch that no longer belongs to it.
+    for (auto& v : strings) { v.pendingNote = -1; if (v.isActive()) v.release (true, eff.releaseS); }
+    for (auto& v : synths)  { v.pendingNote = -1; if (v.isActive()) v.release (true, syEff.releaseS); }
+    for (auto& v : scmes)   { v.pendingNote = -1; if (v.isActive()) v.beginStealFade(); }
+    pool = to; monoIndex = -1; lastPolyNote = -1;
+}
+
+void Engine::setPatch (const Patch& np) noexcept
+{
+    const Pool to = poolFor (np);
+    const bool synthChanged = to == Pool::synth && pool == Pool::synth && np.generator != p.generator;
+    p = np;
+    updateEffective();
+    if (to != pool || synthChanged) switchPool (to);
+}
+
+template <class V> V* Engine::findVoice (int poolSize, int exclude) noexcept
+{
+    auto& arr = poolArray<V>();
+    V* oldest = nullptr;
     const int n = std::clamp (poolSize, 1, maxVoices);
     for (int i = 0; i < n; ++i)
     {
-        auto& v = voices[(size_t) i];
+        auto& v = arr[(size_t) i];
         if (i == exclude) continue;
         if (! v.isActive() && v.pendingNote < 0) return &v;
         if (v.pendingNote < 0 && (oldest == nullptr || v.age < oldest->age)) oldest = &v;
@@ -70,43 +185,46 @@ VantaVoice* Engine::findVoice (int poolSize, int exclude) noexcept
     return oldest;
 }
 
-void Engine::startOn (VantaVoice& v, int note, float velocity, double fromPitch, float glideMs) noexcept
+template <class V> void Engine::startOn (V& v, int note, float velocity, double fromPitch, float glideMs) noexcept
 {
     if (v.isActive() && v.pendingNote < 0)
     {
-        // stealing a sounding string: 4 ms fade, then the voice starts the pending note itself
+        // stealing a sounding voice: 4 ms fade, then the voice starts the pending note itself
         v.beginStealFade(); v.pendingNote = note; v.pendingVel = velocity;
     }
     else
-        v.strike (note, velocity, p, eff, fromPitch, glideMs);
+        v.strike (note, velocity, p, effFor<V>(), fromPitch, glideMs);
     v.age = ++ageCounter;
 }
 
-void Engine::releaseVoice (VantaVoice& v) noexcept
+template <class V> void Engine::releaseVoice (V& v) noexcept
 {
     if (p.oneShot) v.ungate();
-    else v.release (false, eff.releaseS);
+    else v.release (false, releaseFor<V>());
 }
 
-void Engine::monoStart (int note, float velocity) noexcept
+template <class V> void Engine::monoStart (int note, float velocity) noexcept
 {
-    VantaVoice* cur = monoIndex >= 0 ? &voices[(size_t) monoIndex] : nullptr;
+    auto& arr = poolArray<V>();
+    V* cur = monoIndex >= 0 ? &arr[(size_t) monoIndex] : nullptr;
     const bool sounding = cur != nullptr && cur->isActive() && cur->pendingNote < 0;
-    if (sounding && cur->note() == note)
+    if (sounding && cur->monoInPlace (p, cur->note() == note))
     {
-        // repeated note on the same string: a new excitation layer; the old energy keeps ringing (spec 6)
-        cur->strike (note, velocity, p, eff);
+        // the same string re-struck (string: new excitation layer, old energy rings on), or a phase-continuous
+        // synth / SCME voice restarted in place (no new phase, envelope continues from its current level)
+        const double from = cur->note() != note && p.glideAlways && p.glideMs > 0.0f ? cur->pitchNow() : -1.0;
+        cur->strike (note, velocity, p, effFor<V>(), from, p.glideMs);
         cur->age = ++ageCounter;
         return;
     }
-    // a different note on the mono string = a fret change: the old vibration is muted quickly on its own voice while
-    // the new note starts on another; glide "Always" starts the new strike at the old pitch
+    // a new voice: the old one is muted quickly (string fret change) or choked over 4 ms (synth phase reset); glide
+    // "Always" starts the new note at the old pitch
     const double from = sounding && p.glideAlways && p.glideMs > 0.0f ? cur->pitchNow() : -1.0;
-    if (sounding) cur->release (true, eff.releaseS);
-    VantaVoice* v = findVoice (monoVoices, monoIndex);
+    if (sounding) cur->release (true, releaseFor<V>());
+    V* v = findVoice<V> (monoVoices, monoIndex);
     if (v == nullptr) return;
     startOn (*v, note, velocity, from, p.glideMs);
-    monoIndex = (int) (v - voices.data());
+    monoIndex = (int) (v - arr.data());
 }
 
 float Engine::playAwareVelocity (float velocity, double dt, float dynamics) noexcept
@@ -142,32 +260,58 @@ void Engine::noteOn (int note, float velocity) noexcept
     }
     stack[(size_t) stackSize] = note; stackVel[(size_t) stackSize] = velocity; ++stackSize;
 
+    switch (pool)
+    {
+        case Pool::string: noteOnIn<VantaVoice> (note, velocity); break;
+        case Pool::synth:  noteOnIn<SynthVoice> (note, velocity); break;
+        case Pool::scme:   noteOnIn<scme::ScmeVoice> (note, velocity); break;
+    }
+}
+
+template <class V> void Engine::noteOnIn (int note, float velocity) noexcept
+{
+    auto& arr = poolArray<V>();
     if (! p.poly)
     {
-        VantaVoice* cur = monoIndex >= 0 ? &voices[(size_t) monoIndex] : nullptr;
+        V* cur = monoIndex >= 0 ? &arr[(size_t) monoIndex] : nullptr;
         if (p.legato && cur != nullptr && cur->isActive() && cur->isGated() && cur->note() != note)
         {
-            cur->glideTo (note, p.glideMs);   // legato: the string slides, no new strike
+            cur->glideTo (note, p.glideMs);   // legato: the pitch slides, no new strike
             cur->age = ++ageCounter;
             return;
         }
-        monoStart (note, velocity);
+        monoStart<V> (note, velocity);
         return;
     }
     // poly: the same note still sounding is re-struck on its own string (new layer, old tail continues)
-    for (auto& v : voices)
-        if (v.isActive() && v.pendingNote < 0 && v.note() == note)
+    for (auto& v : arr)
+        if (v.polySameNoteInPlace() && v.isActive() && v.pendingNote < 0 && v.note() == note)
         {
-            v.strike (note, velocity, p, eff);
+            v.strike (note, velocity, p, effFor<V>());
             v.age = ++ageCounter;
             lastPolyNote = note;
             return;
         }
-    VantaVoice* v = findVoice (p.polyVoices, -1);
+    V* v = findVoice<V> (p.polyVoices, -1);
     if (v == nullptr) return;
     const bool porta = p.glideAlways && p.glideMs > 0.0f && lastPolyNote >= 0;
     startOn (*v, note, velocity, porta ? (double) lastPolyNote : -1.0, porta ? p.glideMs : 0.0f);
     lastPolyNote = note;
+}
+
+template <class V> void Engine::monoNoteOff (int note) noexcept
+{
+    if (monoIndex < 0) return;
+    auto& v = poolArray<V>()[(size_t) monoIndex];
+    if (v.note() != note || ! v.isGated()) return;
+    if (stackSize > 0)
+    {
+        const int back = stack[(size_t) stackSize - 1];
+        lastNote = back;
+        if (p.legato) v.glideTo (back, p.glideMs);
+        else monoStart<V> (back, stackVel[(size_t) stackSize - 1]);
+    }
+    else if (! sustainDown) releaseVoice (v);
 }
 
 void Engine::noteOff (int note) noexcept
@@ -183,25 +327,24 @@ void Engine::noteOff (int note) noexcept
 
     if (! p.poly)
     {
-        if (monoIndex < 0) return;
-        auto& v = voices[(size_t) monoIndex];
-        if (v.note() != note || ! v.isGated()) return;
-        if (stackSize > 0)
+        switch (pool)
         {
-            const int back = stack[(size_t) stackSize - 1];
-            lastNote = back;
-            if (p.legato) v.glideTo (back, p.glideMs);
-            else monoStart (back, stackVel[(size_t) stackSize - 1]);
+            case Pool::string: monoNoteOff<VantaVoice> (note); break;
+            case Pool::synth:  monoNoteOff<SynthVoice> (note); break;
+            case Pool::scme:   monoNoteOff<scme::ScmeVoice> (note); break;
         }
-        else if (! sustainDown) releaseVoice (v);
         return;
     }
     if (sustainDown) return;   // held by the pedal; released on pedal up
-    for (auto& v : voices)
+    auto off = [&] (auto& arr)
     {
-        if (v.pendingNote == note) v.pendingNote = -1;
-        if (v.isGated() && v.note() == note) releaseVoice (v);
-    }
+        for (auto& v : arr)
+        {
+            if (v.pendingNote == note) v.pendingNote = -1;
+            if (v.isGated() && v.note() == note) releaseVoice (v);
+        }
+    };
+    off (strings); off (synths); off (scmes);
 }
 
 void Engine::setSustainPedal (bool down) noexcept
@@ -209,26 +352,34 @@ void Engine::setSustainPedal (bool down) noexcept
     if (down == sustainDown) return;
     sustainDown = down;
     if (down) return;
-    for (auto& v : voices)
+    auto up = [&] (auto& arr)
     {
-        const int n = v.note();
-        const bool held = n >= 0 && n < 128 && keyDown[(size_t) n];
-        if (v.pendingNote >= 0 && ! keyDown[(size_t) std::clamp (v.pendingNote, 0, 127)]) v.pendingNote = -1;
-        if (v.isGated() && ! held) releaseVoice (v);
-    }
+        for (auto& v : arr)
+        {
+            const int n = v.note();
+            const bool held = n >= 0 && n < 128 && keyDown[(size_t) n];
+            if (v.pendingNote >= 0 && ! keyDown[(size_t) std::clamp (v.pendingNote, 0, 127)]) v.pendingNote = -1;
+            if (v.isGated() && ! held) releaseVoice (v);
+        }
+    };
+    up (strings); up (synths); up (scmes);
 }
 
 void Engine::allNotesOff (bool hard) noexcept
 {
     stackSize = 0; keyDown.fill (false); sustainDown = false;
-    for (auto& v : voices) { v.pendingNote = -1; if (hard) v.hardReset(); else if (v.isGated()) v.release (false, eff.releaseS); }
-    if (hard) { padBuf.fill (0.0f); monoIndex = -1; }
+    for (auto& v : strings) { v.pendingNote = -1; if (hard) v.hardReset(); else if (v.isGated()) v.release (false, eff.releaseS); }
+    for (auto& v : synths)  { v.pendingNote = -1; if (hard) v.hardReset(); else if (v.isGated()) v.release (false, syEff.releaseS); }
+    for (auto& v : scmes)   { v.pendingNote = -1; if (hard) v.hardReset(); else if (v.isGated()) v.release(); }
+    if (hard) { padBuf.fill (0.0f); scmeDec.reset(); scmeTail = 0; monoIndex = -1; }
 }
 
 int Engine::activeVoices() const noexcept
 {
     int n = 0;
-    for (const auto& v : voices) n += v.isActive() ? 1 : 0;
+    for (const auto& v : strings) n += v.isActive() ? 1 : 0;
+    for (const auto& v : synths) n += v.isActive() ? 1 : 0;
+    for (const auto& v : scmes) n += v.isActive() ? 1 : 0;
     return n;
 }
 
@@ -241,12 +392,23 @@ void Engine::render (float* left, float* right, int numSamples) noexcept
 
 void Engine::renderChunk (float* left, float* right, int numSamples) noexcept
 {
-    // two buses: Eco/Normal voices (no internal delay) are padded by 16 samples here; High voices already carry the
-    // 16-sample delay of their 2x stage. Reported latency is therefore 16 samples in every mode.
+    // buses: `direct` (string Eco/Normal, synth: no internal delay) is padded by 16 samples here; `delayed` already
+    // carries 16 samples (string High 2x drive stage, SCME 2x decimator). Reported latency: 16 samples for every source.
     float direct[kChunk] {}, delayed[kChunk] {};
     const float bendSemis = bendNorm * p.bendRange;
-    for (auto& v : voices)
+    for (auto& v : strings)
         if (v.isActive()) v.render (v.usesDelayedPath() ? delayed : direct, numSamples, p, eff, bendSemis);
+    for (auto& v : synths)
+        if (v.isActive()) v.render (direct, numSamples, p, syEff, bendSemis);
+    bool scmeSounding = false;
+    for (const auto& v : scmes) scmeSounding = scmeSounding || v.isActive();
+    if (scmeSounding || scmeTail > 0)
+    {
+        float sc[2 * kChunk] {};
+        for (auto& v : scmes) if (v.isActive()) v.render (sc, 2 * numSamples, p, scEff, bendSemis);
+        for (int n = 0; n < numSamples; ++n) delayed[n] += scmeDec.process (sc[2 * n], sc[2 * n + 1]);
+        scmeTail = scmeSounding ? 48 : std::max (0, scmeTail - numSamples);   // flushes the 65-tap decimator (33 host samples)
+    }
 
     const float outTarget = dbToGain (p.outputDb);
     const float dcR = (float) std::exp (-kTwoPi * 5.0 / hostFs);   // 5 Hz DC blocker
@@ -263,7 +425,7 @@ void Engine::renderChunk (float* left, float* right, int numSamples) noexcept
         // so it does not engage in normal playing (checked by the tests).
         const float a = std::abs (y * g);
         const float s = a <= 0.95f ? y * g : std::copysign (0.95f + 0.05f * std::tanh ((a - 0.95f) / 0.05f), y);
-        left[n] = s; right[n] = s;   // a bass string is mono: both channels identical (mono-safe by construction)
+        left[n] = s; right[n] = s;   // a bass is mono: both channels identical (mono-safe by construction)
     }
 }
 } // namespace xe

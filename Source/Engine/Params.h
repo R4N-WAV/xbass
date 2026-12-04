@@ -23,6 +23,19 @@ enum class Target : int { none = 0,
                           tension,      // 0..1 added
                           pickupTone,   // semitones on the pickup resonance
                           noiseDb,      // dB added
+                          // ---- 0.4.0 (appended: target numbers stored in 0.3.x states keep their meaning)
+                          syCutoff,     // semitones on the synth filter cutoff
+                          syShape,      // 0..1 added to the synth shape (spectral flow position / 808 residual)
+                          syDecay,      // fraction: synth body/amp decay x (1 + offset)
+                          syDrop,       // semitones added to the 808 pitch drop
+                          syPunch,      // 0..1 added to the punch share
+                          syReso,       // 0..1 added to the filter resonance
+                          scAttackTilt, // SCME: dB/oct on the attack tilt
+                          scBodyTilt,   // SCME: dB/oct on the body tilt
+                          scDecayScale, // SCME: fraction, ring time x (1 + offset)
+                          scDriveDb,    // SCME: dB on the modal drive
+                          scPluck,      // SCME: position added
+                          scCutoffSemis,// SCME: semitones on the modal filter
                           count };
 struct MacroSlot { Target target = Target::none; float min = 0, max = 0; };
 using MacroMap = std::array<MacroSlot, 4>;
@@ -63,8 +76,76 @@ struct VantaInternal
     bool tension = true, settle = true, noise = true, drive = true;
 };
 
+// ---- 0.4.0: VANTA source generators (one engine, specialised sources under shared voice/control/gain infrastructure)
+enum class Generator : int { string = 0, resonant, sustained, digital };   // String | 808 | Sustain | Digital
+enum class EngineKind : int { vanta = 0, scme };                           // VANTA (default) | SCME (restored 0.2 engine)
+enum class SynthWave : int { sine = 0, triangle, saw, square, pulse };
+enum class DigitalTable : int { hollow = 0, wood, nasal, glass, keys };
+enum class SynthFilter : int { off = 0, lp12, ladder, bp };
+enum class PhasePolicy : int { reset = 0, free };   // reset: new strike at phase 0, old note choked over 4 ms; free: phase-continuous
+
+// Synth generator parameters in plain units (Documentation/VANTA_DSP_ARCHITECTURE.md section 0.4).
+// Shared with the string: dynamics, velocity tone, drive (dB), release, level (VantaParams).
+struct SynthParams
+{
+    SynthWave wave = SynthWave::sine;          // SUSTAIN: spectral family; 808: parity of the harmonic residual
+    DigitalTable table = DigitalTable::hollow; // DIGITAL: spectral-frame family
+    float shape = 0.0f;         // 0..1: SUSTAIN spectral-flow position; 808 residual amount; DIGITAL sustain frame
+    float shapeEnv = 0.0f;      // -1..1: SUSTAIN shape offset at the strike (decays with toneMs); 808 attack brightness
+    float toneMs = 120.0f;      // 5..3000 ms: spectral settle time (808 beta(t), SUSTAIN flow, DIGITAL frame timeline x/40 ms)
+    float dropSemis = 0.0f;     // 0..36: 808 fast pitch drop at the strike
+    float dropMs = 6.0f;        // 1..80 ms: fast drop time constant
+    float tailCents = 0.0f;     // 0..100: slow pitch settle
+    float tailMs = 80.0f;       // 20..400 ms: slow settle time constant
+    float punch = 0.25f;        // 0..1: energy share of the fast (punch) decay
+    float punchMs = 120.0f;     // 10..500 ms: punch T60
+    float decayS = 1.5f;        // 0.05..30 s: body T60 (808) / amp decay T60 to the sustain level
+    float sustain = 1.0f;       // 0..1: level held while the key is down (808 held variant, synth sustain)
+    float attackMs = 0.0f;      // 0..500 ms
+    float clickDb = -60.0f;     // -60 (off) .. 0 dB: strike click (808 beater pulse, DIGITAL contact)
+    float asym = 0.0f;          // 0..1: even-harmonic (asymmetric) share of the drive residual
+    SynthFilter filter = SynthFilter::off;
+    float cutoffHz = 8000.0f, reso = 0.0f, fenvSemis = 0.0f, fdecayMs = 300.0f, keyTrack = 0.5f;
+    bool subLock = false;       // fundamental + sub bypass the filter (low end stays exactly as generated)
+    float detuneCents = 0.0f;   // 0..50: detuned residual layer
+    float layer = 0.0f;         // 0..1: level of the detuned residual layer (the fundamental is never doubled)
+    float sub = 0.0f;           // 0..1: phase-locked sine one octave down
+    float drift = 0.0f;         // 0..1: slow seeded pitch drift (log frequency, low-passed noise)
+    PhasePolicy phase = PhasePolicy::reset;
+    float color = 0.0f;         // 0..1: DIGITAL bandwidth model (key-tracked low-pass on the residual)
+};
+
+// SCME (State-Coupled Modal Excitation, X 0.2) restored as a selectable engine. Parameter IDs sc_* as in 0.2.
+enum class ScmeFilter : int { lp = 0, bp, hp };
+struct ScmeParams
+{
+    int   modes = 24;                       // 8..32
+    float inharmonicity = 0.0f;             // B, 0..0.0005
+    float t60Base = 2.5f, t60Min = 0.15f;   // s
+    float damping = 0.6f, dampingCurve = 1.2f;
+    float pluck = 0.20f, pickup = 0.12f;
+    float velCurve = 1.4f;
+    float velBright = 0.5f;
+    float attackTiltDb = 6.0f;
+    float bodyTiltDb = -6.0f;
+    float oddEvenDb = 0.0f;
+    float transientMs = 40.0f;
+    bool  saturation = true;
+    float driveDb = 6.0f;
+    ScmeFilter filter = ScmeFilter::lp;
+    float cutoffHz = 12000.0f, resonance = 0.0f, keyTrack = 0.0f;
+    float attackMs = 1.0f, releaseMs = 250.0f;
+    float levelDb = 0.0f;
+};
+struct ScmeAblation { bool excitation = true, harmonicState = true, nonlinear = true, inharmonicity = true; };
+
 struct Patch
 {
+    EngineKind engine = EngineKind::vanta;
+    Generator generator = Generator::string;   // legacy (state v3) patches are STRING
+    SynthParams sy;
+    ScmeParams sc;
+    ScmeAblation ablate;
     VantaParams vt;
     VantaInternal internal;
     // macros 0..1 and output

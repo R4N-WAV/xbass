@@ -19,7 +19,8 @@ option(X_BUILD_INSTALLER "Build the PROJECT X setup wizard (embeds the freshly b
 option(X_AVX2 "Compile the engine for AVX2/FMA (benchmark builds; release builds stay at the x86-64 baseline)" OFF)
 
 # ---------------------------------------------------------------- engine: VANTA (UI-independent, no JUCE)
-add_library(xengine STATIC Source/Engine/Engine.cpp Source/Engine/VantaVoice.cpp)
+add_library(xengine STATIC Source/Engine/Engine.cpp Source/Engine/VantaVoice.cpp Source/Engine/SynthVoice.cpp
+    Source/Engine/Scme/ScmeVoice.cpp Source/Engine/Scme/ModalBank.cpp)
 target_include_directories(xengine PUBLIC Source/Engine)
 if(MSVC)
     # /fp:precise (not /fp:fast): the coefficient code relies on exact evaluation order to avoid cancellation, and the

@@ -49,6 +49,10 @@ public:
     int note() const noexcept { return currentNote; }
     double pitchNow() const noexcept { return pitch; }
     bool usesDelayedPath() const noexcept { return quality == 2; }   // High: output already carries the 16-sample delay
+    // shared voice manager (0.4.0): a string re-strikes in place only for the same note (new layer); a different note
+    // in mono is a fret change on a new voice; a repeated poly note re-strikes its own string
+    bool monoInPlace (const Patch&, bool sameNote) const noexcept { return sameNote; }
+    bool polySameNoteInPlace() const noexcept { return true; }
     uint64_t age = 0;
     int pendingNote = -1; float pendingVel = 0;
 

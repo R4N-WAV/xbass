@@ -1,8 +1,15 @@
-// X engine - VANTA, the single synthesis engine: voice management + output stage.
+// X engine: VANTA (default; generators STRING / 808 / SUSTAIN / DIGITAL) and SCME (restored, selectable).
+// One voice manager drives three preallocated voice pools; a patch selects the pool for new notes. Voices of the other
+// pools only finish their tails (at most a 40 ms mute / 4 ms choke after a switch). Pools without a sounding voice cost
+// nothing: no inner loop of an unused source runs.
+// Latency: 16 samples in every path (string High: 2x drive stage; string Eco/Normal and synth: 16-sample pad;
+// SCME: 2x internal rate + 65-tap halfband decimator).
 // Real-time safe after prepare(): no allocation, locks or I/O in render().
 #pragma once
 #include "Params.h"
 #include "VantaVoice.h"
+#include "SynthVoice.h"
+#include "Scme/ScmeVoice.h"
 #include <array>
 #include <limits>
 
@@ -13,7 +20,8 @@ class Engine
 public:
     static constexpr int maxVoices = 8;
     static constexpr int monoVoices = 4;                                // mono line: current string + decaying fret changes
-    static constexpr int latency = vanta::SplitBandDrive::kLatency;     // 16 samples in every quality mode
+    static constexpr int latency = vanta::SplitBandDrive::kLatency;     // 16 samples in every path
+    static_assert (scme::HalfbandDecimator::hostLatency == latency, "SCME 2x path must match the VANTA latency");
 
     void prepare (double hostSampleRate) noexcept;
     void setPatch (const Patch&) noexcept;            // call between render() segments; cheap
@@ -21,7 +29,7 @@ public:
     void noteOff (int note) noexcept;
     void allNotesOff (bool hard) noexcept;
     void setPitchBend (float normalized) noexcept { bendNorm = std::isfinite (normalized) ? std::clamp (normalized, -1.0f, 1.0f) : 0.0f; }
-    void setModWheel (float v) noexcept { modWheel = std::isfinite (v) ? std::clamp (v, 0.0f, 1.0f) : 0.0f; eff = computeEffective (p, modWheel); }
+    void setModWheel (float v) noexcept { modWheel = std::isfinite (v) ? std::clamp (v, 0.0f, 1.0f) : 0.0f; updateEffective(); }
     void setSustainPedal (bool down) noexcept;
     void render (float* left, float* right, int numSamples) noexcept;
 
@@ -33,28 +41,51 @@ public:
     int activeVoices() const noexcept;
     int currentNote() const noexcept { return lastNote; }
     const Patch& patch() const noexcept { return p; }
-    const VantaVoice& voice (int i) const noexcept { return voices[(size_t) i]; }   // inspection (tests, UI)
+    const VantaVoice& voice (int i) const noexcept { return strings[(size_t) i]; }   // inspection (tests, UI)
+    const SynthVoice& synthVoice (int i) const noexcept { return synths[(size_t) i]; }
+    const scme::ScmeVoice& scmeVoice (int i) const noexcept { return scmes[(size_t) i]; }
     const VantaEffective& effective() const noexcept { return eff; }
+    const SynthEffective& synthEffective() const noexcept { return syEff; }
     static VantaEffective computeEffective (const Patch&, float modWheel) noexcept;
+    static SynthEffective computeSynthEffective (const Patch&, float modWheel) noexcept;
+    static scme::Effective computeScmeEffective (const Patch&, float modWheel) noexcept;
+
+    enum class Pool : int { string = 0, synth, scme };
+    static Pool poolFor (const Patch& q) noexcept
+    {
+        if (q.engine == EngineKind::scme) return Pool::scme;
+        return q.generator == Generator::string ? Pool::string : Pool::synth;
+    }
 
 private:
     void renderChunk (float* left, float* right, int numSamples) noexcept;
-    VantaVoice* findVoice (int poolSize, int exclude) noexcept;
-    void monoStart (int note, float velocity) noexcept;
-    void startOn (VantaVoice& v, int note, float velocity, double fromPitch, float glideMs) noexcept;
-    void releaseVoice (VantaVoice& v) noexcept;
+    void updateEffective() noexcept;
+    template <class V> auto& poolArray() noexcept;
+    template <class V> const auto& effFor() const noexcept;
+    template <class V> double releaseFor() const noexcept;
+    template <class V> V* findVoice (int poolSize, int exclude) noexcept;
+    template <class V> void startOn (V& v, int note, float velocity, double fromPitch, float glideMs) noexcept;
+    template <class V> void releaseVoice (V& v) noexcept;
+    template <class V> void monoStart (int note, float velocity) noexcept;
+    template <class V> void noteOnIn (int note, float velocity) noexcept;
+    template <class V> void monoNoteOff (int note) noexcept;
+    void switchPool (Pool to) noexcept;
     static constexpr int kChunk = 64;
 
-    Patch p; VantaEffective eff;
+    Patch p; VantaEffective eff; SynthEffective syEff; scme::Effective scEff;
+    Pool pool = Pool::string;
     double hostFs = 48000;
-    std::array<VantaVoice, maxVoices> voices;
+    std::array<VantaVoice, maxVoices> strings;
+    std::array<SynthVoice, maxVoices> synths;
+    std::array<scme::ScmeVoice, maxVoices> scmes;
     std::array<int, 16> stack {}; std::array<float, 16> stackVel {}; int stackSize = 0;
     std::array<bool, 128> keyDown {}; bool sustainDown = false;
     int monoIndex = -1, lastPolyNote = -1, lastNote = -1;
     int64_t samplePos = 0, lastOnSample = std::numeric_limits<int64_t>::min() / 2; float lastVelIn = -1.0f; int sameVelStreak = 0;
     uint64_t ageCounter = 0;
     float bendNorm = 0, modWheel = 0;
-    std::array<float, 32> padBuf {}; int padPos = 0;   // Eco/Normal voices: 16-sample pad -> constant latency
+    std::array<float, 32> padBuf {}; int padPos = 0;   // direct bus (string Eco/Normal, synth): 16-sample pad -> constant latency
+    scme::HalfbandDecimator scmeDec; int scmeTail = 0;  // SCME runs at 2x; decimator delay = 16 host samples
     float dcx = 0, dcy = 0;
     Smoother outSm;
 };

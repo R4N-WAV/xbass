@@ -18,3 +18,4 @@ design/installer/*.blend1
 # old-vs-new listening renders: regenerate with `xrender --compare audio_tests/scme_compare` (CI uploads them)
 audio_tests/scme_compare/*.wav
 design/installer/_render/
+build-*/
