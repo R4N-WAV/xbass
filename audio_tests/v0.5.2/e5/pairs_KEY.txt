@@ -1,0 +1,10 @@
+Nearest-pair blind A/B key (open after listening). The 8 lowest no-tail distances involving a new 808; same MIDI, level-matched.
+Pass: the listener names a musical distinction beyond gain, name and length.
+pair01_ABAB.wav: A = Zip 808, B = Distant 808  (d no-tail 0.2)
+pair02_ABAB.wav: A = Short Punch 808, B = Switch 808  (d no-tail 0.21)
+pair03_ABAB.wav: A = Afterglow 808, B = Spool 808  (d no-tail 0.23)
+pair04_ABAB.wav: A = Long Floor 808, B = Pocket 808  (d no-tail 0.24)
+pair05_ABAB.wav: A = Low Ceiling 808, B = Asym Knock 808  (d no-tail 0.25)
+pair06_ABAB.wav: A = Short Punch 808, B = Zip 808  (d no-tail 0.25)
+pair07_ABAB.wav: A = Amber Line 808, B = Low Ceiling 808  (d no-tail 0.26)
+pair08_ABAB.wav: A = Gravel 808, B = Rim 808  (d no-tail 0.27)

@@ -4,6 +4,8 @@
 //        xrender --level             measure each factory preset's loudness on the riff (tools/apply_levels.py writes the trims)
 //        xrender --crossover         evaluate crossover candidates (spec 10.2) for sub preservation and density
 //        xrender --sensing           compare displacement / velocity / magnetic sensing (spec 5.1)
+//        xrender --lowend <dir>      low-end identity / mud measurements and matched examples (0.5.2 E2 / E3)
+//        xrender --neighbours <dir> [reel]  808 near-neighbour audit (0.5.2 E5); with reel: blind reel + nearest pairs
 #include "RenderUtil.h"
 #include <filesystem>
 #include <functional>
@@ -12,6 +14,10 @@
 #include <sstream>
 #include <cstring>
 #include <chrono>
+#include <array>
+#include <limits>
+#include <set>
+#include <map>
 
 // engine * 10 + generator: 0 = VANTA string (the only source in 0.3.1), 1/2/3 = 808/SUSTAIN/DIGITAL, 10 = SCME
 static int generatorTag (const xe::Patch& p) { return p.engine == xe::EngineKind::scme ? 10 : (int) p.generator; }
@@ -531,6 +537,472 @@ static int golden (const char* dir)
     return 0;
 }
 
+
+// ------------------------------------------------------------------------------------------------ --neighbours (0.5.2 E5)
+// Near-duplicate triage for the 808 bank (VANTA research Ch. 8). Every 808 (legacy + new) at three keys x two velocities x
+// held / staccato. One feature vector per condition: pitch deviation at 10/30/100 ms, log H2..H6 re H1 at onset and body,
+// attack crest, upper-noise share, 40-120 / 120-350 / 350-1500 Hz energy shares, gated T20/T40 after note-off, transient
+// duration, upper modulation depth. Silence or an unreached gate is masked. Robust scale: median and max(IQR, floor); per-
+// feature difference capped at 3. Condition distance: RMS over shared features inside each group (pitch / timbre / time),
+// groups weighted equally. Pair distance: median over conditions. A second ranking drops the tail (T20/T40). Identical
+// payloads are flagged from the waveform (normalized correlation, trim ignored). Then a blind reel and the nearest pairs.
+namespace nb
+{
+constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+static std::vector<float> mono (const xt::Stereo& s) { std::vector<float> m (s.l.size()); for (size_t i = 0; i < m.size(); ++i) m[i] = 0.5f * (s.l[i] + s.r[i]); return m; }
+static double rms (const std::vector<float>& x, size_t a, size_t n)
+{
+    double e = 0; size_t c = 0; for (size_t i = a; i < std::min (x.size(), a + n); ++i, ++c) e += (double) x[i] * x[i];
+    return c ? std::sqrt (e / (double) c) : 0.0;
+}
+// YIN period over [a, a + W) searching f in [fLo, fHi]
+static double yin (const std::vector<float>& x, size_t a, size_t W, double fs, double fLo, double fHi)
+{
+    const size_t tMin = (size_t) std::floor (fs / fHi), tMax = (size_t) std::ceil (fs / fLo);
+    if (a + W + tMax + 2 >= x.size()) return kNaN;
+    std::vector<double> d (tMax + 2, 0.0);
+    for (size_t t = 1; t <= tMax + 1; ++t) { double s = 0; for (size_t i = a; i < a + W; ++i) { const double q = (double) x[i] - x[i + t]; s += q * q; } d[t] = s; }
+    std::vector<double> c (tMax + 2, 1.0); double run = 0;
+    for (size_t t = 1; t <= tMax + 1; ++t) { run += d[t]; c[t] = run > 0 ? d[t] * (double) t / run : 1.0; }
+    size_t best = 0;
+    for (size_t t = std::max<size_t> (tMin, 2); t <= tMax; ++t)
+        if (c[t] < 0.2 && c[t] <= c[t - 1] && c[t] <= c[t + 1]) { best = t; break; }
+    if (! best) { double m = 1e9; for (size_t t = std::max<size_t> (tMin, 2); t <= tMax; ++t) if (c[t] < m) { m = c[t]; best = t; } }
+    const double y0 = c[best - 1], y1 = c[best], y2 = c[best + 1], den = y0 - 2 * y1 + y2;
+    const double tt = (double) best + (std::abs (den) > 1e-12 ? 0.5 * (y0 - y2) / den : 0.0);
+    return fs / tt;
+}
+static double goertzel (const std::vector<float>& x, size_t a, size_t n, double fs, double f)
+{
+    double re = 0, im = 0, ws = 0;
+    for (size_t i = 0; i < n && a + i < x.size(); ++i)
+    {
+        const double w = 0.5 - 0.5 * std::cos (kTwoPi * (double) i / (double) n); ws += w;
+        re += w * x[a + i] * std::cos (kTwoPi * f * (double) i / fs); im -= w * x[a + i] * std::sin (kTwoPi * f * (double) i / fs);
+    }
+    return 2.0 * std::sqrt (re * re + im * im) / std::max (ws, 1e-9);
+}
+struct Biquad
+{
+    double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+    static Biquad bp (double f, double q, double fs)
+    {
+        Biquad b; const double w = kTwoPi * f / fs, al = std::sin (w) / (2 * q), a0 = 1 + al;
+        b.b0 = al / a0; b.b1 = 0; b.b2 = -al / a0; b.a1 = -2 * std::cos (w) / a0; b.a2 = (1 - al) / a0; return b;
+    }
+    double run (double x) { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
+};
+enum Group { pitch, timbre, time };
+struct FeatDef { const char* name; Group g; double floor; bool tail; };
+static const FeatDef kFeat[] = {
+    { "pitch10_c", pitch, 15, false }, { "pitch30_c", pitch, 15, false }, { "pitch100_c", pitch, 15, false },
+    { "on_H2", timbre, 3, false }, { "on_H3", timbre, 3, false }, { "on_H4", timbre, 3, false }, { "on_H5", timbre, 3, false }, { "on_H6", timbre, 3, false },
+    { "body_H2", timbre, 3, false }, { "body_H3", timbre, 3, false }, { "body_H4", timbre, 3, false }, { "body_H5", timbre, 3, false }, { "body_H6", timbre, 3, false },
+    { "upper_share", timbre, 0.03, false }, { "e40_120", timbre, 0.05, false }, { "e120_350", timbre, 0.05, false }, { "e350_1500", timbre, 0.05, false },
+    { "crest_db", timbre, 1.5, false }, { "upper_mod_db", timbre, 0.5, false },
+    { "log_T20_ms", time, 0.1, true }, { "log_T40_ms", time, 0.1, true }, { "log_trans_ms", time, 0.1, false },
+};
+constexpr int kNF = (int) (sizeof (kFeat) / sizeof (kFeat[0]));
+struct Cond { int key; float vel; double off; const char* tag; };
+static const Cond kConds[] = {
+    { 28, 0.55f, 1.5, "E1 v70 held" }, { 28, 0.95f, 1.5, "E1 v120 held" }, { 33, 0.55f, 1.5, "A1 v70 held" }, { 33, 0.95f, 1.5, "A1 v120 held" },
+    { 40, 0.55f, 1.5, "E2 v70 held" }, { 40, 0.95f, 1.5, "E2 v120 held" },
+    { 28, 0.55f, 0.15, "E1 v70 stacc" }, { 28, 0.95f, 0.15, "E1 v120 stacc" }, { 33, 0.55f, 0.15, "A1 v70 stacc" }, { 33, 0.95f, 0.15, "A1 v120 stacc" },
+    { 40, 0.55f, 0.15, "E2 v70 stacc" }, { 40, 0.95f, 0.15, "E2 v120 stacc" },
+};
+constexpr int kNC = (int) (sizeof (kConds) / sizeof (kConds[0]));
+constexpr double kSeconds = 5.0;
+using Vec = std::array<double, kNF>;
+
+static Vec features (const std::vector<float>& x, double fs, const Cond& c)
+{
+    Vec v; v.fill (kNaN);
+    const double f0 = 440.0 * std::exp2 ((c.key - 69) / 12.0);
+    auto at = [&] (double s) { return (size_t) std::lround (s * fs); };
+    const double peakEnv = [&] { double m = 0; for (size_t a = 0; a + at (0.01) < x.size(); a += at (0.005)) m = std::max (m, rms (x, a, at (0.01))); return m; }();
+    if (peakEnv < 1e-5) return v;
+    const double gate = peakEnv * 1e-3;   // -60 dB re peak: below it a window is "silent"
+    // pitch at 10 / 30 / 100 ms (YIN, 40 ms window starting there; range 0.7 f0 .. 5 f0)
+    const double tp[3] = { 0.010, 0.030, 0.100 };
+    for (int i = 0; i < 3; ++i)
+        if (rms (x, at (tp[i]), at (0.04)) > gate)
+        { const double f = yin (x, at (tp[i]), at (0.04), fs, 0.7 * f0, 5.0 * f0); if (std::isfinite (f)) v[(size_t) i] = 1200.0 * std::log2 (f / f0); }
+    // harmonics at onset (20..120 ms) and body (300..700 ms), at the measured fundamental
+    auto harm = [&] (double a, double b, int base)
+    {
+        if (rms (x, at (a), at (b - a)) <= gate) return;
+        double f = yin (x, at (a), at (0.04), fs, 0.7 * f0, 5.0 * f0); if (! std::isfinite (f)) f = f0;
+        const double h1 = goertzel (x, at (a), at (b - a), fs, f);
+        for (int k = 2; k <= 6; ++k) v[(size_t) (base + k - 2)] = 20.0 * std::log10 (std::max (goertzel (x, at (a), at (b - a), fs, k * f), 1e-4 * h1) / std::max (h1, 1e-12));
+    };
+    harm (0.02, 0.12, 3); harm (0.30, 0.70, 8);
+    // spectra: upper share (> 1.5 kHz) over 0..170 ms; band shares over 0..500 ms
+    auto spec = [&] (double len, auto&& fn)
+    {
+        const size_t n = at (len), N = 32768; std::vector<std::complex<double>> a (N);
+        for (size_t i = 0; i < n && i < x.size(); ++i) a[i] = x[i] * (0.5 - 0.5 * std::cos (kTwoPi * (double) i / (double) n));
+        xt::fft (a); fn (a, N);
+    };
+    spec (0.17, [&] (auto& a, size_t N)
+    { double tot = 0, up = 0; for (size_t k = 1; k < N / 2; ++k) { const double f = k * fs / N, e = std::norm (a[k]); if (f < 20) continue; tot += e; if (f > 1500) up += e; }
+      v[13] = tot > 0 ? up / tot : kNaN; });
+    spec (0.50, [&] (auto& a, size_t N)
+    { double tot = 0, b1 = 0, b2 = 0, b3 = 0;
+      for (size_t k = 1; k < N / 2; ++k) { const double f = k * fs / N, e = std::norm (a[k]); if (f < 20) continue; tot += e; if (f >= 40 && f < 120) b1 += e; else if (f >= 120 && f < 350) b2 += e; else if (f >= 350 && f < 1500) b3 += e; }
+      if (tot > 0) { v[14] = b1 / tot; v[15] = b2 / tot; v[16] = b3 / tot; } });
+    // attack crest over 0..60 ms
+    { double p = 0; for (size_t i = 0; i < at (0.06); ++i) p = std::max (p, (double) std::abs (x[i])); const double r = rms (x, 0, at (0.06)); if (r > 0) v[17] = 20 * std::log10 (p / r); }
+    // upper modulation depth: 300..1500 Hz band, 10 ms RMS (dB) over 0.25..1.25 s (held only), detrended, std
+    if (c.off > 1.0)
+    {
+        auto bp = Biquad::bp (std::sqrt (300.0 * 1500.0), 0.43, fs); std::vector<float> y (at (1.3));
+        for (size_t i = 0; i < y.size(); ++i) y[i] = (float) bp.run (x[i]);
+        std::vector<double> e; for (double s = 0.25; s < 1.25; s += 0.01) { const double r = rms (y, at (s), at (0.01)); if (r < gate) { e.clear(); break; } e.push_back (20 * std::log10 (r)); }
+        if (e.size() > 10)
+        {
+            const double n = (double) e.size(); double sx = 0, sy = 0, sxx = 0, sxy = 0;
+            for (size_t i = 0; i < e.size(); ++i) { sx += i; sy += e[i]; sxx += (double) i * i; sxy += i * e[i]; }
+            const double b = (n * sxy - sx * sy) / (n * sxx - sx * sx), a0 = (sy - b * sx) / n; double ss = 0;
+            for (size_t i = 0; i < e.size(); ++i) { const double r = e[i] - (a0 + b * i); ss += r * r; }
+            v[18] = std::sqrt (ss / n);
+        }
+    }
+    // gated T20 / T40 after note-off (10 ms RMS re the level just before note-off)
+    {
+        const double L0 = rms (x, at (c.off - 0.01), at (0.01));
+        if (L0 > gate)
+            for (int j = 0; j < 2; ++j)
+            {
+                const double thr = L0 * (j == 0 ? 0.1 : 0.01);
+                for (double s = c.off; s + 0.01 < kSeconds; s += 0.002) if (rms (x, at (s), at (0.01)) < thr) { v[(size_t) (19 + j)] = std::log10 (std::max ((s - c.off) * 1000.0, 1.0)); break; }
+            }
+    }
+    // transient duration: from onset until the 5 ms envelope first falls 6 dB below its maximum (cap 1 s)
+    {
+        double m = 0; size_t im = 0; for (size_t a = 0; a < at (0.3); a += at (0.001)) { const double r = rms (x, a, at (0.005)); if (r > m) { m = r; im = a; } }
+        double tEnd = 1.0; for (size_t a = im; a < at (1.0); a += at (0.001)) if (rms (x, a, at (0.005)) < 0.5 * m) { tEnd = (double) a / fs; break; }
+        v[21] = std::log10 (std::max (tEnd * 1000.0, 1.0));
+    }
+    return v;
+}
+} // namespace nb
+
+static void writeMono16 (const std::string& path, const std::vector<float>& x, double fs)
+{
+    FILE* f = std::fopen (path.c_str(), "wb"); if (! f) return;
+    const uint32_t n = (uint32_t) x.size(), sr = (uint32_t) fs, bytes = n * 2;
+    auto u32 = [&] (uint32_t v) { std::fwrite (&v, 4, 1, f); }; auto u16 = [&] (uint16_t v) { std::fwrite (&v, 2, 1, f); };
+    std::fwrite ("RIFF", 1, 4, f); u32 (36 + bytes); std::fwrite ("WAVEfmt ", 1, 8, f); u32 (16); u16 (1); u16 (1); u32 (sr); u32 (sr * 2); u16 (2); u16 (16);
+    std::fwrite ("data", 1, 4, f); u32 (bytes);
+    uint32_t r = 0x5EEDD17Bu;   // TPDF dither, fixed seed
+    auto uni = [&] { r = r * 1664525u + 1013904223u; return (double) (r >> 8) / 16777216.0; };
+    for (float v : x) { const double d = (uni() - uni()); const int16_t q = (int16_t) std::clamp (std::lround (std::clamp ((double) v, -1.0, 1.0) * 32767.0 + d), -32768L, 32767L); std::fwrite (&q, 2, 1, f); }
+    std::fclose (f);
+}
+
+static int neighbours (const char* dir, bool reel)
+{
+    const auto all = makeFactoryPresets();
+    const double fs = 48000;
+    std::vector<int> ids; std::vector<bool> isNew;
+    std::set<std::string> newNames; for (const auto& s : presetdata::kSynthSpecs052) newNames.insert (s.name);
+    for (size_t i = 0; i < all.size(); ++i) if (all[i].category == "808") { ids.push_back ((int) i); isNew.push_back (newNames.count (all[i].name) > 0); }
+    const int P = (int) ids.size();
+    std::vector<std::array<nb::Vec, nb::kNC>> F ((size_t) P);
+    std::vector<std::vector<float>> ref ((size_t) P);   // E1 v120 held waveform: identical-payload check
+    for (int p = 0; p < P; ++p)
+        for (int c = 0; c < nb::kNC; ++c)
+        {
+            const auto& cd = nb::kConds[c];
+            const auto x = nb::mono (xt::renderPhrase (all[(size_t) ids[(size_t) p]].patch, { { 0.0, cd.off, cd.key, cd.vel } }, fs, nb::kSeconds));
+            F[(size_t) p][(size_t) c] = nb::features (x, fs, cd);
+            if (c == 1) ref[(size_t) p].assign (x.begin(), x.begin() + (long) (1.5 * fs));
+        }
+    // robust scale per feature over every (patch, condition)
+    std::array<double, nb::kNF> med {}, sc {};
+    for (int f = 0; f < nb::kNF; ++f)
+    {
+        std::vector<double> v; for (auto& pc : F) for (auto& c : pc) if (std::isfinite (c[(size_t) f])) v.push_back (c[(size_t) f]);
+        std::sort (v.begin(), v.end());
+        auto q = [&] (double u) { return v.empty() ? 0.0 : v[(size_t) std::lround (u * (double) (v.size() - 1))]; };
+        med[(size_t) f] = q (0.5); sc[(size_t) f] = std::max (q (0.75) - q (0.25), nb::kFeat[f].floor);
+    }
+    auto dist = [&] (int a, int b, bool withTail)
+    {
+        std::vector<double> dc;
+        for (int c = 0; c < nb::kNC; ++c)
+        {
+            double gs[3] = { 0, 0, 0 }; int gn[3] = { 0, 0, 0 };
+            for (int f = 0; f < nb::kNF; ++f)
+            {
+                if (! withTail && nb::kFeat[f].tail) continue;
+                const double x = F[(size_t) a][(size_t) c][(size_t) f], y = F[(size_t) b][(size_t) c][(size_t) f];
+                if (! std::isfinite (x) || ! std::isfinite (y)) continue;
+                const double d = std::min (std::abs (x - y) / sc[(size_t) f], 3.0);
+                gs[nb::kFeat[f].g] += d * d; ++gn[nb::kFeat[f].g];
+            }
+            double s = 0; int n = 0; for (int g = 0; g < 3; ++g) if (gn[g]) { s += gs[g] / gn[g]; ++n; }
+            if (n) dc.push_back (std::sqrt (s / n));
+        }
+        if (dc.empty()) return 99.0;
+        std::sort (dc.begin(), dc.end()); return dc.size() % 2 ? dc[dc.size() / 2] : 0.5 * (dc[dc.size() / 2 - 1] + dc[dc.size() / 2]);
+    };
+    auto identical = [&] (int a, int b)
+    {
+        double xy = 0, xx = 0, yy = 0; const auto& x = ref[(size_t) a]; const auto& y = ref[(size_t) b];
+        for (size_t i = 0; i < std::min (x.size(), y.size()); ++i) { xy += (double) x[i] * y[i]; xx += (double) x[i] * x[i]; yy += (double) y[i] * y[i]; }
+        return xx > 0 && yy > 0 && xy / std::sqrt (xx * yy) > 0.99999;
+    };
+    std::vector<std::vector<double>> D ((size_t) P, std::vector<double> ((size_t) P, 0)), Dn = D;
+    for (int a = 0; a < P; ++a) for (int b = a + 1; b < P; ++b) { D[(size_t) a][(size_t) b] = D[(size_t) b][(size_t) a] = dist (a, b, true); Dn[(size_t) a][(size_t) b] = Dn[(size_t) b][(size_t) a] = dist (a, b, false); }
+
+    fs::create_directories (dir);
+    {   // features
+        std::ofstream o (fs::path (dir) / "features.csv");
+        o << "preset,new,condition"; for (auto& fd : nb::kFeat) o << "," << fd.name; o << "\n";
+        for (int p = 0; p < P; ++p) for (int c = 0; c < nb::kNC; ++c)
+        {
+            o << '"' << all[(size_t) ids[(size_t) p]].name << "\"," << (isNew[(size_t) p] ? 1 : 0) << "," << nb::kConds[c].tag;
+            for (int f = 0; f < nb::kNF; ++f) { const double v = F[(size_t) p][(size_t) c][(size_t) f]; o << ","; if (std::isfinite (v)) o << std::setprecision (5) << v; else o << "NA"; }
+            o << "\n";
+        }
+    }
+    struct Pair { int a, b; double d, dn; bool same; };
+    std::vector<Pair> pairs;
+    for (int a = 0; a < P; ++a) for (int b = a + 1; b < P; ++b) if (isNew[(size_t) a] || isNew[(size_t) b]) pairs.push_back ({ a, b, D[(size_t) a][(size_t) b], Dn[(size_t) a][(size_t) b], identical (a, b) });
+    std::sort (pairs.begin(), pairs.end(), [] (const Pair& x, const Pair& y) { return x.dn < y.dn; });
+    // reference: the legacy bank's own nearest-neighbour distances (patches the owner already ships as distinct). A pair
+    // involving a new 808 that sits closer than the legacy bank's 25th-percentile nearest-neighbour distance is flagged.
+    std::vector<double> legacyNN;
+    for (int a = 0; a < P; ++a)
+    {
+        if (isNew[(size_t) a]) continue;
+        double m = 1e9; for (int b = 0; b < P; ++b) if (b != a && ! isNew[(size_t) b]) m = std::min (m, Dn[(size_t) a][(size_t) b]);
+        legacyNN.push_back (m);
+    }
+    std::sort (legacyNN.begin(), legacyNN.end());
+    const double flag = legacyNN[(legacyNN.size() - 1) / 4];
+    int nNew = 0; for (bool b : isNew) nNew += b ? 1 : 0;
+    std::ofstream md (fs::path (dir) / "NEIGHBOURS.md");
+    md << "# 808 near-neighbour audit (E5)\n\nGenerated by `xrender --neighbours " << dir << "` (build " << X_BUILD_ID << "). " << P << " presets in category 808: "
+       << (P - nNew) << " legacy, " << nNew << " new. Conditions: E1 / A1 / E2 x velocity 70 / 120 x held (1.5 s) / staccato (150 ms), "
+       << "48 kHz, 5 s render each.\n\nDistance: robust-scaled (median, max(IQR, floor)), per-feature difference capped at 3, RMS within "
+       << "pitch / timbre / time groups, groups weighted equally, median over conditions. `d` uses every feature; `d no-tail` drops T20/T40 "
+       << "(so release length alone cannot separate two patches). Output level is excluded throughout (all features are ratios or times). "
+       << "Legacy reference: nearest-neighbour no-tail distances inside the 0.5.1 808 bank are min " << std::setprecision (2) << std::fixed << legacyNN.front()
+       << ", 25th percentile " << flag << ", median " << legacyNN[legacyNN.size() / 2] << ". "
+       << "Pairs involving a new 808 below the legacy 25th percentile (" << flag << ", no-tail) are flagged for a listening check. Identical payload: normalized waveform correlation > 0.99999 "
+       << "on E1 v120 held (trim ignored).\n\nA feature distance does not validate taste; the owner's blind audition decides.\n\n";
+    md << "## Nearest neighbour of each new 808\n\n| new preset | nearest (no-tail) | d no-tail | d | nearest legacy | d no-tail |\n|---|---|---|---|---|---|\n";
+    int flagged = 0, same = 0;
+    for (int a = 0; a < P; ++a)
+    {
+        if (! isNew[(size_t) a]) continue;
+        int nb1 = -1, nbL = -1;
+        for (int b = 0; b < P; ++b)
+        {
+            if (b == a) continue;
+            if (nb1 < 0 || Dn[(size_t) a][(size_t) b] < Dn[(size_t) a][(size_t) nb1]) nb1 = b;
+            if (! isNew[(size_t) b] && (nbL < 0 || Dn[(size_t) a][(size_t) b] < Dn[(size_t) a][(size_t) nbL])) nbL = b;
+        }
+        md << "| " << all[(size_t) ids[(size_t) a]].name << " | " << all[(size_t) ids[(size_t) nb1]].name << " | " << std::fixed << std::setprecision (2)
+           << Dn[(size_t) a][(size_t) nb1] << " | " << D[(size_t) a][(size_t) nb1] << " | " << all[(size_t) ids[(size_t) nbL]].name << " | " << Dn[(size_t) a][(size_t) nbL] << " |\n";
+    }
+    md << "\n## Lowest-distance pairs involving a new 808 (no-tail ranking)\n\n| # | A | B | d no-tail | d | identical payload | flag |\n|---|---|---|---|---|---|---|\n";
+    for (size_t i = 0; i < pairs.size(); ++i)
+    {
+        const auto& q = pairs[i]; const bool fl = q.dn < flag || q.same; flagged += fl ? 1 : 0; same += q.same ? 1 : 0;
+        if (i < 20 || fl)
+            md << "| " << i + 1 << " | " << all[(size_t) ids[(size_t) q.a]].name << " | " << all[(size_t) ids[(size_t) q.b]].name << " | " << q.dn << " | " << q.d
+               << " | " << (q.same ? "YES" : "no") << " | " << (fl ? "REVIEW" : "") << " |\n";
+    }
+    md << "\nPairs checked: " << pairs.size() << ". Flagged for review: " << flagged << ". Identical payloads: " << same << ".\n";
+    std::printf ("neighbours: %d presets (%d new), %zu pairs, %d flagged (< %.2f), %d identical; nearest pair %s / %s d=%.2f\n", P, nNew, pairs.size(), flagged, flag, same,
+                 all[(size_t) ids[(size_t) pairs[0].a]].name.c_str(), all[(size_t) ids[(size_t) pairs[0].b]].name.c_str(), pairs[0].dn);
+    if (! reel) return 0;
+
+    // ---- blind reel: every new 808 on one phrase, level-matched (-16 dBFS short-term max), seeded random order; key separate.
+    const std::vector<xt::Note> phrase { { 0.00, 0.25, 28, 1.00f }, { 0.30, 0.55, 28, 0.55f }, { 0.60, 0.80, 40, 0.80f }, { 0.90, 1.40, 31, 0.90f },
+                                         { 1.50, 1.75, 33, 0.85f }, { 1.80, 2.80, 28, 1.00f } };
+    const double slot = 3.2, gap = 0.4;
+    auto matched = [&] (int p)
+    {
+        auto s = xt::renderPhrase (all[(size_t) ids[(size_t) p]].patch, phrase, fs, slot);
+        auto m = nb::mono (s); xt::Stereo t; t.fs = fs; t.l = m; t.r = m;
+        const double g = std::pow (10.0, (-16.0 - shortTermMaxDb (t)) / 20.0);
+        for (auto& v : m) v = (float) (v * g);
+        return std::make_pair (m, 20 * std::log10 (g));
+    };
+    std::vector<int> order; for (int p = 0; p < P; ++p) if (isNew[(size_t) p]) order.push_back (p);
+    uint32_t rng = 0xE5BA5505u;
+    for (size_t i = order.size(); i > 1; --i) { rng = rng * 1664525u + 1013904223u; std::swap (order[i - 1], order[(rng >> 8) % i]); }
+    std::vector<float> reelBuf; std::ofstream key (fs::path (dir) / "reel_KEY.txt");
+    key << "Blind reel answer key (open after listening). Each slot " << slot << " s + " << gap << " s silence; same phrase; level-matched to "
+        << "-16 dBFS short-term max (gain applied shown; native trims unchanged in the plugin).\n";
+    for (size_t i = 0; i < order.size(); ++i)
+    {
+        auto [m, gDb] = matched (order[i]);
+        key << "slot " << std::setw (2) << i + 1 << " @ " << std::setw (6) << std::fixed << std::setprecision (1) << (double) i * (slot + gap) << " s : "
+            << all[(size_t) ids[(size_t) order[i]]].name << "  (match gain " << std::showpos << std::setprecision (2) << gDb << std::noshowpos << " dB)\n";
+        reelBuf.insert (reelBuf.end(), m.begin(), m.end()); reelBuf.insert (reelBuf.end(), (size_t) (gap * fs), 0.0f);
+    }
+    writeMono16 ((fs::path (dir) / "reel_new808.wav").string(), reelBuf, fs);
+    // nearest pairs: alternating A/B order, same phrase, randomized labels; key separate
+    std::ofstream pk (fs::path (dir) / "pairs_KEY.txt");
+    pk << "Nearest-pair blind A/B key (open after listening). The 8 lowest no-tail distances involving a new 808; same MIDI, level-matched.\n"
+       << "Pass: the listener names a musical distinction beyond gain, name and length.\n";
+    for (int i = 0; i < 8 && i < (int) pairs.size(); ++i)
+    {
+        rng = rng * 1664525u + 1013904223u; const bool sw = (rng >> 16) & 1;
+        const int a = sw ? pairs[(size_t) i].b : pairs[(size_t) i].a, b = sw ? pairs[(size_t) i].a : pairs[(size_t) i].b;
+        auto [ma, ga] = matched (a); auto [mb, gb] = matched (b);
+        std::vector<float> ab; for (int r = 0; r < 2; ++r) { ab.insert (ab.end(), ma.begin(), ma.end()); ab.insert (ab.end(), (size_t) (gap * fs), 0.0f); ab.insert (ab.end(), mb.begin(), mb.end()); ab.insert (ab.end(), (size_t) (gap * fs), 0.0f); }
+        char nm[32]; std::snprintf (nm, sizeof nm, "pair%02d_ABAB.wav", i + 1);
+        writeMono16 ((fs::path (dir) / nm).string(), ab, fs);
+        pk << nm << ": A = " << all[(size_t) ids[(size_t) a]].name << ", B = " << all[(size_t) ids[(size_t) b]].name << "  (d no-tail " << std::setprecision (2) << pairs[(size_t) i].dn << ")\n";
+    }
+    std::printf ("wrote reel (%d sounds) and 8 nearest pairs to %s\n", (int) order.size(), dir);
+    return 0;
+}
+
+
+// ------------------------------------------------------------------------------------------------ --lowend (0.5.2 E2 / E3)
+// Low-end identity and mud (VANTA research Ch. 4). Per family: MIDI 24/28/33/40/48 x velocity 76/127, held 1.2 s. Attack
+// (20..200 ms) and body (400..800 ms) reported separately: H1 (dBFS), H2/H1, H3/H1 (Hann-windowed fits at the measured
+// fundamental; >= 6 cycles at C1), centroid of partials 2..8 (in harmonic order), sub (20..60 Hz) and 120..350 Hz energy
+// shares, crest. Dyad A1 + E2 (55 / 82.41 Hz): energy off both harmonic grids when played together vs the sum of the two notes
+// rendered alone (polyphonic copy of each patch); an increase is intermodulation from a shared nonlinearity. Kick context: the riff with an unchanged procedural kick on the beat,
+// bass level-matched before the kick is added. E3: three centre-only bodies at matched H1 across C1 / E1 / A1, full band
+// and low-passed at 250 Hz (two-pole), so a difference confined to a noisy attack does not pass.
+static int lowend (const char* dir)
+{
+    const auto all = makeFactoryPresets();
+    const double fs = 48000;
+    fs::create_directories (dir);
+    const char* fam[] = { "Sine Sub", "Warm Sub", "Reese Sub", "Clean 808", "Long Floor 808", "Silt 808", "Pipe 808", "Phone Growl 808", "Crunch 808",
+                          "Warm Saw", "Detuned Saw", "Ladder Growl", "Hollow Digital" };
+    std::ofstream csv (fs::path (dir) / "lowend.csv");
+    csv << "preset,key,vel,window,H1_dBFS,H2_H1_dB,H3_H1_dB,centroid_k2_8,sub20_60_share,e120_350_share,crest_dB\n";
+    struct Body { double h2 = 0, h3 = 0, cen = 0, s120 = 0, crest = 0; int n = 0; };
+    std::map<std::string, std::pair<Body, Body>> sumry;   // attack, body (averaged over keys 28/33, velocity 127)
+    auto analyse = [&] (const std::vector<float>& x, int key, double a, double b, double* out)
+    {
+        const double f0 = 440.0 * std::exp2 ((key - 69) / 12.0);
+        double f = nb::yin (x, (size_t) (a * fs), (size_t) (0.04 * fs), fs, 0.7 * f0, 5.0 * f0); if (! std::isfinite (f)) f = f0;
+        const size_t A = (size_t) (a * fs), N = (size_t) ((b - a) * fs);
+        double h[9]; for (int k = 1; k <= 8; ++k) h[k] = nb::goertzel (x, A, N, fs, k * f);
+        double num = 0, den = 0; for (int k = 2; k <= 8; ++k) { num += k * h[k] * h[k]; den += h[k] * h[k]; }
+        const size_t NF = 65536; std::vector<std::complex<double>> s (NF);
+        for (size_t i = 0; i < N && A + i < x.size(); ++i) s[i] = x[A + i] * (0.5 - 0.5 * std::cos (kTwoPi * (double) i / (double) N));
+        xt::fft (s); double tot = 0, sub = 0, mid = 0;
+        for (size_t k = 1; k < NF / 2; ++k) { const double fq = k * fs / NF, e = std::norm (s[k]); if (fq < 20) continue; tot += e; if (fq < 60) sub += e; else if (fq >= 120 && fq < 350) mid += e; }
+        double pk = 0; for (size_t i = A; i < A + N; ++i) pk = std::max (pk, (double) std::abs (x[i]));
+        out[0] = 20 * std::log10 (std::max (h[1], 1e-9)); out[1] = 20 * std::log10 (std::max (h[2], 1e-9) / std::max (h[1], 1e-9));
+        out[2] = 20 * std::log10 (std::max (h[3], 1e-9) / std::max (h[1], 1e-9)); out[3] = den > 0 ? num / den : 0;
+        out[4] = tot > 0 ? sub / tot : 0; out[5] = tot > 0 ? mid / tot : 0; out[6] = 20 * std::log10 (pk / std::max (nb::rms (x, A, N), 1e-12));
+    };
+    for (const char* nm : fam)
+    {
+        const int pi = presetIndex (all, nm); if (pi < 0) continue;
+        for (int key : { 24, 28, 33, 40, 48 })
+            for (float vel : { 0.6f, 1.0f })
+            {
+                const auto x = nb::mono (xt::renderPhrase (all[(size_t) pi].patch, { { 0.0, 1.2, key, vel } }, fs, 1.3));
+                for (int w = 0; w < 2; ++w)
+                {
+                    double o[7]; analyse (x, key, w ? 0.4 : 0.02, w ? 0.8 : 0.2, o);
+                    csv << '"' << nm << "\"," << key << "," << (int) std::lround (vel * 127) << "," << (w ? "body" : "attack");
+                    for (double v : o) csv << "," << std::fixed << std::setprecision (3) << v;
+                    csv << "\n";
+                    if ((key == 28 || key == 33) && vel > 0.9f)
+                    { auto& B = w ? sumry[nm].second : sumry[nm].first; B.h2 += o[1]; B.h3 += o[2]; B.cen += o[3]; B.s120 += o[5]; B.crest += o[6]; ++B.n; }
+                }
+            }
+    }
+    // dyad: A1 + E2 together vs each alone (polyphonic copy); residual energy re the dyad, dB
+    std::ofstream md (fs::path (dir) / "LOWEND.md");
+    md << "# Low-end identity and mud (E2 / E3)\n\nGenerated by `xrender --lowend " << dir << "` (build " << X_BUILD_ID << "). Full table: `lowend.csv` "
+       << "(MIDI 24/28/33/40/48 x velocity 76/127, attack 20..200 ms and body 400..800 ms separately). Below: E1 + A1 at velocity 127, averaged.\n\n"
+       << "| preset | attack H2/H1 | attack H3/H1 | body H2/H1 | body H3/H1 | body centroid k2..8 | body 120..350 Hz share | body crest | dyad off-grid energy, played together / notes alone summed (dB re total) |\n"
+       << "|---|---|---|---|---|---|---|---|---|\n";
+    for (const char* nm : fam)
+    {
+        const int pi = presetIndex (all, nm); if (pi < 0) continue;
+        Patch p = all[(size_t) pi].patch; p.poly = true; p.legato = false; p.glideAlways = false; p.polyVoices = 6;
+        const auto d = nb::mono (xt::renderPhrase (p, { { 0.0, 1.2, 33, 0.9f }, { 0.0, 1.2, 40, 0.9f } }, fs, 1.3));
+        const auto a = nb::mono (xt::renderPhrase (p, { { 0.0, 1.2, 33, 0.9f } }, fs, 1.3));
+        const auto b = nb::mono (xt::renderPhrase (p, { { 0.0, 1.2, 40, 0.9f } }, fs, 1.3));
+        // energy off both harmonic grids (k x 55, k x 82.41 Hz, tolerance 1.5 Hz + 1.2 %: detuned layers and drift stay "harmonic"),
+        // 20..2000 Hz, Hann 0.2..1.2 s; the dyad vs the sum of the two notes rendered alone (per-voice control)
+        auto offGrid = [&] (const std::vector<float>& x)
+        {
+            const size_t A = (size_t) (0.2 * fs), N = (size_t) (1.0 * fs), NF = 131072; std::vector<std::complex<double>> s (NF);
+            for (size_t i = 0; i < N; ++i) s[i] = x[A + i] * (0.5 - 0.5 * std::cos (kTwoPi * (double) i / (double) N));
+            xt::fft (s); double tot = 0, off = 0;
+            for (size_t k = 1; k < NF / 2; ++k)
+            {
+                const double f = k * fs / NF; if (f < 20 || f > 2000) continue; const double e = std::norm (s[k]); tot += e;
+                const double tol = 1.5 + 0.012 * f; bool h = false;
+                for (double g : { 55.0, 82.4069 }) { const double m = std::round (f / g); if (m >= 1 && std::abs (f - m * g) <= tol) h = true; }
+                if (! h) off += e;
+            }
+            return tot > 0 ? off / tot : 0.0;
+        };
+        std::vector<float> ab (a.size()); for (size_t i = 0; i < ab.size(); ++i) ab[i] = a[i] + b[i];
+        const double er = offGrid (d), ed = std::max (offGrid (ab), 1e-30);
+        const auto& [A, B] = sumry[nm];
+        const double na = std::max (1, A.n), nbb = std::max (1, B.n);
+        md << "| " << nm << std::fixed << std::setprecision (1) << " | " << A.h2 / na << " | " << A.h3 / na << " | " << B.h2 / nbb << " | " << B.h3 / nbb << " | "
+           << std::setprecision (2) << B.cen / nbb << " | " << B.s120 / nbb << " | " << std::setprecision (1) << B.crest / nbb << " | "
+           << 10 * std::log10 (std::max (er, 1e-30)) << " / " << 10 * std::log10 (ed) << " |\n";
+    }
+    // kick context: unchanged procedural kick (sine 110 -> 48 Hz, 250 ms) on each quarter at 100 BPM, -12 dBFS peak
+    std::vector<float> kick ((size_t) (kRiffSeconds * fs), 0.0f);
+    for (double t0 = 0.0; t0 < kRiffSeconds - 0.3; t0 += 0.6)
+    {
+        double ph = 0;
+        for (size_t i = 0; i < (size_t) (0.25 * fs); ++i)
+        {
+            const double t = (double) i / fs, f = 48.0 + 62.0 * std::exp (-t / 0.03); ph += kTwoPi * f / fs;
+            kick[(size_t) (t0 * fs) + i] += (float) (0.25 * std::exp (-t / 0.09) * std::sin (ph));
+        }
+    }
+    fs::create_directories (fs::path (dir) / "kick_context");
+    for (const char* nm : { "Sine Sub", "Clean 808", "Crunch 808", "Reese Sub", "Warm Saw", "Long Floor 808", "Silt 808", "Pipe 808" })
+    {
+        auto s = xt::renderPhrase (all[(size_t) presetIndex (all, nm)].patch, riff(), fs, kRiffSeconds);
+        auto m = nb::mono (s); xt::Stereo t; t.fs = fs; t.l = m; t.r = m;
+        const double g = std::pow (10.0, (-18.0 - shortTermMaxDb (t)) / 20.0);
+        for (size_t i = 0; i < m.size(); ++i) m[i] = (float) (m[i] * g + (i < kick.size() ? kick[i] : 0.0f));
+        writeMono16 ((fs::path (dir) / "kick_context" / (slug (nm) + "_with_kick.wav")).string(), m, fs);
+    }
+    // E3: three bodies at matched H1 (body window), centre-only, C1 / E1 / A1, full band and low-passed (250 Hz, two-pole)
+    fs::create_directories (fs::path (dir) / "e3_matched");
+    md << "\n## E3: three centre-only bodies at matched H1\n\nAudition coordinates (research Ch. 4): wood-like H2/H1 about -12 dB tapering to about -22 dB; "
+       << "hollow H2 about -30 dB with H3 about -14 dB settling toward -19 dB; clean sub with every addition below -36 dB. Each note is "
+       << "scaled so its body H1 is -18 dBFS; files in `e3_matched/` (`*_full.wav`, `*_lp250.wav`).\n\n| preset | key | attack H2/H1 | body H2/H1 | attack H3/H1 | body H3/H1 |\n|---|---|---|---|---|---|\n";
+    for (const char* nm : { "Long Floor 808", "Silt 808", "Pipe 808" })
+    {
+        std::vector<float> full, lp;
+        for (int key : { 24, 28, 33 })
+        {
+            auto x = nb::mono (xt::renderPhrase (all[(size_t) presetIndex (all, nm)].patch, { { 0.0, 1.2, key, 0.9f } }, fs, 1.5));
+            double oa[7], ob[7]; analyse (x, key, 0.02, 0.2, oa); analyse (x, key, 0.4, 0.8, ob);
+            const double g = std::pow (10.0, (-18.0 - ob[0]) / 20.0);
+            for (auto& v : x) v = (float) (v * g);
+            md << "| " << nm << " | " << key << std::fixed << std::setprecision (1) << " | " << oa[1] << " | " << ob[1] << " | " << oa[2] << " | " << ob[2] << " |\n";
+            full.insert (full.end(), x.begin(), x.end()); full.insert (full.end(), (size_t) (0.3 * fs), 0.0f);
+            double z1 = 0, z2 = 0; const double w = std::exp (-kTwoPi * 250.0 / fs);
+            for (float v : x) { z1 = (1 - w) * v + w * z1; z2 = (1 - w) * z1 + w * z2; lp.push_back ((float) z2); }
+            lp.insert (lp.end(), (size_t) (0.3 * fs), 0.0f);
+        }
+        writeMono16 ((fs::path (dir) / "e3_matched" / (slug (nm) + "_full.wav")).string(), full, fs);
+        writeMono16 ((fs::path (dir) / "e3_matched" / (slug (nm) + "_lp250.wav")).string(), lp, fs);
+    }
+    std::printf ("wrote low-end report to %s\n", dir);
+    return 0;
+}
+
 // ------------------------------------------------------------------------------------------------ render pack
 int main (int argc, char** argv)
 {
@@ -542,6 +1014,8 @@ int main (int argc, char** argv)
     if (argc > 1 && std::string (argv[1]) == "--golden") return golden (argc > 2 ? argv[2] : nullptr);
     if (argc > 1 && std::string (argv[1]) == "--crossover") return crossover();
     if (argc > 1 && std::string (argv[1]) == "--sensing") return sensing();
+    if (argc > 2 && std::string (argv[1]) == "--lowend") return lowend (argv[2]);
+    if (argc > 2 && std::string (argv[1]) == "--neighbours") return neighbours (argv[2], argc > 3 && std::string (argv[3]) == "reel");
     const fs::path out = argc > 1 ? argv[1] : "audio_tests";
     fs::create_directories (out / "renders");
     const auto presets = makeFactoryPresets();

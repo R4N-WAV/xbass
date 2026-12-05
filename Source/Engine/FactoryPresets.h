@@ -152,6 +152,91 @@ inline const SynthSpec kSynthSpecs[] = {
     { "Soft Digital",    "DIGITAL","Round keys tone through a soft low-pass",                   3, 0, 4, 0.20f, 0.0f,   60, 0.0f, 6,  0,  80,  0.00f,120, 1.5f, 0.8f, 1,  -60,  0, 0.0f, 1, 1500, 0.0f, 0,  300, 0.4f, 0, 0,  0,   0,   0,   0, 0.5f, 130,0.45f, 0.3f, 0, 0, 0.13f },
 };
 
+// ---- 0.5.2 (E5): 32 net-new 808s from the commissioning sheet (VANTA research Ch. 8), eight families x four uses.
+// Appended after every legacy preset so host program numbers and stored IDs of the 0.5.1 bank are unchanged. Releases are
+// the sheet's gate starting points (12 s law). Trims start at 0 and are measured by `xrender --level` like every preset.
+// Mechanisms the spec columns cannot carry (0.5.1 body/transient switches, width, macro start positions) are in kExtras052.
+//  name                 cat       desc                                                        g wv tb shape senv  tone  drop dropT tail tailT punch punT decay hold  atk  click drv  asym  f  cut    res  fenv fdec  key lk det lay  sub  drft ph col  rel  dyn  vtn  fl glide out
+inline const SynthSpec kSynthSpecs052[] = {
+    // clean centre: low harmonic residual
+    { "Pocket 808",      "808",    "Dry gated accent: a short clean hit that sits in the groove",1, 0, 0, 0.03f, 0.2f,   90, 3.0f, 6,  5,  40,  0.30f, 60, 1.2f, 0.35f,0,  -60,  2, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,   55, 0.40f, 0.3f, 0, 0, 0.0f },
+    { "Low Ceiling 808", "808",    "Clean strike, then a soft second-harmonic bloom",            1, 0, 0, 0.22f,-0.9f,  900, 2.0f, 14, 10, 90,  0.05f,110, 4.5f, 0.40f,0,  -60, 12, 1.0f, 1, 1100, 0.0f, 0,  300, 0.3f, 1, 0,  0,   0,   0,   0, 0,  280, 0.35f, 0.3f, 2, 70, 0.0f },
+    { "Long Floor 808",  "808",    "Sustained clean bed: holds a steady centre under the track", 1, 0, 0, 0.02f, 0.0f,  300, 0.0f, 20, 0,  120, 0.00f,140,12.0f, 0.90f,0,  -60,  1, 0.0f, 1,  220, 0.0f, 0,  300, 0.0f, 1, 0,  0,   0,   0,   0, 0, 3200, 0.25f, 0.1f, 2, 90, 0.0f },
+    { "Switch 808",      "808",    "Velocity decides: soft notes round, hard notes punch",        1, 0, 0, 0.20f, 0.6f,  140, 7.0f, 6,  15, 70,  0.60f, 60, 1.6f, 0.0f, 0,  -30,  6, 0.0f, 1,  450, 0.0f, 0,  300, 0.5f, 1, 0,  0,   0,   0,   0, 0,  130, 0.90f, 1.0f, 0, 0, 0.0f },
+    // deep pitch-transient drum
+    { "Drop Hammer 808", "808",    "Two-stage kick dive: a fast plunge, then a slow settle",     1, 0, 0, 0.15f, 0.4f,  150, 24.0f,12, 100,160, 0.50f, 90, 1.8f, 0.0f, 0,  -34, 10, 0.2f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  160, 0.40f, 0.4f, 0, 0, 0.0f },
+    { "Falling Glass 808","808",   "Bright narrow onset falling into a clean tail",              1, 2, 0, 0.10f, 1.0f,   60, 16.0f,20, 30, 90,  0.25f,100, 3.0f, 0.0f, 0,  -60, 12, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  850, 0.35f, 0.5f, 2, 80, 0.0f },
+    { "Slow Bend 808",   "808",    "An audible sliding pitch shoulder before the body settles",  1, 0, 0, 0.12f, 0.2f,  300, 8.0f, 80, 60, 350, 0.20f,120, 3.5f, 0.0f, 0,  -60,  6, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0, 1800, 0.35f, 0.3f, 2, 180, 0.0f },
+    { "Stomp 808",       "808",    "Blunt low-mid impact, dark and short",                       1, 0, 0, 0.30f, 0.3f,  120, 12.0f,30, 20, 80,  0.70f, 60, 0.7f, 0.0f, 0,  -28, 14, 0.3f, 1,  700, 0.0f, 0,  300, 0.3f, 1, 0,  0,   0,   0,   0, 0,   70, 0.45f, 0.4f, 0, 0, 0.0f },
+    // asymmetric warm body
+    { "Silt 808",        "808",    "Even-harmonic attack that recedes as the note falls",        1, 0, 0, 0.04f, 1.0f,   85, 6.0f, 10, 15, 90,  0.15f,100, 3.5f, 0.45f,0,  -60, 3, 1.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  450, 0.40f, 0.4f, 2, 70, 0.0f },
+    { "Honey Coil 808",  "808",    "Late even bloom: warmth arrives after the strike",           1, 0, 0, 0.35f,-0.7f, 1200, 3.0f, 30, 10, 120, 0.15f,120, 4.0f, 0.0f, 0,  -60, 14, 1.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0, 1900, 0.35f, 0.3f, 2, 100, 0.0f },
+    { "Felt Cone 808",   "808",    "Damped contact thud: a speaker cone hit through felt",       1, 0, 0, 0.20f, 0.3f,  100, 9.0f, 8,  15, 60,  0.55f, 70, 0.45f,0.0f, 0,  -36,  8, 0.6f, 1,  380, 0.0f, 0,  300, 0.2f, 1, 0,  0,   0,   0,   0, 0,   95, 0.40f, 0.3f, 0, 0, 0.0f },
+    { "Amber Line 808",  "808",    "Sustained velvet glide with a warm even edge",               1, 0, 0, 0.20f, 0.0f,  400, 0.0f, 50, 15, 150, 0.10f,140, 5.0f, 0.60f,0,  -60,  9, 0.7f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  900, 0.30f, 0.3f, 2, 140, 0.0f },
+    // hollow odd partials
+    { "Pipe 808",        "808",    "Third-harmonic sustain: hollow and steady",                  1, 3, 0, 0.22f, 0.4f,  150, 2.0f, 18, 10, 90,  0.15f,120, 4.0f, 0.50f,0,  -60, 10, 0.12f,0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  640, 0.35f, 0.3f, 2, 80, 0.0f },
+    { "Knock 808",       "808",    "Very short odd-partial onset: a hollow knock",               1, 3, 0, 0.45f, 0.8f,   40, 7.0f, 6,  10, 50,  0.50f, 40, 0.40f,0.0f, 0,  -36,  6, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,   45, 0.45f, 0.5f, 0, 0, 0.0f },
+    { "Cavity 808",      "808",    "Slow odd colour transfer from the third to the fifth",       1, 3, 0, 0.45f,-0.3f, 2500, 3.0f, 25, 10, 150, 0.15f,150, 6.0f, 0.0f, 0,  -60,  8, 0.0f, 2,  350, 0.40f,24, 2500,0.6f, 1, 0,  0,   0,   0,   0, 0, 2700, 0.35f, 0.3f, 2, 90, 0.0f },
+    { "Reed 808",        "808",    "Upper grit that follows velocity and pressure",              1, 3, 0, 0.30f, 0.2f,  250, 4.0f, 35, 10, 90,  0.25f,100, 2.5f, 0.0f, 0,  -60, 16, 0.0f, 2, 1500, 0.15f,0,  300, 0.5f, 1, 0,  0,   0,   0,   0, 0,  330, 0.50f, 1.0f, 2, 70, 0.0f },
+    // driven translation on small speakers
+    { "Gravel 808",      "808",    "Short gritty transient, deterministic every hit",            1, 3, 0, 0.55f, 0.6f,  120, 13.0f,7,  20, 70,  0.40f, 80, 1.2f, 0.0f, 0,  -60, 20, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  240, 0.40f, 0.5f, 0, 0, 0.0f },
+    { "Red Meter 808",   "808",    "Dense sustained upper drive that reads on phones",           1, 2, 0, 0.60f, 0.2f,  600, 5.0f, 20, 15, 90,  0.20f,110, 3.0f, 0.50f,0,  -60, 30, 0.3f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0, 1100, 0.35f, 0.4f, 2, 80, 0.0f },
+    { "Rim 808",         "808",    "Dry clipped edge on the strike, then a clean centre",        1, 2, 0, 0.04f, 1.0f,   45, 10.0f,9,  15, 70,  0.50f, 60, 1.8f, 0.0f, 0,  -22, 18, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  120, 0.40f, 0.5f, 0, 0, 0.0f },
+    { "Broadcast 808",   "808",    "Compact steady upper partials over a locked centre",         1, 3, 0, 0.45f, 0.0f,  300, 1.0f, 48, 10, 90,  0.15f,120, 2.5f, 0.60f,0,  -60, 14, 0.0f, 3,  700, 0.2f, 0,  300, 0.5f, 1, 0,  0,   0,   0,   0, 0,  510, 0.35f, 0.3f, 2, 70, 0.0f },
+    // tight stops and pitched percussion
+    { "Latch 808",       "808",    "Abrupt clean choke on note-off",                             1, 0, 0, 0.00f, 0.0f,  120, 1.5f, 5,  5,  60,  0.10f, 80, 3.0f, 0.80f,0,  -60,  1, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,   30, 0.30f, 0.2f, 0, 0, 0.0f },
+    { "Heel 808",        "808",    "Softer body under a noisy heel tap",                         1, 0, 0, 0.10f, 0.0f,  150, 5.0f, 20, 10, 80,  0.30f, 90, 0.8f, 0.0f, 0,  -60,  4, 0.2f, 1, 1200, 0.0f, 0,  300, 0.4f, 1, 0,  0,   0,   0,   0, 0,   85, 0.40f, 0.4f, 0, 0, 0.0f },
+    { "Zip 808",         "808",    "Very fast pitch snap with a quick recovery to centre",       1, 2, 0, 0.25f, 0.6f,   80, 12.0f,5,  100,45,  0.40f, 70, 1.0f, 0.0f, 0,  -42,  8, 0.3f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  180, 0.40f, 0.4f, 0, 0, 0.0f },
+    { "Skip 808",        "808",    "Springy rearticulation for 16th-note phrases",              1, 3, 0, 0.20f, 0.5f,  100, 9.0f, 12, 30, 50,  0.50f, 50, 0.6f, 0.0f, 0,  -40,  6, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,   60, 0.45f, 0.4f, 0, 0, 0.0f },
+    // extended tails
+    { "Afterglow 808",   "808",    "Clean body that keeps singing after an early note-off",      1, 0, 0, 0.10f, 0.2f,  300, 6.0f, 18, 10, 90,  0.15f,120, 3.0f, 0.50f,0,  -60,  6, 0.4f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0, 6500, 0.30f, 0.2f, 2, 80, 0.0f },
+    { "Ember 808",       "808",    "High grit at the strike that fades down into sub",           1, 2, 0, 0.08f, 0.9f, 2500, 8.0f, 30, 20, 150, 0.20f,150,10.0f, 0.0f, 0,  -60, 18, 0.2f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0, 4800, 0.35f, 0.4f, 2, 90, 0.0f },
+    { "Night Rail 808",  "808",    "Slow upper beating above a stable centre, long tail",        2, 2, 0, 0.30f, 0.0f,  300, 2.0f, 75, 10, 200, 0.10f,150, 8.0f, 0.35f,0,  -60,  6, 0.0f, 1, 1400, 0.0f, 0,  300, 0.5f, 1, 7, 0.5f, 0,   0.15f,1, 0, 8500, 0.30f, 0.3f, 2, 100, 0.0f },
+    { "Undertow 808",    "808",    "Long decaying low second-harmonic shoulder",                 1, 0, 0, 0.25f, 0.4f, 2000, 5.0f, 40, 15, 200, 0.10f,160,15.0f, 0.50f,0,  -60, 10, 0.9f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,12000, 0.30f, 0.3f, 2, 120, 0.0f },
+    // animated / digital hybrid
+    { "Spool 808",       "808",    "Shared upper wow, like a slightly stretched tape",           1, 2, 0, 0.30f, 0.2f,  400, 4.0f, 20, 10, 100, 0.20f,110, 4.0f, 0.30f,0,  -60,  8, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0.25f,0, 0,  780, 0.35f, 0.3f, 2, 90, 0.0f },
+    { "Fold Line 808",   "808",    "Gently evolving odd spectrum on a steady centre",            1, 3, 0, 0.30f, 0.0f,  400, 6.0f, 30, 10, 90,  0.20f,110, 3.0f, 0.40f,0,  -60, 10, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0,  370, 0.35f, 0.3f, 2, 80, 0.0f },
+    { "Twin Rail 808",   "808",    "Wide upper partials around a steady mono centre",           2, 2, 0, 0.35f, 0.0f,  300, 2.0f, 40, 10, 150, 0.15f,140, 6.0f, 0.60f,0,  -60,  6, 0.0f, 1, 2200, 0.0f, 0,  300, 0.5f, 1, 12, 0.5f, 0,  0,   1, 0, 1600, 0.35f, 0.3f, 2, 90, 0.0f },
+    { "Pixel Drop 808",  "808",    "Band-limited stepped upper colour over a falling sub",       3, 0, 4, 0.40f, 0.0f,   90, 12.0f,10, 20, 90,  0.20f,100, 2.0f, 0.0f, 2,  -60,  5, 0.0f, 0, 8000, 0.0f, 0,  300, 0.5f, 0, 0,  0,   0,   0,   0, 0.6f, 210, 0.40f, 0.4f, 0, 0, 0.0f },
+};
+
+// Mechanisms beyond the spec columns, per new 808 (two differentiating mechanisms per patch; see the E5 inventory).
+struct Extra052
+{
+    const char* name;
+    float bodySat = 0, levelBend = 0, transDb = -60, transMs = 4, transTone = 2500, velCut = 0, pressCut = 0;
+    int asymMode = 0, driveType = 0;
+    float lfoRate = 0, lfoGrowl = 0, lfoCut = 0, width = 0, widthCut = 160, motion = 0, formant = 0;
+};
+inline const Extra052 kExtras052[] = {
+    //  name               bodySat lvlBend transDb tMs tTone  velCut press  asymM drvT lfoHz growl lfoCut width wCut motion formant
+    { "Switch 808",          0,     6,    -26,   3, 3500,  24,    0,    0,    0 },
+    { "Drop Hammer 808",   0.3f,    0,    -60,   4, 2500,   0,    0,    0,    0 },
+    { "Falling Glass 808",   0,     0,    -32,   3, 6000,   0,    0,    0,    0 },
+    { "Stomp 808",           0,     0,    -60,   4, 2500,  12,    0,    0,    1 },
+    { "Silt 808",            0,     0,    -60,   4, 2500,   0,    0,    1,    0 },
+    { "Honey Coil 808",    0.4f,    0,    -60,   4, 2500,   0,    0,    0,    0 },
+    { "Felt Cone 808",       0,     0,    -34,   6,  900,   0,    0,    0,    0 },
+    { "Amber Line 808",    0.3f,    0,    -60,   4, 2500,   0,    0,    1,    0 },
+    { "Pipe 808",          0.5f,    0,    -60,   4, 2500,   0,    0,    0,    0 },
+    { "Knock 808",           0,     0,    -30,   2, 2000,   0,    0,    0,    0 },
+    { "Reed 808",            0,     0,    -60,   4, 2500,  14,   18,    0,    1 },
+    { "Gravel 808",          0,     0,    -16,   8, 3500,   0,    0,    0,    1 },
+    { "Red Meter 808",       0,     0,    -60,   4, 2500,   0,    0,    0,    1 },
+    { "Rim 808",             0,     0,    -26,   2, 5000,   0,    0,    0,    0 },
+    { "Broadcast 808",     0.3f,    0,    -60,   4, 2500,   0,    0,    0,    0 },
+    { "Heel 808",            0,     0,    -24,   6, 1800,   0,    0,    0,    0 },
+    { "Zip 808",             0,    12,    -60,   4, 2500,   0,    0,    0,    0 },
+    { "Skip 808",            0,    16,    -36,   2, 3000,   0,    0,    0,    0 },
+    { "Ember 808",           0,     0,    -60,   4, 2500,   0,    0,    0,    1 },
+    { "Night Rail 808",      0,     0,    -60,   4, 2500,   0,    0,    0,    0,  0,    0,    0,  0.35f, 240 },
+    { "Undertow 808",      0.5f,    0,    -60,   4, 2500,   0,    0,    1,    0 },
+    { "Spool 808",           0,     0,    -60,   4, 2500,   0,    0,    0,    0,  0,    0,    0,    0,  160, 0.45f },
+    { "Fold Line 808",       0,     0,    -60,   4, 2500,   0,    0,    0,    0, 0.35f, 0.45f, 0,    0,  160 },
+    { "Twin Rail 808",       0,     0,    -60,   4, 2500,   0,    0,    0,    0,  0,    0,    0,  0.70f, 220 },
+    { "Pixel Drop 808",      0,     0,    -60,   4, 2500,   0,    0,    0,    0,  0,    0,    0,    0,  160,  0,  0.45f },
+};
+
 // ---- SCME (X 0.2 MODAL presets, values as shipped in db0549b; the trim is Output, as in 0.2, re-measured)
 struct ScmeSpec
 {
@@ -230,7 +315,7 @@ inline const Trim051 kTrims051[] = {
     { "Vintage Boom", 3.13f },
     { "Glide 808", 1.78f },
     { "Phone Growl 808", 1.29f },
-    { "Crunch 808", 2.56f },
+    { "Crunch 808", 2.55f },
     { "Clipped 808", 1.48f },
     { "Asym Knock 808", 3.74f },
     { "Double Body 808", 3.44f },
@@ -246,13 +331,13 @@ inline const Trim051 kTrims051[] = {
     { "Octave Sub", -1.33f },
     { "Pluck Sub", 1.71f },
     { "Reese Sub", -3.33f },
-    { "Warm Saw", -1.35f },
+    { "Warm Saw", -1.32f },
     { "Hollow Pulse", -1.56f },
-    { "Ladder Growl", -2.31f },
+    { "Ladder Growl", -2.30f },
     { "Filtered Tri", 0.01f },
     { "Detuned Saw", -3.83f },
     { "Elastic Pluck", 1.83f },
-    { "Acid Line", -0.21f },
+    { "Acid Line", -0.19f },
     { "Square Mono", -0.30f },
     { "Brass Mono", -3.18f },
     { "Round Ladder", -0.30f },
@@ -262,7 +347,7 @@ inline const Trim051 kTrims051[] = {
     { "Wood Keys", 0.96f },
     { "Nasal Lead Bass", 0.06f },
     { "Glass Octave", -3.26f },
-    { "Keyboard Sub", -0.15f },
+    { "Keyboard Sub", -0.18f },
     { "Workstation Pick", 1.53f },
     { "Lo-Fi Digital", -0.60f },
     { "Bright Keys Bass", -0.35f },
@@ -273,7 +358,39 @@ inline const Trim051 kTrims051[] = {
     { "Thumb Pop", -4.26f },
     { "Fretless Line", -6.05f },
     { "Muted Dub", -3.79f },
-    { "Iron Strings", -9.66f }
+    { "Iron Strings", -9.66f },
+    { "Pocket 808", 2.56f },
+    { "Low Ceiling 808", 0.25f },
+    { "Long Floor 808", 0.15f },
+    { "Switch 808", 5.50f },
+    { "Drop Hammer 808", 4.20f },
+    { "Falling Glass 808", 1.98f },
+    { "Slow Bend 808", 1.89f },
+    { "Stomp 808", 7.94f },
+    { "Silt 808", 0.88f },
+    { "Honey Coil 808", 1.04f },
+    { "Felt Cone 808", 8.04f },
+    { "Amber Line 808", 0.41f },
+    { "Pipe 808", 0.69f },
+    { "Knock 808", 8.26f },
+    { "Cavity 808", 0.74f },
+    { "Reed 808", 1.64f },
+    { "Gravel 808", 3.51f },
+    { "Red Meter 808", 0.32f },
+    { "Rim 808", 4.01f },
+    { "Broadcast 808", 0.39f },
+    { "Latch 808", 0.50f },
+    { "Heel 808", 4.76f },
+    { "Zip 808", 4.72f },
+    { "Skip 808", 6.90f },
+    { "Afterglow 808", 0.82f },
+    { "Ember 808", 0.71f },
+    { "Night Rail 808", -1.91f },
+    { "Undertow 808", 0.08f },
+    { "Spool 808", 0.99f },
+    { "Fold Line 808", 0.72f },
+    { "Twin Rail 808", -2.38f },
+    { "Pixel Drop 808", 1.14f }
 };
 // END kTrims051
 inline void applyEngine051 (FactoryPreset& pr)
@@ -323,6 +440,17 @@ inline void applyEngine052 (FactoryPreset& pr)
 {
     if (pr.patch.engine != EngineKind::vanta || pr.patch.generator == Generator::string) return;
     for (const auto& r : kRelease052) if (pr.name == r.name) pr.patch.vt.releaseMs = r.ms;
+    for (const auto& x : presetdata::kExtras052)
+        if (pr.name == x.name)
+        {
+            auto& p = pr.patch; auto& y = p.sy;
+            y.bodySat = x.bodySat; y.levelBendCents = x.levelBend; y.transDb = x.transDb; y.transMs = x.transMs;
+            y.transToneHz = x.transTone; y.velCutSemis = x.velCut; y.asymMode = x.asymMode; y.driveType = x.driveType;
+            y.formant = x.formant;
+            p.mod.pressCutSemis = x.pressCut;
+            if (x.lfoRate > 0) { p.mod.lfoRateHz = x.lfoRate; p.mod.lfoGrowl = x.lfoGrowl; p.mod.lfoCutSemis = x.lfoCut; p.mod.lfoKeySync = false; }
+            p.width = x.width; p.widthCutHz = x.widthCut; p.motion = x.motion;
+        }
 }
 
 inline std::vector<FactoryPreset> makeFactoryPresets()
@@ -347,7 +475,7 @@ inline std::vector<FactoryPreset> makeFactoryPresets()
         v.levelDb = s.out;   // the measured trim lives in the preset's Level: the user's Output knob starts at 0 dB on every preset
         out.push_back ({ s.name, s.cat, s.desc, p });
     }
-    for (const auto& s : kSynthSpecs)
+    auto addSynth = [&out] (const SynthSpec& s)
     {
         Patch p;
         p.generator = (Generator) s.gen;
@@ -379,7 +507,8 @@ inline std::vector<FactoryPreset> makeFactoryPresets()
             p.macros[2] = {{ { Target::syMotion, 0.0f, 1.0f }, { Target::syShape, 0.0f, p.generator == Generator::digital ? 0.3f : 0.2f } }};
         }
         out.push_back ({ s.name, s.cat, s.desc, p });
-    }
+    };
+    for (const auto& s : kSynthSpecs) addSynth (s);
     for (const auto& s : kScmeSpecs)
     {
         Patch p;
@@ -399,6 +528,7 @@ inline std::vector<FactoryPreset> makeFactoryPresets()
         p.legato = (s.flags & kLegato) != 0; p.glideMs = s.glideMs;
         out.push_back ({ s.name, "MODAL", s.desc, p });
     }
+    for (const auto& s : kSynthSpecs052) addSynth (s);   // 0.5.2 (E5): appended, legacy order unchanged
     for (auto& pr : out) { applyEngine051 (pr); applyEngine052 (pr); }
     return out;
 }

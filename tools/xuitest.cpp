@@ -237,7 +237,7 @@ static int stateTest()
             const auto r = render (all); float pk = 0; for (float x : r) pk = std::max (pk, std::abs (x));
             if (! (pk > 0.003f && pk < 0.99f)) { ++silent; which += juce::String (all.factoryPresets()[(size_t) i].name) + " "; }
         }
-        check (silent == 0 && all.factoryPresets().size() == 100, ("all 100 factory presets load and play within bounds " + which).toRawUTF8());
+        check (silent == 0 && all.factoryPresets().size() == 132, ("all 132 factory presets load and play within bounds " + which).toRawUTF8());
     }
 
     // ---- 0.3.1: global tuning/octave, octave transpose without stuck notes, no quality parameter
@@ -399,12 +399,12 @@ static int stateTest()
         auto& br = ed->browserForTest();
         br.setOrigin (ui::PresetBrowser::originAll); br.setUserFirst (true);
         const auto rows = br.rowsForTest();
-        check (rows.size() == 103 && rows[0] == "U:alpha" && rows[1] == "U:Foundation" && rows[2] == "U:Zed" && rows[3] == "F:Init",
+        check (rows.size() == 135 && rows[0] == "U:alpha" && rows[1] == "U:Foundation" && rows[2] == "U:Zed" && rows[3] == "F:Init",
                ("user presets first, by name, then the factory bank (" + rows.joinIntoString (",").substring (0, 60) + "...)").toRawUTF8());
         br.setOrigin (ui::PresetBrowser::originUser);
         check (br.rowsForTest().size() == 3, "User filter lists only user presets");
         br.setOrigin (ui::PresetBrowser::originFactory);
-        check (br.rowsForTest().size() == 100 && br.rowsForTest()[0] == "F:Init", "Factory filter lists only factory presets");
+        check (br.rowsForTest().size() == 132 && br.rowsForTest()[0] == "F:Init", "Factory filter lists only factory presets");
         br.setOrigin (ui::PresetBrowser::originAll);
         pr.loadUserPreset (dir.getChildFile ("Foundation.xpreset"));
         ed->tickForTest (1.0 / 30.0);
@@ -413,7 +413,7 @@ static int stateTest()
         check (br.deleteRowForTest (1) && ! dir.getChildFile ("Foundation.xpreset").existsAsFile(), "Delete removes the user preset file");
         ed->tickForTest (1.0 / 30.0);
         check (pr.currentPresetName() == "Foundation *" && std::abs (pr.state.getParameter ("m_bite")->getValue() - bite) < 1e-6f
-                   && br.rowsForTest().size() == 102 && br.selectedRowForTest() < 0,
+                   && br.rowsForTest().size() == 134 && br.selectedRowForTest() < 0,
                "deleting the loaded preset keeps its sound as an unsaved snapshot ('Foundation *'); list refreshed, no stale selection");
         check (! br.deleteRowForTest (br.rowsForTest().indexOf ("F:Init")), "factory presets cannot be deleted");
         const auto outside = dir.getParentDirectory().getChildFile ("xuitest_outside.xpreset");

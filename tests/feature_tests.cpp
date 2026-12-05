@@ -4,6 +4,7 @@
 #include "ReleaseLaw.h"
 #include <cstdio>
 #include <string>
+#include "FactoryPresets.h"
 
 using namespace xe;
 using namespace xt;
@@ -229,6 +230,62 @@ int main()
             }
             check (finite && pk < 0.95, fmt ("E10 %s: 8 extreme macro combinations finite, below the output safety knee (-0.45 dBFS)", c.name), fmt ("max peak %.1f dBFS", db (pk)));
         }
+    }
+
+    // ---------------------------------------------------------------- E5: 32 net-new 808s (appended, playable, in tune, bounded)
+    {
+        const auto all = makeFactoryPresets();
+        const size_t n052 = sizeof (presetdata::kSynthSpecs052) / sizeof (presetdata::kSynthSpecs052[0]);
+        bool appended = all.size() == 100 + n052 && n052 == 32;
+        for (size_t i = 0; i < n052 && appended; ++i) appended = all[100 + i].name == presetdata::kSynthSpecs052[i].name && all[100 + i].category == "808";
+        bool unique = true; for (size_t i = 0; i < all.size(); ++i) for (size_t j = i + 1; j < all.size(); ++j) unique = unique && all[i].name != all[j].name;
+        check (appended && unique && presetIndex (all, "Clean 808") == 49 && presetIndex (all, "Iron Strings") == 99,
+               "E5 32 new 808s appended after the 100 legacy presets (legacy indices unchanged), names unique",
+               fmt ("%zu presets, Clean 808 at %d, Iron Strings at %d", all.size(), presetIndex (all, "Clean 808"), presetIndex (all, "Iron Strings")));
+        const double fs = 48000;
+        double worstPk = 0, worstExt = 0, worstCents = 0; std::string wPk, wExt, wC, kneeList; bool finite = true;
+        for (size_t i = 100; i < all.size(); ++i)
+        {
+            const auto& pr = all[i];
+            for (int key : { 24, 36, 48, 60, 72 })
+            {
+                const auto s = renderPhrase (pr.patch, { { 0.0, 0.8, key, 1.0f } }, fs, 1.2);
+                double pk = 0; for (size_t q = 0; q < s.l.size(); ++q) { finite = finite && std::isfinite (s.l[q]) && std::isfinite (s.r[q]); pk = std::max ({ pk, (double) std::abs (s.l[q]), (double) std::abs (s.r[q]) }); }
+                if (pk > worstPk) { worstPk = pk; wPk = pr.name + " key " + std::to_string (key); }
+            }
+            for (int m = 0; m < 8; ++m)
+            {
+                Patch p = pr.patch; p.weight = (m & 1) ? 1.0f : 0.0f; p.bite = (m & 2) ? 1.0f : 0.0f; p.motion = (m & 4) ? 1.0f : 0.0f;
+                const auto s = renderPhrase (p, { { 0.0, 0.35, 28, 1.0f }, { 0.4, 0.75, 40, 1.0f }, { 0.8, 1.3, 52, 1.0f } }, fs, 1.6);
+                double pkm = 0;
+                for (size_t q = 0; q < s.l.size(); ++q) { finite = finite && std::isfinite (s.l[q]); const double a = std::max (std::abs (s.l[q]), std::abs (s.r[q])); pkm = std::max (pkm, a); if (a > worstExt) { worstExt = a; wExt = pr.name + " macros " + std::to_string (m); } }
+                if (pkm >= 0.95) kneeList += pr.name + " (W" + std::to_string (m & 1) + " B" + std::to_string ((m >> 1) & 1) + " M" + std::to_string ((m >> 2) & 1) + fmt (" %.1f dBFS) ", db (pkm));
+            }
+            // H1 in tune after the designed pitch settling: held E1, fundamental from the phase slope over 0.9..1.3 s
+            const auto s = renderPhrase (pr.patch, { { 0.0, 1.6, 28, 0.8f } }, fs, 1.6);
+            std::vector<double> mo (s.l.size()); for (size_t q = 0; q < mo.size(); ++q) mo[q] = 0.5 * ((double) s.l[q] + s.r[q]);
+            const double f0 = 440.0 * std::exp2 ((28 - 69) / 12.0);
+            std::vector<double> ph;
+            // window: the latest of 0.9 / 0.35 / 0.12 s (0.4 s long) still within 30 dB of the patch's peak (short patches read early)
+            double pkAll = 0; for (double v : mo) pkAll = std::max (pkAll, std::abs (v));
+            double tw = 0.12;
+            for (double c : { 0.9, 0.35 }) if (rmsD (mo, (size_t) (c * fs), (size_t) ((c + 0.4) * fs)) >= 0.0316 * pkAll) { tw = c; break; }
+            for (double t0 = tw; t0 <= tw + 0.4001; t0 += 0.05)
+            {
+                const size_t a = (size_t) (t0 * fs), W = (size_t) (0.2 * fs); double xs = 0, xc = 0;
+                for (size_t q = a - W / 2; q < a + W / 2; ++q) { const double w = 2 * kPi * f0 * (double) q / fs, hw = 0.5 - 0.5 * std::cos (2 * kPi * (double) (q - (a - W / 2)) / (double) W); xs += hw * mo[q] * std::sin (w); xc += hw * mo[q] * std::cos (w); }
+                ph.push_back (std::atan2 (xc, xs));
+            }
+            for (size_t q = 1; q < ph.size(); ++q) { while (ph[q] - ph[q - 1] > kPi) ph[q] -= 2 * kPi; while (ph[q] - ph[q - 1] < -kPi) ph[q] += 2 * kPi; }
+            const double df = (ph.back() - ph.front()) / (2 * kPi * 0.4), cents = 1200 * std::log2 ((f0 + df) / f0);
+            if (std::abs (cents) > std::abs (worstCents)) { worstCents = cents; wC = pr.name + fmt (" (window from %.2f s)", tw); }
+        }
+        check (finite && worstPk < 0.95, "E5 new 808s at default macros, keys C1..C5, velocity 127: finite, below the output safety knee",
+               fmt ("worst %.1f dBFS (%s)", db (worstPk), wPk.c_str()));
+        check (finite && worstExt < 1.0, "E5 new 808s: 8 extreme macro combinations at velocity 127 finite and within full scale",
+               fmt ("worst %.2f dBFS (%s); at the knee: %s", db (worstExt), wExt.c_str(), kneeList.empty() ? "none" : kneeList.c_str()));
+        check (std::abs (worstCents) <= 12.0, "E5 new 808s: H1 within 12 cents of the key after the designed settle (held E1, latest window within 30 dB of peak)",
+               fmt ("worst %+.1f cents (%s)", worstCents, wC.c_str()));
     }
 
     std::printf ("\n%d passed, %d failed\n", passes, failures);
