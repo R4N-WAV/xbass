@@ -6,7 +6,8 @@
 #include "Parameters.h"
 #include "AnalysisTap.h"
 
-class XAudioProcessor final : public juce::AudioProcessor
+class XAudioProcessor final : public juce::AudioProcessor,
+                              private juce::AudioProcessorValueTreeState::Listener
 {
 public:
     XAudioProcessor();
@@ -59,11 +60,16 @@ public:
     // The power switch on the top cover (0.3.1). Off: silence, incoming notes ignored, every lamp and display dark.
     // Saved with the project (getStateInformation), not a host parameter, and not part of presets.
     bool isPowered() const noexcept { return powered.load (std::memory_order_relaxed); }
+    // 0.5.2 (E6): true while a 0.5.1 project's Release lane (vt_release, 10..3000 ms) drives the sound
+    bool releaseIsLegacy() const noexcept { return reader.legacyRelease.load (std::memory_order_relaxed); }
+    void adoptModernRelease();   // explicit opt-in: copies the legacy value into the 12 s Release (one undoable host gesture)
     void setPowered (bool on) noexcept { powered.store (on, std::memory_order_relaxed); }
 
 private:
     void applyPreset (int index);
-    void applyStateTree (juce::ValueTree tree);
+    void applyStateTree (juce::ValueTree tree, bool fromPresetFile = false);
+    void parameterChanged (const juce::String& id, float) override;
+    std::atomic<int> suppressTakeover { 0 };
     void publishMacros (const std::array<xe::MacroMap, 3>&);
     void handleMidi (const juce::MidiMessage&);
     std::atomic<float>* octaveParam = nullptr;

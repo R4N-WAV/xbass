@@ -92,6 +92,9 @@ private:
     // amplitude
     synth::Reservoir res;
     double sustainLevel = 1, rel = 1, relMul = 1, relOneShot = 1, envNow = 0, velAmp = 1;
+    // 0.5.2 (E4/E6): gated release = level at note-off x one exponential slope (-60 dB at T), the body decay no longer
+    // multiplies it; a 5 ms raised-cosine terminal fade ends the tail exactly at T
+    double relHold = 0; long relLeft = -1, relFadeLen = 1;
     double atkFrom = 0, atkPos = 1, atkInc = 0;
     // residual / drive coefficients (start of block + per-sample increment)
     std::array<double, synth::kBasisHarmMax + 1> rc {}, rcInc {}, dc {}, dcInc {};

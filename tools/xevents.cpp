@@ -97,6 +97,40 @@ int main (int argc, char** argv)
     const auto all = xe::makeFactoryPresets();
     if (mode == "--clicks") return runClicks (all, which, fs, block, gate) > 0 ? 1 : 0;
     if (mode == "--repeat") return runRepeat (all, which, fs, verbose) > 0 ? 1 : 0;
+    if (mode == "--release")
+    {
+        // E4 audit: tail measured from audio after an early (100 ms) and a late (1.5 s) note-off, MIDI 33, velocity 100.
+        // Reference = RMS of the 20 ms before the note-off; T20 / T40 = first 10 ms window 20 / 40 dB below it;
+        // end = last sample above -90 dBFS. Knob = the preset's Release (ms).
+        std::printf ("preset,category,knob_ms,oneshot,early_T20_ms,early_T40_ms,early_end_ms,late_T20_ms,late_T40_ms,late_end_ms\n");
+        for (const auto& pr : all)
+        {
+            if (which.rfind ("cat:", 0) == 0 ? pr.category != which.substr (4) : (which != "all" && pr.name != which)) continue;
+            const double knob = pr.patch.engine == xe::EngineKind::scme ? pr.patch.sc.releaseMs : pr.patch.vt.releaseMs;
+            std::printf ("%s,%s,%.0f,%d", pr.name.c_str(), pr.category.c_str(), knob, pr.patch.oneShot ? 1 : 0);
+            for (double gate : { 0.10, 1.5 })
+            {
+                const long on = (long) (0.1 * fs), off = on + (long) (gate * fs), lat = xe::Engine::latency;
+                const std::vector<Ev> ev { { on, 1, 33, 100.0f / 127 }, { off, 0, 33, 0 } };
+                const double secs = 0.1 + gate + 14.0;
+                const auto y = renderEvents (pr.patch, nullptr, ev, fs, secs, 256);
+                auto rmsAt = [&] (long a, long n) { double q = 0; for (long i = a; i < a + n && i < (long) y.size(); ++i) q += (double) y[(size_t) i] * y[(size_t) i]; return std::sqrt (q / (double) n); };
+                const long w = (long) (0.010 * fs);
+                const double ref = rmsAt (off + lat - 2 * w, 2 * w);
+                double t20 = -1, t40 = -1;
+                for (long a = off + lat; a + w < (long) y.size(); a += w / 2)
+                {
+                    const double r = rmsAt (a, w);
+                    if (t20 < 0 && r < ref * 0.1) t20 = (double) (a - off - lat) / fs * 1000;
+                    if (t40 < 0 && r < ref * 0.01) { t40 = (double) (a - off - lat) / fs * 1000; break; }
+                }
+                long last = off; for (long i = (long) y.size() - 1; i > off; --i) if (std::abs (y[(size_t) i]) > 3.16e-5f) { last = i; break; }
+                std::printf (",%.0f,%.0f,%.0f", t20, t40, (double) (last - off - lat) / fs * 1000);
+            }
+            std::printf ("\n");
+        }
+        return 0;
+    }
     if (mode == "--onset")
     {
         // control: the same strike from silence in a fresh instance (no outgoing voice). An event score close to this

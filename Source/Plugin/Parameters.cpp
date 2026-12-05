@@ -1,4 +1,5 @@
 #include "Parameters.h"
+#include "ReleaseLaw.h"
 
 namespace xp
 {
@@ -36,7 +37,7 @@ const std::array<Spec, numParams>& specs()
         { vtPickupWidth, "vt_pu_width",  "Pickup Width",     K::real, 0, 100, 40, 0, nullptr, "%" },
         { vtPickupTone,  "vt_pu_tone",   "Pickup Tone",      K::real, 1200, 8000, 3500, 3000, nullptr, "Hz" },
         { vtDrive,       "vt_drive",     "Drive",            K::real, 0, 36, 6, 0, nullptr, "dB" },
-        { vtRelease,     "vt_release",   "Release",          K::real, 10, 3000, 180, 250, nullptr, "ms" },
+        { vtRelease,     "vt_release",   "Release (0.5.1)",  K::real, 10, 3000, 180, 250, nullptr, "ms" },   // legacy lane (D-045)
         { vtLevel,       "vt_level",     "Level",            K::real, -24, 12, 0, 0, nullptr, "dB" },
         // ---- state version 4 (0.4.0): engine + VANTA source generator (defaults = the 0.3.x sound: VANTA, String)
         { xEngine,       "x_engine",     "Engine",           K::choice, 0, 1, 0, 0, "VANTA|SCME", "" },
@@ -123,6 +124,10 @@ const std::array<Spec, numParams>& specs()
         { syFormant,    "sy_formant",   "Formant",            K::real, 0, 100, 0, 0, nullptr, "%" },
         { vtFinger,     "vt_finger",    "Finger Variation",   K::real, 0, 100, 0, 0, nullptr, "%" },
         { vtRelNoise,   "vt_rel_noise", "Release Noise",      K::real, -60, -12, -60, -30, nullptr, "dB" },
+        // ---- 0.5.2
+        { vtRelease12,  "vt_rel12",     "Release",            K::real, 0, 12000, 180, 0, nullptr, "ms" },   // ReleaseLaw.h mapping
+        { xWidth,       "x_width",      "Width",              K::real, 0, 100, 0, 0, nullptr, "%" },
+        { xWidthCut,    "x_width_fc",   "Width Cutoff",       K::real, 80, 1200, 160, 0, nullptr, "Hz" },   // log mapping
     }};
     return s;
 }
@@ -139,6 +144,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
             {
                 juce::NormalisableRange<float> r (s.min, s.max);
                 if (s.skewCentre > s.min && s.skewCentre < s.max) r.setSkewForCentre (s.skewCentre);
+                if (s.id == vtRelease12)   // T = 5 expm1(u ln 2401) ms: exact 0 / 12000 endpoints, fine below 1 s
+                    r = juce::NormalisableRange<float> (0.0f, 12000.0f,
+                            [] (float, float, float u) { return (float) xe::releaselaw::toMs (u); },
+                            [] (float, float, float ms) { return (float) xe::releaselaw::toNorm (ms); },
+                            [] (float, float, float ms) { return juce::jlimit (0.0f, 12000.0f, ms); });
+                if (s.id == xWidthCut)     // f = 80 (1200 / 80)^u
+                    r = juce::NormalisableRange<float> (80.0f, 1200.0f,
+                            [] (float lo, float hi, float u) { return lo * std::pow (hi / lo, juce::jlimit (0.0f, 1.0f, u)); },
+                            [] (float lo, float hi, float f) { return std::log (juce::jlimit (lo, hi, f) / lo) / std::log (hi / lo); },
+                            [] (float lo, float hi, float f) { return juce::jlimit (lo, hi, f); });
                 layout.add (std::make_unique<juce::AudioParameterFloat> (pid, s.name, r, s.def,
                                 juce::AudioParameterFloatAttributes().withLabel (s.unit)));
                 break;
@@ -182,7 +197,9 @@ void ParamReader::read (xe::Patch& p) const noexcept
     t.pluck = v (vtPluck) * 0.01f; t.contact = v (vtContact) * 0.01f; t.strike = v (vtStrike) * 0.01f;
     t.dynamics = v (vtDynamics) * 0.01f; t.velTone = v (vtVelTone) * 0.01f; t.noiseDb = v (vtNoise);
     t.pickup = v (vtPickup) * 0.01f; t.pickupWidth = v (vtPickupWidth) * 0.01f; t.pickupToneHz = v (vtPickupTone);
-    t.driveDb = v (vtDrive); t.releaseMs = v (vtRelease); t.levelDb = v (vtLevel);
+    t.driveDb = v (vtDrive); t.levelDb = v (vtLevel);
+    t.releaseMs = legacyRelease.load (std::memory_order_relaxed) ? v (vtRelease) : v (vtRelease12);
+    p.width = v (xWidth) * 0.01f; p.widthCutHz = v (xWidthCut);
     p.engine = v (xEngine) > 0.5f ? EngineKind::scme : EngineKind::vanta;
     p.generator = (Generator) std::clamp ((int) std::lround (v (vtGen)), 0, 3);
     auto& y = p.sy;
@@ -231,7 +248,8 @@ std::array<float, numParams> ParamReader::fromPatch (const xe::Patch& p)
     set (vtPluck, t.pluck * 100); set (vtContact, t.contact * 100); set (vtStrike, t.strike * 100);
     set (vtDynamics, t.dynamics * 100); set (vtVelTone, t.velTone * 100); set (vtNoise, t.noiseDb);
     set (vtPickup, t.pickup * 100); set (vtPickupWidth, t.pickupWidth * 100); set (vtPickupTone, t.pickupToneHz);
-    set (vtDrive, t.driveDb); set (vtRelease, t.releaseMs); set (vtLevel, t.levelDb);
+    set (vtDrive, t.driveDb); set (vtRelease, std::clamp (t.releaseMs, 10.0f, 3000.0f)); set (vtLevel, t.levelDb);
+    set (vtRelease12, t.releaseMs); set (xWidth, p.width * 100); set (xWidthCut, p.widthCutHz);
     set (xEngine, p.engine == EngineKind::scme ? 1.f : 0.f); set (vtGen, (float) (int) p.generator);
     const auto& y = p.sy;
     set (syWave, (float) (int) y.wave); set (syTable, (float) (int) y.table); set (syShape, y.shape * 100); set (syShapeEnv, y.shapeEnv * 100);

@@ -298,6 +298,33 @@ inline void applyEngine051 (FactoryPreset& pr)
         }
 }
 
+// ---- 0.5.2 (E4): release by role. In 0.5.1 every synth preset released in 80..300 ms (T40 40..200 ms), so a held 808, a
+// pad-like key and a stab all stopped alike. Release is now the 12 s law (ReleaseLaw.h) measured from the level at
+// note-off, so these values are the audible tails: one-shots and stabs short, sustained bass medium, 808 bodies and
+// keys long. String and MODAL presets keep their physical release (unchanged).
+struct Release052 { const char* name; float ms; };
+inline const Release052 kRelease052[] = {
+    // 808 (Vintage Boom is a one-shot: its release is unused)
+    { "Clean 808", 650 }, { "Long 808", 2400 }, { "Short Punch 808", 120 }, { "Soft Round 808", 900 }, { "Glide 808", 1200 },
+    { "Phone Growl 808", 500 }, { "Crunch 808", 380 }, { "Clipped 808", 260 }, { "Asym Knock 808", 160 }, { "Double Body 808", 1800 },
+    { "Held 808", 3500 }, { "Square Knock 808", 90 }, { "Distant 808", 5000 },
+    // SUB
+    { "Sine Sub", 180 }, { "Warm Sub", 260 }, { "Fat Sub", 320 }, { "Deep Pulse Sub", 220 }, { "Rounded Tri Sub", 280 }, { "Legato Sub", 450 },
+    { "Octave Sub", 240 }, { "Pluck Sub", 140 }, { "Reese Sub", 600 },
+    // ANALOG
+    { "Warm Saw", 300 }, { "Hollow Pulse", 260 }, { "Ladder Growl", 220 }, { "Filtered Tri", 340 }, { "Detuned Saw", 650 },
+    { "Elastic Pluck", 140 }, { "Acid Line", 150 }, { "Square Mono", 240 }, { "Brass Mono", 480 }, { "Round Ladder", 380 },
+    { "Bite Saw", 200 }, { "Stab Bass", 90 },
+    // DIGITAL
+    { "Hollow Digital", 900 }, { "Wood Keys", 1400 }, { "Nasal Lead Bass", 300 }, { "Glass Octave", 2600 }, { "Keyboard Sub", 700 },
+    { "Workstation Pick", 1100 }, { "Lo-Fi Digital", 450 }, { "Bright Keys Bass", 1800 }, { "Digital Slap", 140 }, { "Soft Digital", 2000 },
+};
+inline void applyEngine052 (FactoryPreset& pr)
+{
+    if (pr.patch.engine != EngineKind::vanta || pr.patch.generator == Generator::string) return;
+    for (const auto& r : kRelease052) if (pr.name == r.name) pr.patch.vt.releaseMs = r.ms;
+}
+
 inline std::vector<FactoryPreset> makeFactoryPresets()
 {
     using namespace presetdata;
@@ -370,7 +397,7 @@ inline std::vector<FactoryPreset> makeFactoryPresets()
         p.legato = (s.flags & kLegato) != 0; p.glideMs = s.glideMs;
         out.push_back ({ s.name, "MODAL", s.desc, p });
     }
-    for (auto& pr : out) applyEngine051 (pr);
+    for (auto& pr : out) { applyEngine051 (pr); applyEngine052 (pr); }
     return out;
 }
 // Index of a factory preset by name (-1 if absent). Startup and tests refer to presets by name, never by position.

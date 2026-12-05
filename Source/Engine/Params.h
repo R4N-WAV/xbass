@@ -63,7 +63,7 @@ struct VantaParams
     float pickupToneHz = 3500;  // 1200 .. 8000 Hz: coil/load resonance
     // character + output
     float driveDb = 6.0f;       // 0 .. 36 dB on the band above the crossover
-    float releaseMs = 180.0f;   // 10 .. 3000 ms: T60 of the string mute on note-off
+    float releaseMs = 180.0f;   // 0.5.2: 0 .. 12000 ms. Synth: -60 dB at T then exact end; string: T60 of the finger mute
     float levelDb = 0.0f;       // -24 .. +12 dB
     // ---- 0.5.1
     float finger = 0.0f;        // 0..1: alternating-finger variation of pluck position / contact release (0 = 0.4.0)
@@ -197,6 +197,9 @@ struct Patch
     VantaInternal internal;
     // macros 0..1 and output
     float weight = 0.5f, bite = 0.3f, motion = 0.0f, outputDb = 0.0f;
+    // 0.5.2 stereo width (E11): side = width x bounded, decorrelated upper band of the mid, high-passed at widthCutHz
+    // (LR4 on the side only). The mono sum (L + R) / 2 is exactly the mono instrument. 0 = mono (0.5.1 output).
+    float width = 0.0f, widthCutHz = 160.0f;
     // voice
     bool poly = false; int polyVoices = 4; bool legato = false;
     // global (per project, never stored in presets): concert pitch as semitones re A4 = 440 Hz

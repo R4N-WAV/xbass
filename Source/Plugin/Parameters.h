@@ -1,5 +1,5 @@
-// X - host parameter specification. X is in development: there are no released projects to keep, so IDs and state
-// versions carry no compatibility promise yet (DECISIONS D-044).
+// X - host parameter specification. 0.5.2: IDs are append-only again. The owner has FL projects saved with 0.5.1
+// (state version 6): they load unchanged, and their automation lanes keep driving the same parameters (D-045).
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Params.h"
@@ -7,9 +7,10 @@
 
 namespace xp
 {
-// State version. A state written by an earlier version is not migrated: the instrument loads its startup preset instead.
-// There is one engine; older engine behaviour is not reproduced.
-constexpr int kStateVersion = 6;
+// State version. 0.5.2 loads version 6 (0.5.1) and 7. Older states load the startup preset (D-044). A version-6
+// project keeps its Release lane (vt_release) driving the sound until the user opts in; Width defaults to 0 (mono).
+constexpr int kStateVersion = 7;          // 0.5.2
+constexpr int kOldestLoadableState = 6;   // 0.5.1 projects and user presets
 
 enum Id : int
 {
@@ -32,6 +33,9 @@ enum Id : int
     syLadder, syLockMode, syDrivePos, syDriveType, syAsymMode, syBody, syLevelBend, syTrans, syTransTime, syTransTone,
     vGlideCurve, syVelCut, syVelFEnv, mLfoRate, mLfoShape, mLfoDelay, mLfoFade, mLfoSync, mLfoPitch, mLfoCut, mLfoGrowl, mLfoDrive,
     mPressCut, mPressVib, mWheel, syFormant, vtFinger, vtRelNoise,
+    // ---- state version 7 (0.5.2), appended
+    vtRelease12,   // Release 0..12000 ms (ReleaseLaw.h). vt_release stays as the 0.5.1 lane (10..3000 ms) for old projects
+    xWidth, xWidthCut,
     numParams
 };
 
@@ -55,6 +59,9 @@ class ParamReader
 public:
     explicit ParamReader (juce::AudioProcessorValueTreeState&);
     void read (xe::Patch& out) const noexcept;   // preserves out.macros (owned by the preset)
+    // 0.5.2: which Release lane drives the sound. true only for a 0.5.1 project (state v6) until the user opts in
+    // (moves/automates the 12 s Release, or loads a preset): its recorded vt_release automation keeps working.
+    std::atomic<bool> legacyRelease { false };
     static std::array<float, numParams> fromPatch (const xe::Patch&);
 
 private:

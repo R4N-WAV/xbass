@@ -32,7 +32,7 @@ public:
     void setModWheel (float v) noexcept { modWheel = std::isfinite (v) ? std::clamp (v, 0.0f, 1.0f) : 0.0f; updateEffective(); }
     void setSustainPedal (bool down) noexcept;
     void setPressure (float v) noexcept { pressure = std::isfinite (v) ? std::clamp ((double) v, 0.0, 1.0) : 0.0; syEff.pressure = pressure; }   // channel pressure 0..1
-    void render (float* left, float* right, int numSamples) noexcept;
+    void render (float* left, float* right, int numSamples) noexcept;   // 0.5.2: right = left when width is 0
 
     // Play-aware dynamics for sources without velocity (e.g. a computer keyboard: every note arrives with the same
     // velocity). After 3 identical velocities in a row, fast repeats are played up to 1.5 dB softer and a note after
@@ -129,5 +129,29 @@ public:
 private:
     float dcx = 0, dcy = 0;
     Smoother outSm;
+    // ---- 0.5.2 stereo width (E11). Mid M = the mono instrument (unchanged). Side S = w g HPcut(HPguard(AP(M))), bounded
+    // so |M| + |S| <= 0.995; L = M + S, R = M - S: (L + R) / 2 == M sample by sample for every width and cutoff.
+    //   AP      three first-order all-passes (decorrelation: a frequency-dependent phase rotation of each partial)
+    //   HPcut   two identical TPT 2nd-order high-passes, Q = 1/sqrt2 (4th-order Linkwitz-Riley magnitude), log-smoothed fc
+    //   HPguard two TPT 2nd-order high-passes at 1.9 x the lowest sounding fundamental: H1 never feeds the side
+    struct Tpt2Hp
+    {
+        double ic1 = 0, ic2 = 0;
+        void reset() noexcept { ic1 = ic2 = 0; }
+        double tick (double x, double g) noexcept
+        {
+            constexpr double k = 1.4142135623730951;
+            const double v1 = (ic1 + g * (x - ic2)) / (1.0 + g * (g + k)), v2 = ic2 + g * v1, hp = x - k * v1 - v2;
+            ic1 = 2.0 * v1 - ic1; ic2 = 2.0 * v2 - ic2;
+            return hp;
+        }
+    };
+    struct Ap1 { double z = 0; double tick (double x, double a) noexcept { const double y = a * x + z; z = x - a * y; return y; } };
+    Tpt2Hp hpA, hpB, hpGuard, hpGuard2; Ap1 ap[3]; double apA[3] {};
+    double widthSm = 0, logFc = std::log (160.0), logGuard = std::log (40.0); bool widthActive = false;
+public:
+    static constexpr double kWidthSideGain = 0.7;   // side = 0.7 x the decorrelated upper band at 100 % (bounded below)
+    double lowestFundamentalHz() const noexcept;
+private:
 };
 } // namespace xe

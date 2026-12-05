@@ -13,6 +13,9 @@ void Engine::prepare (double hostSampleRate) noexcept
     scmeDec.reset(); scmeTail = 0;
     padBuf.fill (0.0f); padPos = 0;
     dcx = dcy = 0.0f;
+    hpA.reset(); hpB.reset(); hpGuard.reset(); hpGuard2.reset(); for (auto& a : ap) a.z = 0;
+    for (int i = 0; i < 3; ++i) { const double fc = (i == 0 ? 350.0 : i == 1 ? 1300.0 : 4200.0); const double t = std::tan (kPi * std::min (fc, 0.45 * hostFs) / hostFs); apA[i] = (t - 1.0) / (t + 1.0); }
+    widthSm = std::clamp ((double) p.width, 0.0, 1.0); logFc = std::log (std::clamp ((double) p.widthCutHz, 80.0, 1200.0)); widthActive = false;
     outSm.setTime (0.02f, hostFs);
     outSm.reset (dbToGain (p.outputDb));
     stackSize = 0; keyDown.fill (false); keyCount.fill (0); sustainDown = false; monoIndex = -1; lastPolyNote = -1; ageCounter = 0;
@@ -68,7 +71,7 @@ VantaEffective Engine::computeEffective (const Patch& p, float modWheel) noexcep
     e.pickupWidth  = 0.01 + 0.07 * std::clamp (fin (v.pickupWidth, 0.4f), 0.0, 1.0);
     e.pickupToneHz = std::clamp (fin (v.pickupToneHz, 3500.0f) * std::pow (2.0, o (Target::pickupTone) / 12.0), 1200.0, 8000.0);
     e.driveDb      = std::clamp (fin (v.driveDb, 6.0f) + o (Target::driveDb), 0.0, 36.0);
-    e.releaseS     = std::clamp (fin (v.releaseMs, 180.0f), 10.0, 3000.0) * 0.001;
+    e.releaseS     = std::clamp (fin (v.releaseMs, 180.0f), 10.0, 12000.0) * 0.001;   // 0.5.2: to 12 s (the string's mute is bounded by its own ring)
     e.level        = std::pow (10.0, std::clamp (fin (v.levelDb, 0.0f), -24.0, 12.0) / 20.0);
     e.finger       = std::clamp (fin (v.finger, 0.0f), 0.0, 1.0);
     const double rn = fin (v.releaseNoiseDb, -60.0f);
@@ -114,7 +117,7 @@ SynthEffective Engine::computeSynthEffective (const Patch& p, float modWheel) no
     e.phase     = s.phase;
     // shared with the string: drive (and its BITE macro), release, level, dynamics, velocity tone
     e.driveDb   = std::clamp (fin (v.driveDb, 6.0f) + o (Target::driveDb), 0.0, 36.0);
-    e.releaseS  = std::clamp (fin (v.releaseMs, 180.0f), 10.0, 3000.0) * 0.001;
+    e.releaseS  = std::clamp (fin (v.releaseMs, 180.0f), 0.0, 12000.0) * 0.001;   // 0.5.2: 0..12 s (0 -> 2 ms de-click), finite
     e.level     = std::pow (10.0, std::clamp (fin (v.levelDb, 0.0f), -24.0, 12.0) / 20.0);
     e.dynamics  = std::clamp (fin (v.dynamics, 0.6f), 0.0, 1.0);
     e.velTone   = std::clamp (fin (v.velTone, 0.5f), 0.0, 1.0);
@@ -178,9 +181,9 @@ double Engine::tailSeconds (const Patch& p, double fs) noexcept
             const auto e = computeSynthEffective (p, 1.0f), e0 = computeSynthEffective (p, 0.0f);
             const double rel = std::max (e.releaseS, 0.002);
             const double body = std::max ({ e.decayT60, e0.decayT60, e.punchT60, e0.punchT60 });
-            // gated release multiplies the whole envelope: rel alone; one-shot: the decaying part rings at body T60 while
-            // the sustain floor fades with the release
-            t = k100 * (p.oneShot ? std::max (rel, body) : rel);
+            // 0.5.2 gated release: one slope from the level at note-off, ending exactly at T (terminal fade inside T);
+            // one-shot: the decaying part rings at body T60 while the sustain floor fades with the release
+            t = p.oneShot ? k100 * std::max (rel, body) : rel + 0.010;
             break;
         }
         case Pool::scme:
@@ -513,7 +516,47 @@ void Engine::renderChunk (float* left, float* right, int numSamples) noexcept
         // so it does not engage in normal playing (checked by the tests).
         const float a = std::abs (y * g);
         const float s = a <= 0.95f ? y * g : std::copysign (0.95f + 0.05f * std::tanh ((a - 0.95f) / 0.05f), y);
-        left[n] = s; right[n] = s;   // a bass is mono: both channels identical (mono-safe by construction)
+        left[n] = s; right[n] = s;   // mid: the mono instrument (width 0: both channels identical, as in 0.5.1)
     }
+    // ---- 0.5.2 width: side from the mid only, after every nonlinearity; the mid is never touched
+    const double wT = std::clamp ((double) p.width, 0.0, 1.0);
+    if (wT <= 0.0 && widthSm < 1.0e-6)
+    {
+        if (widthActive) { hpA.reset(); hpB.reset(); hpGuard.reset(); hpGuard2.reset(); for (auto& q : ap) q.z = 0; widthActive = false; }
+        widthSm = 0.0;
+        return;
+    }
+    widthActive = true;
+    const double aW = 1.0 - std::exp (-1.0 / (0.020 * hostFs)), aF = 1.0 - std::exp (-1.0 / (0.035 * hostFs));
+    const double fcT = std::log (std::clamp ((double) p.widthCutHz, 80.0, 1200.0));
+    const double f0 = lowestFundamentalHz();
+    const double guardT = std::log (std::clamp (1.9 * (f0 > 0.0 ? f0 : 40.0), 20.0, 0.45 * hostFs));
+    const double nyq = 0.45 * hostFs;
+    for (int n = 0; n < numSamples; ++n)
+    {
+        widthSm += aW * (wT - widthSm);
+        logFc += aF * (fcT - logFc);
+        logGuard += aF * (guardT - logGuard);
+        const double m = left[n];
+        double q = m;
+        for (int i = 0; i < 3; ++i) q = ap[i].tick (q, apA[i]);
+        const double g1 = std::tan (kPi * std::min (std::exp (logFc), nyq) / hostFs), gg = std::tan (kPi * std::min (std::exp (logGuard), nyq) / hostFs);
+        double sd = hpB.tick (hpA.tick (hpGuard2.tick (hpGuard.tick (q, gg), gg), g1), g1);
+        sd *= widthSm * kWidthSideGain;
+        const double room = std::max (0.0, 0.995 - std::abs (m));   // |L|, |R| <= 0.995 without touching the mid
+        sd = std::clamp (sd, -room, room);
+        if (std::abs (sd) < 1.0e-20) sd = 0.0;
+        left[n] = (float) (m + sd); right[n] = (float) (m - sd);
+    }
+}
+
+double Engine::lowestFundamentalHz() const noexcept
+{
+    double f = 0.0;
+    auto take = [&] (double semis) { const double hz = 440.0 * std::exp2 ((semis - 69.0) / 12.0); if (f <= 0.0 || hz < f) f = hz; };
+    for (const auto& v : synths) if (v.isActive()) take (v.pitchNow() + p.tuningSemis);
+    for (const auto& v : strings) if (v.isActive()) take (v.pitchNow() + p.tuningSemis);
+    for (const auto& v : scmes) if (v.isActive()) take ((double) v.note() + p.tuningSemis);
+    return f;
 }
 } // namespace xe

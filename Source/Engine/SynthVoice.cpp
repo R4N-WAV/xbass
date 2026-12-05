@@ -26,7 +26,7 @@ void SynthVoice::hardReset() noexcept
 {
     active = gated = false; stealFade = 0; stealGain = 1; chokeOnly = false; pendingNote = -1;
     svf.reset(); colorSvf.reset(); ladder.reset(); ladCand.reset(); clickBp.reset();
-    clickEnv = 0; envNow = 0; rel = 1; relMul = 1; ctrlLeft = 0; snap = true;
+    clickEnv = 0; envNow = 0; rel = 1; relMul = 1; relLeft = -1; relHold = 0; ctrlLeft = 0; snap = true;
     rc.fill (0); rcInc.fill (0); dc.fill (0); dcInc.fill (0); kResid = kDrive = kBasis = 0;
     lkS.fill (0); lkC.fill (0); lkSInc.fill (0); lkCInc.fill (0); kLock = 0; driveLambda = 1;
     for (auto& c : lockC) { c = 0; }
@@ -100,7 +100,7 @@ void SynthVoice::strike (int note, float velocity, const Patch& p, const SynthEf
     traj.start (e.dropCents, e.dropS, e.tailCents, e.tailS, fs);
     res.start (e.punch, e.punchT60, e.decayT60, fs);
     sustainLevel = std::clamp (e.sustain, 0.0, 1.0);
-    rel = 1.0; relMul = 1.0;
+    rel = 1.0; relMul = 1.0; relLeft = -1; relHold = 0.0;
     const double prevVelAmp = velAmp;
     velAmp = std::pow (v, 2.0 * std::clamp (e.dynamics, 0.0, 1.0));
     // attack: raised cosine from the current level (in-place retrigger) or from 0. 0.5.2 (E1): the ramp starts from the
@@ -149,7 +149,12 @@ void SynthVoice::release (bool choke, double releaseS) noexcept
     if (! active) return;
     if (choke) { beginStealFade(); chokeOnly = true; gated = false; return; }
     gated = false;
-    relMul = std::exp (-kLn1000 / (std::max (0.002, releaseS) * fs));
+    const double T = std::max (0.002, releaseS);
+    relMul = std::exp (-kLn1000 / (T * fs));
+    // snapshot the level actually sounding (attack ramp included) and end the attack: the release starts continuous
+    relHold = envNow; atkPos = 1.0;
+    relLeft = std::max (1L, (long) std::lround (T * fs));
+    relFadeLen = std::min (relLeft, std::max (1L, (long) std::lround (0.005 * fs)));
 }
 
 void SynthVoice::ungate() noexcept
@@ -171,7 +176,15 @@ double SynthVoice::envelope() noexcept
     double a;
     if (gated) a = sustainLevel + (1.0 - sustainLevel) * dec;
     else if (oneShot) a = sustainLevel * rel + (1.0 - sustainLevel) * dec;
-    else a = (sustainLevel + (1.0 - sustainLevel) * dec) * rel;
+    else if (relLeft < 0) a = (sustainLevel + (1.0 - sustainLevel) * dec) * rel;   // choke (4 ms fade applied in render): unchanged
+    else
+    {
+        a = relHold * rel;
+        {
+            if (relLeft < relFadeLen) a *= 0.5 - 0.5 * std::cos (kPi * (double) relLeft / (double) relFadeLen);   // -> exact 0 at T
+            if (relLeft > 0) --relLeft;
+        }
+    }
     if (! gated) rel *= oneShot ? relOneShot : relMul;
     if (atkPos < 1.0) { const double w = 0.5 - 0.5 * std::cos (kPi * atkPos); a = atkFrom + (a - atkFrom) * w; atkPos += atkInc; }
     return a;

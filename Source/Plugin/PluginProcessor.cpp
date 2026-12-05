@@ -8,7 +8,28 @@ XAudioProcessor::XAudioProcessor()
       presets (xe::makeFactoryPresets())
 {
     octaveParam = state.getRawParameterValue ("g_octave");
+    state.addParameterListener ("vt_rel12", this);
     applyPreset (xe::presetIndex (presets, xe::kStartupPreset));
+}
+
+void XAudioProcessor::parameterChanged (const juce::String& id, float)
+{
+    // any thread (host automation arrives on the audio thread): an atomic store only. A user or host moving the 12 s
+    // Release in a 0.5.1 project takes the instance over to it; our own preset/state writes do not.
+    if (id == "vt_rel12" && suppressTakeover.load (std::memory_order_relaxed) == 0)
+        reader.legacyRelease.store (false, std::memory_order_relaxed);
+}
+
+void XAudioProcessor::adoptModernRelease()
+{
+    if (! releaseIsLegacy()) return;
+    auto* legacy = state.getParameter ("vt_release"); auto* modern = state.getParameter ("vt_rel12");
+    const float ms = legacy->convertFrom0to1 (legacy->getValue());
+    ++suppressTakeover;
+    modern->beginChangeGesture(); modern->setValueNotifyingHost (modern->convertTo0to1 (ms)); modern->endChangeGesture();
+    --suppressTakeover;
+    reader.legacyRelease.store (false, std::memory_order_relaxed);
+    ++presetEpoch;
 }
 
 bool XAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -132,10 +153,13 @@ void XAudioProcessor::applyPreset (int index)
     currentProgram = index;
     const auto& pr = presets[(size_t) index];
     const auto values = xp::ParamReader::fromPatch (pr.patch);
+    reader.legacyRelease.store (false, std::memory_order_relaxed);   // loading a preset is an explicit choice: 12 s Release
+    ++suppressTakeover;
     for (const auto& s : xp::specs())
         if (xp::isGlobal (s.id)) continue;   // tuning and octave belong to the project, not the preset
         else if (auto* p = state.getParameter (s.sid))
             p->setValueNotifyingHost (p->convertTo0to1 (values[(size_t) s.id]));   // no gesture: not recorded as automation
+    --suppressTakeover;
     publishMacros (pr.patch.macros);
     state.state.setProperty ("presetName", juce::String (pr.name), nullptr);
     ++presetEpoch;
@@ -195,6 +219,7 @@ void XAudioProcessor::getStateInformation (juce::MemoryBlock& dest)
     tree.setProperty ("stateVersion", xp::kStateVersion, nullptr);
     tree.setProperty ("program", currentProgram, nullptr);
     tree.setProperty ("power", isPowered(), nullptr);
+    tree.setProperty ("releaseLegacy", releaseIsLegacy(), nullptr);
     tree.removeChild (tree.getChildWithName ("MACROS"), nullptr);
     {
         const juce::SpinLock::ScopedLockType lock (macroLock);
@@ -213,16 +238,28 @@ void XAudioProcessor::setStateInformation (const void* data, int size)
     applyStateTree (tree);
 }
 
-void XAudioProcessor::applyStateTree (juce::ValueTree tree)
+void XAudioProcessor::applyStateTree (juce::ValueTree tree, bool fromPresetFile)
 {
-    // X is in development and has one engine: a state written by an earlier version (other IDs, other engine behaviour)
-    // is not reinterpreted. The instrument loads its startup preset instead (DECISIONS D-044).
+    // 0.5.2 (D-045): versions 6 (0.5.1) and 7 load. Older states are not reinterpreted: the startup preset loads (D-044).
     const int version = (int) tree.getProperty ("stateVersion", 1);
-    if (version != xp::kStateVersion)
+    if (version < xp::kOldestLoadableState || version > xp::kStateVersion)
     {
         applyPreset (xe::presetIndex (presets, xe::kStartupPreset));
         return;
     }
+    bool legacy = (bool) tree.getProperty ("releaseLegacy", false);
+    if (version == 6)
+    {
+        // a 0.5.1 state has no vt_rel12: carry its release time over in ms (10..3000 fits the 12 s range exactly).
+        auto old = tree.getChildWithProperty ("id", "vt_release");
+        const float ms = old.isValid() ? (float) old.getProperty ("value", 180.0f) : 180.0f;
+        auto nw = tree.getChildWithProperty ("id", "vt_rel12");
+        if (! nw.isValid()) { nw = juce::ValueTree ("PARAM"); nw.setProperty ("id", "vt_rel12", nullptr); tree.appendChild (nw, nullptr); }
+        nw.setProperty ("value", ms, nullptr);
+        // a project keeps its recorded vt_release lane driving the sound; a user preset file is an explicit load
+        legacy = ! fromPresetFile;
+    }
+    if (fromPresetFile) legacy = false;
     // JUCE's replaceState() would leave a parameter absent from the state at its CURRENT value (e.g. an 808 source from
     // the preset loaded before), so every missing parameter is written with its default: an incomplete state is deterministic.
     for (const auto& sp : xp::specs())
@@ -236,7 +273,11 @@ void XAudioProcessor::applyStateTree (juce::ValueTree tree)
     const auto macros = macrosFromTree (tree.getChildWithName ("MACROS"));
     currentProgram = juce::jlimit (-1, (int) presets.size() - 1, (int) tree.getProperty ("program", 0));
     tree.removeChild (tree.getChildWithName ("MACROS"), nullptr);
+    tree.removeProperty ("releaseLegacy", nullptr);
+    ++suppressTakeover;
     state.replaceState (tree);   // unknown parameter IDs are ignored, missing ones keep their defaults
+    --suppressTakeover;
+    reader.legacyRelease.store (legacy, std::memory_order_relaxed);
     publishMacros (macros);
     ++presetEpoch;
 }
@@ -283,7 +324,7 @@ bool XAudioProcessor::loadUserPreset (const juce::File& f)
     auto tree = juce::ValueTree::fromXml (*xml);
     tree.setProperty ("program", -1, nullptr);
     tree.setProperty ("presetName", f.getFileNameWithoutExtension(), nullptr);
-    applyStateTree (tree);
+    applyStateTree (tree, true);
     return true;
 }
 
