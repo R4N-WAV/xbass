@@ -2,13 +2,13 @@
 
 Built from branch `claude/new-session-mpxn6g`. The owner asked for the complete 0.5.0 design, live (D-040). Everything
 in it is implemented, tested against scalar oracles / limiting cases, and on in the factory library and new instances.
-Old projects open on Engine Model 0.4 with their exact sound.
+One engine: there is no older-engine mode, and projects saved before this build open on the startup preset (D-044).
 
 ## Done (actual runs; records in `audio_tests/v0.5.1/`)
 Ladder Hold, Low Band lock, post drive, H48, Saturate drive (2x ADAA, aligned), dynamic asymmetry, 808 body law, level
 bend, transient, glide curves, velocity / LFO / pressure / wheel modulation, DIGITAL formants, smooth choke, STRING 4x
 antialiasing, finger variation, release noise, RELEASE knob per engine, patch-derived host tail, Phone Growl revoice,
-re-levelled library, state v5 with legacy migration, detail pages, About, docs. See `Documentation/VALIDATION.md`.
+re-levelled library, state v6 (no migration of older states), detail pages, About, docs. See `Documentation/VALIDATION.md`.
 
 ## Still requires the owner (cannot be done from this container)
 1. Listening: the defaults were chosen without a blind round. The round-2 page remains valid for these choices.

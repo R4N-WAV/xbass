@@ -510,9 +510,9 @@ static double subFractionDb (const std::vector<float>& x, double fs)
     for (float v : x) { double y = v; for (auto& s : z) { s = y + a * (s - y); y = s; } lo += y * y; tot += (double) v * v; }
     return 10 * std::log10 (std::max (lo, 1e-30) / std::max (tot, 1e-30));
 }
-static int golden (const char* dir, bool legacy040 = false)
+static int golden (const char* dir)
 {
-    const auto all = makeFactoryPresets (legacy040);   // legacy: the 0.4.0 library as an old project stores it
+    const auto all = makeFactoryPresets();
     if (dir) fs::create_directories (dir);
     std::printf ("preset,engine_gen,hash_riff,hash_e1,hash_a2,peak_db,stmax_db,early_peak_db,rms_50_300_db,sub_frac_db,crest_db,e1_rms_db,a2_rms_db\n");
     for (const auto& pr : all)
@@ -540,7 +540,6 @@ int main (int argc, char** argv)
     if (argc > 2 && std::string (argv[1]) == "--listentest") return listenTest (argv[2]);
     if (argc > 2 && std::string (argv[1]) == "--listen") return listen (argv[2], argc > 3 && std::string (argv[3]) == "subset");
     if (argc > 1 && std::string (argv[1]) == "--golden") return golden (argc > 2 ? argv[2] : nullptr);
-    if (argc > 1 && std::string (argv[1]) == "--golden-legacy") return golden (nullptr, true);   // 0.5.1: old projects' sound
     if (argc > 1 && std::string (argv[1]) == "--crossover") return crossover();
     if (argc > 1 && std::string (argv[1]) == "--sensing") return sensing();
     const fs::path out = argc > 1 ? argv[1] : "audio_tests";

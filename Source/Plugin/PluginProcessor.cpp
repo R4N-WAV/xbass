@@ -215,26 +215,22 @@ void XAudioProcessor::setStateInformation (const void* data, int size)
 
 void XAudioProcessor::applyStateTree (juce::ValueTree tree)
 {
-    // States older than version 3 were written by the 0.1/0.2 engines (VA + SCME with other parameter IDs and macro target
-    // numbers). They are not reinterpreted; the instrument loads its startup preset instead (policy unchanged since 0.3.0).
+    // X is in development and has one engine: a state written by an earlier version (other IDs, other engine behaviour)
+    // is not reinterpreted. The instrument loads its startup preset instead (DECISIONS D-044).
     const int version = (int) tree.getProperty ("stateVersion", 1);
-    if (version < 3)
+    if (version != xp::kStateVersion)
     {
         applyPreset (xe::presetIndex (presets, xe::kStartupPreset));
         return;
     }
-    // Version 3 (0.3.x) -> 4: the appended IDs are absent. JUCE's replaceState() would leave an absent parameter at its
-    // CURRENT value (e.g. an 808 source from the preset loaded before), so every missing parameter is written with its
-    // default here: a 0.3.x project opens on VANTA / String with exactly its 0.3.x sound. The same rule makes any
-    // incomplete state deterministic. Macro target numbers are append-only, so v3 macro maps keep their meaning.
-    // Version 4 -> 5 (0.5.1): the same rule, with each appended ID's LEGACY value (xp::absentValue): an 0.4.0 project keeps
-    // the 0.4.0 ladder makeup, lock range, drive position and engine model, bit for bit.
+    // JUCE's replaceState() would leave a parameter absent from the state at its CURRENT value (e.g. an 808 source from
+    // the preset loaded before), so every missing parameter is written with its default: an incomplete state is deterministic.
     for (const auto& sp : xp::specs())
         if (! tree.getChildWithProperty ("id", juce::String (sp.sid)).isValid())
         {
             juce::ValueTree child ("PARAM");
             child.setProperty ("id", juce::String (sp.sid), nullptr);
-            child.setProperty ("value", xp::absentValue (sp, version), nullptr);
+            child.setProperty ("value", sp.def, nullptr);
             tree.appendChild (child, nullptr);
         }
     const auto macros = macrosFromTree (tree.getChildWithName ("MACROS"));

@@ -424,8 +424,8 @@ pressure), DIGITAL fixed-frequency formants, choke envelope. See `Documentation/
 
 # Part VII — 0.5.1 (shipping)
 
-Host parameters (state v5, IDs 85–113) map onto the Part VI switches and the new features:
-`x_model` (0.4 | 0.5: H48 projection, STRING 4x IIR, smooth choke, model-1 mip detune), `sy_ladder` (Classic | Hold =
+Host parameters (state v6; one engine, D-044) map onto the Part VI switches and the new features:
+`sy_ladder` (Classic | Hold =
 LadderComp C at 8 f0), `sy_lock_mode` (Fundamental | Low Band), `sy_drive_pos` (Pre | Post), `sy_drive_type`
 (Harmonic | Saturate), `sy_asym_mode` (Static | Dynamic: b = asym·L²/(L²+0.25²)), `sy_body` (body law: drive
 coefficients × ((1−s) + s·B1(a)/(a f'(0)))), `sy_lvl_bend` (cents d·(A²−S²), A = pre-attack reservoir incl. hold level,
@@ -442,9 +442,9 @@ Saturate path: `high` (residual + layer + pre drive) → 2x FIR up → N(x) = x/
 a second 16-sample delay; the voice sits on the engine's delayed bus (latched per strike) and drains 64 samples before
 retiring. Filter coefficients run 16 samples ahead of the delayed audio (documented, inaudible at control rate).
 
-STRING model 1 (`SplitBandDrive::aa = 5`): host-rate IIR 2x up → IIR 2x up (one filter at 2x, time order) → ADAA1 at 4x →
+STRING (`SplitBandDrive::aa = 5`): host-rate IIR 2x up → IIR 2x up (one filter at 2x, time order) → ADAA1 at 4x →
 IIR down → IIR down → 11-sample pad (low-frequency delay 15.73 vs 16 on the low band). Design: 8 coefficients,
 transition 0.04 (elliptic polyphase halfband); research paths `aa` 1 (0.4.0), 2 (FIR + ADAA2), 3 (IIR 2x), 4 (IIR + ADAA2).
 
-Factory library: `makeFactoryPresets()` applies `applyEngine051` and the `kTrims051` table; `makeFactoryPresets (true)`
-is the 0.4.0 library (`xrender --golden-legacy` must equal `audio_tests/v0.4.0/golden.csv`).
+Factory library: `makeFactoryPresets()` applies `applyEngine051` and the `kTrims051` table. H48 projection, STRING 4x
+IIR, the raised-cosine choke and the current-patch mip detune are always on (no older-engine mode).

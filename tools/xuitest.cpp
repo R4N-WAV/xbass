@@ -172,69 +172,31 @@ static int stateTest()
     check (fresh.state.getParameter ("g_engine") == nullptr && fresh.state.getParameter ("f_cutoff") == nullptr
                && fresh.state.getParameter ("x_engine") != nullptr && fresh.state.getParameter ("sc_pluck") != nullptr
                && fresh.state.getParameter ("vt_gen") != nullptr, "engine selector is x_engine (VANTA|SCME); no VA parameters; SCME parameters restored");
-    check (fresh.getParameters().size() == xp::numParams && xp::numParams == 114, "114 parameters (31 of 0.3.1 + 54 of 0.4.0 + 29 of 0.5.1, appended)");
+    check (fresh.getParameters().size() == xp::numParams && xp::numParams == 113 && fresh.state.getParameter ("x_model") == nullptr,
+           "113 parameters; no engine-model switch (one engine)");
 
-    // ---- 0.4.0: state version 3 -> 4 migration. A 0.3.x project has none of the appended IDs; it must open on VANTA / String
-    // with its 0.3.x sound even if the instance was on an 808 or SCME preset before (replaceState keeps absent parameters).
+    // ---- an incomplete state of the current version (IDs missing) is deterministic: every missing ID takes its default,
+    // whatever preset the instance was on before (replaceState alone would keep the current value)
     {
-        auto v3xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
-        v3xml->setAttribute ("stateVersion", 3);
-        for (int i = v3xml->getNumChildElements(); --i >= 0;)
-            if (auto* c = v3xml->getChildElement (i); c->hasTagName ("PARAM"))
-            {
-                bool appended = true;
-                for (const auto& sp : xp::specs()) if (c->getStringAttribute ("id") == sp.sid) appended = sp.id >= xp::kFirstV4Param;
-                if (appended) v3xml->removeChildElement (c, true);
-            }
-        juce::MemoryBlock v3; juce::AudioProcessor::copyXmlToBinary (*v3xml, v3);
-        // 0.5.1: an old project gets the LEGACY values of the version-5 IDs, so its reference is b with those values
-        for (const auto& sp : xp::specs())
-            if (sp.id >= xp::kFirstV5Param)
-                if (auto* prm = b.state.getParameter (sp.sid)) prm->setValueNotifyingHost (prm->convertTo0to1 (xp::absentValue (sp, 3)));
+        auto x = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+        for (int i = x->getNumChildElements(); --i >= 0;)
+            if (auto* c = x->getChildElement (i); c->hasTagName ("PARAM") && c->getStringAttribute ("id").startsWith ("sy_"))
+                x->removeChildElement (c, true);
+        juce::MemoryBlock partial; juce::AudioProcessor::copyXmlToBinary (*x, partial);
+        std::vector<float> first;
         for (const char* before : { "Clean 808", "Modal Finger", "Warm Saw" })
         {
             XAudioProcessor m;
             m.prepareToPlay (48000.0, 256);
             m.loadFactoryPreset (xe::presetIndex (m.factoryPresets(), before));
-            m.setStateInformation (v3.getData(), (int) v3.getSize());
-            const bool vanta = m.state.getRawParameterValue ("x_engine")->load() < 0.5f && m.state.getRawParameterValue ("vt_gen")->load() < 0.5f;
-            m.prepareToPlay (48000.0, 256); b.prepareToPlay (48000.0, 256);
-            check (vanta && render (m) == render (b) && std::abs (m.state.getParameter ("vt_pickup")->getValue() - 0.37f) < 1e-4f,
-                   (juce::String ("v3 state loaded over '") + before + "' -> VANTA / String, same values, legacy 0.5.1 values, bit-identical").toRawUTF8());
-        }
-    }
-    // ---- 0.5.1: state version 4 -> 5. A 0.4.0 project (its own 0.4.0 values, no version-5 IDs) opens with the legacy values
-    // of every appended ID and renders exactly like the 0.4.0 patch, even over an instance sitting on a 0.5.1 preset.
-    {
-        const auto legacy = xe::makeFactoryPresets (true);
-        for (const char* name : { "Ladder Growl", "Phone Growl 808", "Foundation", "Hollow Digital" })
-        {
-            const auto& pr = legacy[(size_t) xe::presetIndex (legacy, name)];
-            const auto vals = xp::ParamReader::fromPatch (pr.patch);
-            XAudioProcessor ref; ref.prepareToPlay (48000.0, 256);
-            ref.loadFactoryPreset (xe::presetIndex (ref.factoryPresets(), name));   // macro maps (unchanged in 0.5.1)
+            m.setStateInformation (partial.getData(), (int) partial.getSize());
+            bool defaults = true;
             for (const auto& sp : xp::specs())
-                if (! xp::isGlobal (sp.id)) if (auto* prm = ref.state.getParameter (sp.sid)) prm->setValueNotifyingHost (prm->convertTo0to1 (vals[(size_t) sp.id]));
-            juce::MemoryBlock st; ref.getStateInformation (st);
-            auto x = juce::AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize());
-            x->setAttribute ("stateVersion", 4);
-            for (int i = x->getNumChildElements(); --i >= 0;)
-                if (auto* c = x->getChildElement (i); c->hasTagName ("PARAM"))
-                    for (const auto& sp : xp::specs()) if (c->getStringAttribute ("id") == sp.sid && sp.id >= xp::kFirstV5Param) { x->removeChildElement (c, true); break; }
-            juce::MemoryBlock v4; juce::AudioProcessor::copyXmlToBinary (*x, v4);
-            // the reference goes through the same state text (float -> XML -> float), so only the migration differs
-            // (and the same prior preset: JUCE skips a restored value equal to the current one, so a restore over a different
-            // preset can differ by one float step in a skewed parameter; that is a property of any restore, not of migration)
-            XAudioProcessor full; full.prepareToPlay (48000.0, 256);
-            full.loadFactoryPreset (xe::presetIndex (full.factoryPresets(), "Warm Saw"));
-            full.setStateInformation (st.getData(), (int) st.getSize());
-            XAudioProcessor m; m.prepareToPlay (48000.0, 256);
-            m.loadFactoryPreset (xe::presetIndex (m.factoryPresets(), "Warm Saw"));   // dirty instance on the 0.5.1 engine
-            m.setStateInformation (v4.getData(), (int) v4.getSize());
-            const bool legacyVals = m.state.getRawParameterValue ("x_model")->load() < 0.5f && m.state.getRawParameterValue ("sy_ladder")->load() < 0.5f
-                                 && m.state.getRawParameterValue ("sy_drive_pos")->load() < 0.5f && m.state.getRawParameterValue ("sy_lock_mode")->load() < 0.5f;
-            m.prepareToPlay (48000.0, 256); full.prepareToPlay (48000.0, 256);
-            check (legacyVals && render (m) == render (full), (juce::String ("v4 project '") + name + "' opens with legacy 0.5.1 values and its exact 0.4.0 sound").toRawUTF8());
+                if (juce::String (sp.sid).startsWith ("sy_")) defaults = defaults && std::abs (m.state.getRawParameterValue (sp.sid)->load() - sp.def) <= 1.0e-5f * (sp.max - sp.min);
+            m.prepareToPlay (48000.0, 256);
+            const auto r = render (m);
+            if (first.empty()) first = r;
+            check (defaults && r == first, (juce::String ("incomplete state loaded over '") + before + "': missing IDs take their defaults, same sound").toRawUTF8());
         }
     }
     // ---- 0.4.0: engine / generator presets restore, and presets never touch the globals or power
@@ -294,16 +256,18 @@ static int stateTest()
         check (peak < 1.0e-4f, "octave change while a key is held leaves no stuck note");
     }
 
-    // A pre-VANTA project (state version < 3) is not reinterpreted: it loads the first factory preset.
+    // A state written by an earlier version is not reinterpreted (one engine, no migration): it loads the first factory preset.
+    for (int version : { 2, 3, 4, 5 })
     {
         auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
-        xml->setAttribute ("stateVersion", 2);
+        xml->setAttribute ("stateVersion", version);
         juce::MemoryBlock v2; juce::AudioProcessor::copyXmlToBinary (*xml, v2);
         XAudioProcessor old;
         old.prepareToPlay (48000.0, 256);
+        old.loadFactoryPreset (xe::presetIndex (old.factoryPresets(), "Clean 808"));
         old.setStateInformation (v2.getData(), (int) v2.getSize());
         check (old.currentPresetName() == "Foundation" && std::abs (old.state.getParameter ("vt_pickup")->getValue() - 0.37f) > 1e-3f,
-               "pre-VANTA state (version 2) loads the first factory preset instead of misreading parameters");
+               (juce::String ("older state (version ") + juce::String (version) + ") loads the first factory preset instead of being migrated").toRawUTF8());
         old.prepareToPlay (48000.0, 256);
         const auto r = render (old);
         float peak = 0; for (float x : r) peak = std::max (peak, std::abs (x));

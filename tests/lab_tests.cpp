@@ -94,13 +94,6 @@ int main()
         }
         check (worst < 1.0e-9, "ladder candidates: zero input from random states decays (no limit cycle)", fmt ("last-second peak %.3g", worst));
     }
-    // ---- defaults are the 0.4.0 path: an untouched SynthInternal renders like the legacy ladder (bit-identical)
-    {
-        Patch a; a.generator = Generator::sustained; a.sy.wave = SynthWave::saw; a.sy.shape = 0.5f; a.sy.filter = SynthFilter::ladder; a.sy.reso = 0.8f; a.sy.cutoffHz = 400; a.macros = {};
-        Patch b = a; b.syInternal = SynthInternal {};
-        const auto x = xt::renderPhrase (a, { { 0, 0.5, 28, 1.0f } }, fs, 0.6), y = xt::renderPhrase (b, { { 0, 0.5, 28, 1.0f } }, fs, 0.6);
-        check (x.l == y.l, "SynthInternal defaults render the 0.4.0 ladder bit for bit");
-    }
     // ======================================================================== drive candidates (section 3)
     auto demod = [] (const std::vector<float>& x, size_t a, size_t b, double f, double rate)
     {
@@ -113,6 +106,7 @@ int main()
     {
         Patch p; p.generator = Generator::resonant; p.macros = {}; p.vt.dynamics = 0; p.vt.velTone = 0; p.vt.driveDb = (float) db; p.vt.levelDb = 0;
         p.sy.decayS = 30; p.sy.sustain = 1; p.sy.punch = 0; p.sy.shape = 0.3f; p.sy.clickDb = -60;
+        p.sy.drivePos = 0;   // the internal switch decides
         p.syInternal.driveHarm = harm; p.syInternal.drivePlace = place; return p;
     };
     // ---- 48-harmonic projection oracle: quadrature doubling converges; k <= 16 agrees with the 0.4.0 table
@@ -207,6 +201,7 @@ int main()
     {
         Patch p; p.generator = Generator::sustained; p.macros = {}; p.vt.dynamics = 0; p.vt.velTone = 0; p.vt.driveDb = 0; p.sy.wave = SynthWave::saw; p.sy.shape = 0.5f;
         p.sy.decayS = 30; p.sy.sustain = 1; p.sy.punch = 0;
+        p.sy.ladderHold = false; p.sy.lockMode = 0;   // the internal switches decide
         Patch open = p;
         p.sy.filter = SynthFilter::ladder; p.sy.cutoffHz = 60; p.sy.reso = 0.9f; p.sy.keyTrack = 0; p.sy.subLock = true;
         Patch ex = p; ex.syInternal.lockPolicy = 1;
@@ -282,7 +277,7 @@ int main()
     }
     // ---- 808 body law: fundamental exact; harmonics shrink with compression (s = 1) at high drive
     {
-        Patch p = syn (Generator::resonant); p.vt.driveDb = 30; p.model = 1;
+        Patch p = syn (Generator::resonant); p.vt.driveDb = 30;
         Patch q = p; q.sy.bodySat = 1.0f;
         Patch c0 = p; c0.vt.driveDb = 0;
         const auto a = rnd (p, { { 0, 2.5, 28, 1.0f } }, 1.2), b = rnd (q, { { 0, 2.5, 28, 1.0f } }, 1.2), c = rnd (c0, { { 0, 2.5, 28, 1.0f } }, 1.2);
@@ -384,26 +379,26 @@ int main()
         check (worst < 1.5 && std::abs (d1) < 0.01 && dk > 2.0, "DIGITAL formants: peaks match the reference envelope; fundamental untouched; residual lifted near 520 Hz",
                fmt ("worst envelope error %.2f dB; H%.0f", worst, (double) k) + fmt (" %+.2f dB, H1 %+.4f dB", dk, d1));
     }
-    // ---- smooth choke (model 1): same 4 ms bound, smaller slope step at its start
+    // ---- smooth choke: raised-cosine 4 ms fade. The old voice alone (choked render minus the new note rendered on its own;
+    // approximate: the new voice is not sample-identical to a fresh one) has no slope step at the choke beyond 2x its held one
     {
-        double step[2];
-        for (int model = 0; model < 2; ++model)
-        {
-            Patch p = syn (Generator::sustained); p.model = model; p.sy.phase = PhasePolicy::reset;
-            auto e = std::make_unique<Engine>(); e->setPatch (p); e->prepare (fs);
-            std::vector<float> l (48000), r (48000);
-            e->noteOn (45, 1.0f); e->render (l.data(), r.data(), 24000); e->noteOn (47, 1.0f); e->render (l.data() + 24000, r.data() + 24000, 24000);
-            // second difference across the choke onset (the old voice fades while the new one starts at phase 0)
-            double m = 0; for (size_t i = 24000 + 16; i < 24000 + 16 + 200; ++i) m = std::max (m, (double) std::abs (l[i + 1] - 2 * l[i] + l[i - 1]));
-            step[model] = m;
-        }
-        check (step[1] <= step[0], "smooth choke (model 1) has no larger slope step than the linear 4 ms choke", fmt ("max 2nd difference: linear %.3g, raised cosine %.3g", step[0], step[1]));
+        Patch p = syn (Generator::sustained); p.sy.phase = PhasePolicy::reset;
+        auto e = std::make_unique<Engine>(); e->setPatch (p); e->prepare (fs);
+        std::vector<float> l (48000), r (48000), n (24000), nr (24000);
+        e->noteOn (45, 1.0f); e->render (l.data(), r.data(), 24000); e->noteOn (47, 1.0f); e->render (l.data() + 24000, r.data() + 24000, 24000);
+        auto e2 = std::make_unique<Engine>(); e2->setPatch (p); e2->prepare (fs);
+        e2->noteOn (47, 1.0f); e2->render (n.data(), nr.data(), 24000);
+        std::vector<double> d (l.begin(), l.end());
+        for (size_t i = 0; i < 24000; ++i) d[24000 + i] -= n[i];
+        auto d2 = [&] (size_t a, size_t b) { double m = 0; for (size_t i = a; i < b; ++i) m = std::max (m, std::abs (d[i + 1] - 2 * d[i] + d[i - 1])); return m; };
+        const double onset = d2 (23990, 24000 + 16 + 200), held = d2 (20000, 23990);
+        check (onset <= 2.0 * held, "smooth choke: the old voice fades without a slope step", fmt ("max 2nd difference: choke %.3g, held %.3g", onset, held));
     }
     // ---- STRING 4x IIR antialiasing: >= 85 dB at 44.1 kHz on the bright A4 +24 dB fixture; impulse centre stays at 16
     {
         const auto all = makeFactoryPresets();
         Patch p = all[(size_t) presetIndex (all, "Foundation")].patch; p.internal.tension = false; p.internal.noise = false; p.vt.stiffness = 0; p.vt.driveDb = 24;
-        p.vt.contact = 1; p.vt.pluck = 0.06f; p.vt.pickup = 0.06f; p.vt.strike = 0.6f; p.vt.sustainS = 8; p.vt.damping = 0; p.vt.settle = 0; p.vt.finger = 0; p.model = 1;
+        p.vt.contact = 1; p.vt.pluck = 0.06f; p.vt.pickup = 0.06f; p.vt.strike = 0.6f; p.vt.sustainS = 8; p.vt.damping = 0; p.vt.settle = 0; p.vt.finger = 0;
         const auto x = rnd (p, { { 0, 2, 69, 1.0f } }, 2.0, 44100);
         const size_t N = 1 << 16; std::vector<std::complex<double>> a (N);
         for (size_t i = 0; i < N; ++i) { const double u = kTwoPi * (double) i / (double) N; a[i] = (0.35875 - 0.48829 * std::cos (u) + 0.14128 * std::cos (2 * u) - 0.01168 * std::cos (3 * u)) * (double) x[22050 + i]; }
@@ -411,7 +406,7 @@ int main()
         for (size_t k = 1; k < N / 2; ++k) { const double f = (double) k * 44100 / (double) N; if (f < 20 || f > 20000) continue; const double q = f / f0, d = std::abs (q - std::round (q)) * f0; ((d < 8.0 * 44100 / (double) N) ? h : rr) += std::norm (a[k]); }
         vanta::SplitBandDrive d; d.prepare (fs, 130); d.aa = 5; size_t pk = 0; double pv = 0;
         for (size_t n = 0; n < 64; ++n) { const double y = d.process (n == 0 ? 1.0f : 0.0f, 1.0e-3f, 1.0f, 2); if (std::abs (y) > pv) { pv = std::abs (y); pk = n; } }
-        check (10 * std::log10 (h / rr) >= 85.0 && pk == 16, "STRING model 1 (4x IIR): alias >= 85 dB at 44.1 kHz, impulse centre at 16 samples",
+        check (10 * std::log10 (h / rr) >= 85.0 && pk == 16, "STRING 4x IIR: alias >= 85 dB at 44.1 kHz, impulse centre at 16 samples",
                fmt ("%.1f dB, impulse peak at %.0f", 10 * std::log10 (h / rr), (double) pk));
     }
     // ---- finger variation: deterministic, repeat level < 2 dB, adjacent strikes differ; release noise only after note-off

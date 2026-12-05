@@ -2,10 +2,15 @@
 
 Earlier history (VA engine, PROJECT X editor, installer) is in git log and `docs/`.
 
+## 2026-12-05 — X 0.5.1: one engine (owner instruction, D-044)
+X is in development and not used in projects yet, so older engines are no longer available. Removed the Engine Model
+switch (`x_model`, 113 parameters now) and the migration of older states: a project or preset state from before this
+build loads the startup preset instead (state version 6). Ladder Classic, Lock Fundamental and Drive Pre stay as sound
+choices. The factory library sounds exactly as in the first 0.5.1 build (golden 100/100 bit-identical).
+
 ## 2026-12-04 — X 0.5.1: the 0.5.0 design completed and switched on (owner instruction; no blind round)
-The owner asked for every item of the 0.5.0 design, live in the plugin. Old projects keep their exact sound: they open
-with Engine Model 0.4 and legacy values for every new parameter (legacy library bit-identical to the 0.4.0 and 0.3.1
-golden packs, checked in CI). New instances and the factory library use the 0.5.1 engine.
+The owner asked for every item of the 0.5.0 design, live in the plugin. (This first build also kept an Engine Model 0.4
+mode for old projects; removed the next day, see above.) New instances and the factory library use the 0.5.1 engine.
 - **Low end:** ladder **Hold** (parallel low restore at 8 f0: E1 fundamental within +0.34 dB over resonance 0–100 %;
   0.4.0 lost up to 6.3 dB) and Sub Lock **Low Band** (fundamental, sub and harmonics to 150 Hz bypass the filter).
 - **Drive:** projection to H48 (taper 0.40→0.45 fs) **after the filter** (fundamental exact); **Saturate** type: true

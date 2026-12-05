@@ -642,7 +642,7 @@ int cost()
     {
         Patch p = preset (c.preset); p.poly = true; p.polyVoices = 8;
         p.syInternal.ladderComp = c.comp; p.syInternal.ladderAuxRatio = c.aux; p.syInternal.driveHarm = c.harm; p.syInternal.drivePlace = c.place;
-        p.sy.ladderHold = false; p.sy.lockMode = 0; p.sy.drivePos = 0; p.model = 0; p.sy.driveType = c.sat;   // the switches above decide
+        p.sy.ladderHold = false; p.sy.lockMode = 0; p.sy.drivePos = 0; p.sy.driveType = c.sat;   // the switches above decide
         p.vt.driveDb = std::max (p.vt.driveDb, 24.0f);
         auto e = std::make_unique<Engine>(); e->setPatch (p); e->prepare (48000);
         std::vector<float> l (64), r (64); std::vector<double> t;
@@ -662,7 +662,7 @@ int cost()
 }
 
 // ------------------------------------------------------------------------------------------------ --string-alias
-// STRING drive alias (xrender --alias fixture: bright A4, +24 dB), model 0 (ADAA1 at 2x) vs model 1 (ADAA2 at 2x);
+// STRING drive alias (xrender --alias fixture: bright A4, +24 dB), column `model`: 0 = 2x FIR + ADAA1 (stringAA 1), 1 = shipping 4x IIR (stringAA 5);
 // plus drive 0/12/24/36 at 44.1 kHz and the fundamental / pickup-tone check (E1 fundamental and 1-4 kHz band) per model.
 int stringAlias()
 {
@@ -679,7 +679,7 @@ int stringAlias()
     for (int model : { 0, 1 })
         for (float d : { 0.0f, 12.0f, 24.0f, 36.0f })
         {
-            Patch p = base; p.model = model; p.vt.driveDb = d;
+            Patch p = base; p.internal.stringAA = model ? 5 : 1; p.vt.driveDb = d;
             const auto s = xt::renderPhrase (p, { { 0.0, 2.0, 69, 1.0f } }, 44100, 2.0);
             std::printf ("drive_sweep,%d,44100,%.0f,%.1f\n", model, d, h2aBH (s.l, (size_t) (0.5 * 44100), 44100, noteToHz (69)));
         }
@@ -687,7 +687,7 @@ int stringAlias()
     for (const char* name : { "Foundation", "Grind", "Punk Pick", "Fuzz Rail" })
         for (int model : { 0, 1 })
         {
-            Patch p = preset (name); p.model = model;
+            Patch p = preset (name); p.internal.stringAA = model ? 5 : 1;
             const auto s = xt::renderPhrase (p, { { 0, 1.2, 28, 1.0f } }, 48000, 1.2);
             std::vector<std::complex<double>> b (16384);
             for (size_t i = 0; i < b.size(); ++i) b[i] = bhPeriodic (i, b.size()) * (double) s.l[4800 + i];
@@ -724,7 +724,7 @@ int stringAaCheck()
     }
     for (int model : { 0, 1 })
     {
-        Patch p = preset ("Grind"); p.model = model; p.poly = true; p.polyVoices = 8;
+        Patch p = preset ("Grind"); p.internal.stringAA = model ? 5 : 1; p.poly = true; p.polyVoices = 8;
         auto e = std::make_unique<Engine>(); e->setPatch (p); e->prepare (fs);
         std::vector<float> l (64), r (64); std::vector<double> t;
         for (int b = 0; b < (int) (10.5 * fs / 64); ++b)

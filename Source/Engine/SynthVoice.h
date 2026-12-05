@@ -35,7 +35,7 @@ struct SynthEffective
     double driveDb = 0, releaseS = 0.18, level = 1, dynamics = 0.6, velTone = 0.5;
     SynthInternal in;                // 0.5.0 candidates (defaults: 0.4.0 behaviour); 0.5.1 host parameters map onto it
     // ---- 0.5.1
-    int driveType = 0, model = 0, glideCurve = 0;
+    int driveType = 0, glideCurve = 0;
     double bodySat = 0, levelBendCents = 0, transGain = 0, transS = 0.004, transToneHz = 2500, velCutSemis = 0, velFenv = 0, formant = 0;
     ModParams mod; double wheel = 0, pressure = 0;
 };
@@ -112,7 +112,7 @@ private:
     double driveLambda = 1;
     int stealFade = 0, stealLen = 1; float stealGain = 1; bool chokeOnly = false;
     // ---- 0.5.1
-    bool satOn = false, smoothChoke = false; int satDrain = 0;
+    bool satOn = false; int satDrain = 0;
     vanta::Upsampler2x up; vanta::Downsampler2x down; vanta::Saturator sat2x; vanta::Delay16 lowDelay, extraDelay;
     double satG = 0, satMk = 1;
     double strikeVel = 1, lastResA = 1, lbCents = 0, levelBend = 0;

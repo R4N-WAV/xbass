@@ -124,8 +124,7 @@ SynthEffective Engine::computeSynthEffective (const Patch& p, float modWheel) no
     if (s.lockMode == 1) e.in.lockPolicy = 1;
     if (s.drivePos == 1) e.in.drivePlace = 1;
     if (s.asymMode == 1) { e.in.asymEnvMax = e.asym; e.in.asymA50 = 0.25; }
-    if (p.model >= 1) e.in.driveHarm = synth::kDriveHarmMax;
-    e.model = p.model; e.driveType = std::clamp (s.driveType, 0, 1); e.glideCurve = std::clamp (p.glideCurve, 0, 2);
+    e.driveType = std::clamp (s.driveType, 0, 1); e.glideCurve = std::clamp (p.glideCurve, 0, 2);
     e.bodySat = std::clamp (fin (s.bodySat, 0.0f), 0.0, 1.0);
     e.levelBendCents = std::clamp (fin (s.levelBendCents, 0.0f), 0.0, 16.0);
     e.transGain = fin (s.transDb, -60.0f) <= -60.0 ? 0.0 : std::pow (10.0, std::min (fin (s.transDb, -60.0f), 0.0) / 20.0);

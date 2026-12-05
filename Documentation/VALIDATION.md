@@ -1,5 +1,11 @@
 # VANTA — validation
 
+## X 0.5.1, one engine (2026-12-05) — this container
+Engine Model switch and older-state migration removed (D-044). xtests 47/47, xsynth_tests 32/32, xlab_tests 27/27 (the
+ladder-default identity check went with the legacy defaults; the choke check now measures the old voice alone), 0.5.1
+golden 100/100 bit-identical, xuitest state: pass (113 parameters, states of versions 2–5 load the startup preset,
+incomplete current states fill defaults). The 0.4.0 / 0.3.1 golden packs are no longer checked.
+
 ## X 0.5.1 (2026-12-04) — this container (not the reference machine)
 
 | item | result |

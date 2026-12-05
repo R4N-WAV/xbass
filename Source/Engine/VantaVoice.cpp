@@ -215,7 +215,7 @@ void VantaVoice::strike (int note, float velocity, const Patch& p, const VantaEf
         quality = std::clamp ((int) p.quality, 0, 2);
         drive.prepare (fs, p.internal.splitRho > 0.0 ? std::clamp (p.internal.splitRho * noteToHz (note + p.tuningSemis), 50.0, 400.0)
                                                      : p.internal.crossoverHz);
-        drive.aa = p.internal.stringAA > 0 ? p.internal.stringAA : (p.model >= 1 ? 5 : 1);   // 0.5.1: 4x IIR halfband stages (v3/v4 states keep model 0: the 0.4.0 FIR pair)
+        drive.aa = p.internal.stringAA > 0 ? p.internal.stringAA : 5;   // 4x IIR halfband stages (the lab can select the others)
     }
     // a new strike lifts the finger mute at once: a still-fading mute would also damp the new strike (-1.4 dB in 0.3.0)
     currentNote = note; gated = true; muteTarget = 0.0; muteSigma = 0.0;

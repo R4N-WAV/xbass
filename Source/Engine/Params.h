@@ -118,10 +118,10 @@ struct SynthParams
     float drift = 0.0f;         // 0..1: slow seeded pitch drift (log frequency, low-passed noise)
     PhasePolicy phase = PhasePolicy::reset;
     float color = 0.0f;         // 0..1: DIGITAL bandwidth model (key-tracked low-pass on the residual)
-    // ---- 0.5.1 (defaults = 0.4.0 behaviour; factory presets and new instances set them, v4 states load these legacy values)
-    bool ladderHold = false;    // ladder: parallel low restore K/(1+K) LP2(x) at 8 f0 (false: 0.4.0 sqrt(1+K) makeup)
-    int lockMode = 0;           // Sub Lock range: 0 fundamental + sub, 1 + low harmonics to 150 Hz
-    int drivePos = 0;           // 0 projection before the filter (0.4.0), 1 after the filter
+    // ---- 0.5.1 (defaults = the current engine; there is no older-engine mode)
+    bool ladderHold = true;     // ladder: parallel low restore K/(1+K) LP2(x) at 8 f0 (false: classic sqrt(1+K) makeup)
+    int lockMode = 1;           // Sub Lock range: 0 fundamental + sub, 1 + low harmonics to 150 Hz
+    int drivePos = 1;           // 0 projection before the filter, 1 after the filter
     int driveType = 0;          // 0 harmonic projection, 1 projection + true saturation of the residual (2x, ADAA)
     int asymMode = 0;           // 0 static asymmetric share, 1 dynamic: share rises with level (A50 = 0.25)
     float bodySat = 0.0f;       // 0..1: 808 body law: projection -> protected literal waveform (harmonics follow compression)
@@ -169,14 +169,13 @@ struct ScmeParams
 struct ScmeAblation { bool excitation = true, harmonicState = true, nonlinear = true, inharmonicity = true; };
 
 // 0.5.0 synth candidates (VANTA_DSP_Research_and_Architecture_0.5.0.md sections 2-3). Internal switches, NOT host
-// parameters and not saved: tests and the lab harness (tools/xlab.cpp) recall them by value. The defaults are the
-// shipping 0.4.0 behaviour, bit for bit. A candidate is promoted only with numerical evidence AND the owner's blind
-// preference (then it gets an appended host ID and an explicit legacy value for saved v4 states).
+// parameters and not saved: tests and the lab harness (tools/xlab.cpp) recall them by value. The host parameters
+// (sy_ladder, sy_lock_mode, sy_drive_pos, sy_asym_mode) select candidates on top of these defaults.
 struct SynthInternal
 {
     int ladderComp = 0;          // synth::LadderComp: 0 legacy sqrt(1+K) makeup | 1 A input makeup | 2 B HP in the loop | 3 C parallel restore
     double ladderAuxRatio = 0;   // B: loop HP corner / f0 (0 -> 0.75); C: restoration corner / f0 (0 -> 2), clamped < 0.45 fs
-    int driveHarm = 16;          // projection harmonics: 16 (0.4.0) .. 48 (candidate)
+    int driveHarm = 48;          // projection harmonics (synth::kDriveHarmMax; the lab may lower it to compare)
     int drivePlace = 0;          // 0 pre-filter (0.4.0) | 1 post-filter (oscillator-synchronous injection after the filter)
     int lockPolicy = 0;          // 0 fundamental + sub (0.4.0) | 1 expanded: + low harmonics weighted 1 at 90 Hz -> 0 at 150 Hz
     double asymEnvMax = -1;      // < 0: 0.4.0 linear asymmetric mix; >= 0: envelope-dependent b(A) = bmax A^2 / (A^2 + A50^2)
@@ -187,13 +186,12 @@ struct SynthInternal
 struct Patch
 {
     EngineKind engine = EngineKind::vanta;
-    Generator generator = Generator::string;   // legacy (state v3) patches are STRING
+    Generator generator = Generator::string;
     SynthParams sy;
     ScmeParams sc;
     ScmeAblation ablate;
-    SynthInternal syInternal;   // 0.5.0 candidates (internal, defaults = 0.4.0)
+    SynthInternal syInternal;   // 0.5.0 research switches (internal)
     ModParams mod;              // 0.5.1 modulation
-    int model = 0;              // engine model revision: 0 = 0.4 arithmetic (saved v3/v4 states), 1 = 0.5.1 (H48 drive, string ADAA2, smooth choke)
     int glideCurve = 0;         // 0 linear in semitones (0.4.0), 1 ease (exp time response, exact endpoint), 2 constant rate (glide time per octave)
     VantaParams vt;
     VantaInternal internal;

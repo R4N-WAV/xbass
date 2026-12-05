@@ -206,7 +206,7 @@ Format: problem → options → choice → consequences → **what would falsify
 - The design reserved promotion for a blind preference; the owner decided directly. Recorded so later listening can
   revise any default. Old projects are protected by Engine Model 0.4 and legacy values (D-041).
 
-### D-041 State v5: absent IDs of a v3/v4 state get LEGACY values, not new defaults — *Accepted, verified*
+### D-041 State v5: absent IDs of a v3/v4 state get LEGACY values, not new defaults — *Superseded by D-044*
 - `xp::absentValue`: Engine Model 0.4, ladder Classic, lock Fundamental, drive Pre; other new IDs default to off. Tested
   on a dirty instance (v4 projects of Ladder Growl, Phone Growl 808, Foundation, Hollow Digital render bit-identically).
 
@@ -218,3 +218,14 @@ Format: problem → options → choice → consequences → **what would falsify
 ### D-043 Saturate drive replaces nothing; Harmonic stays the default type — *Accepted*
 - Saturate (residual saturation at 2x) moves the fundamental by −0.25 dB at 18 dB (intermodulation), Harmonic by 0.000 dB:
   low end first, so Harmonic remains the default and Saturate is a choice.
+
+### D-044 One engine; no older-engine mode and no state migration while X is in development — *Accepted (owner, 2026-12-05)*
+- Owner: X is not in use yet, so it does not need to open projects made with older engines. Removed: the `x_model`
+  (Engine Model 0.4 | 0.5) parameter and `Patch::model`, the 0.4.0 linear choke, the 0.4.0 STRING 2x FIR default, the
+  model-0 mip detune path, `absentValue` legacy values, `makeFactoryPresets (true)` and `xrender --golden-legacy` (CI
+  no longer checks the 0.3.1 / 0.4.0 golden packs; they stay in `audio_tests/` as history).
+- State version 6. A state with any other version (0.1–0.5.1 projects and presets) is not migrated: the instance loads
+  its startup preset. A current state missing IDs fills them with their defaults (deterministic).
+- Parameter IDs carry no compatibility promise until a release (113 parameters). The Ladder Classic / Lock Fundamental /
+  Drive Pre choices remain as sound options, not as an old-engine mode; `SynthParams` and `SynthInternal` defaults are
+  the current engine (Hold, Low Band, Post, H48). Factory library audio unchanged: 0.5.1 golden 100/100 bit-identical.

@@ -166,7 +166,6 @@ DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& s
             }
             auto& O = g ("OUTPUT");
             add (O, scme ? "sc_level" : "vt_level", "LEVEL"); add (O, "out_gain", "OUTPUT"); add (O, "v_mode", "VOICE MODE");
-            if (! scme) add (O, "x_model", "MODEL");
             auto& T = g ("TUNING");
             add (T, "g_tune", "A4 TUNE"); add (T, "g_octave", "OCTAVE");
             break;

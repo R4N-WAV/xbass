@@ -75,7 +75,7 @@ void SynthVoice::strike (int note, float velocity, const Patch& p, const SynthEf
     // raw velocity for expression, LFO key sync / delay restart, transient burst, DIGITAL formants
     if (fresh)
     {
-        satOn = e.driveType == 1; satDrain = 0; smoothChoke = e.model >= 1;
+        satOn = e.driveType == 1; satDrain = 0;
     }
     if (e.mod.lfoKeySync) lfoPhase = 0.0;   // key sync on real strikes only (a legato glide is not a strike); free: phase runs on
     lfoAge = 0.0;
@@ -313,7 +313,7 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
     for (int k = kBasis + 1; k <= kTop; ++k) if (rc[(size_t) k] != 0.0 || dc[(size_t) k] != 0.0) kBasis = k;
 
     // ---- tables: spectral-flow position (SUSTAIN) or attack-frame timeline (DIGITAL)
-    if (e.model >= 1 && gen != Generator::resonant)   // model 1: the mip choice uses this patch's detune (0.4.0 used the previous block's)
+    if (gen != Generator::resonant)   // the mip choice uses this patch's detune
         detuneRatio = std::exp2 (std::clamp (e.detuneCents, 0.0, 50.0) / 1200.0);
     mip = chooseMip (fMax * std::max (1.0, detuneRatio), fs);
     auto posAt = [&] (double tt)
@@ -542,12 +542,10 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
             float o = (float) (y * velAmp * lev);
             if (stealFade > 0)
             {
-                if (smoothChoke)
-                {   // 0.5.1: raised-cosine 4 ms choke (same bound, no slope step at either end)
+                {   // raised-cosine 4 ms choke (no slope step at either end)
                     const int k = stealLen - stealFade + s + 1;
                     stealGain = (float) (0.5 + 0.5 * std::cos (kPi * std::min (1.0, (double) k / stealLen)));
                 }
-                else stealGain = std::max (0.0f, stealGain - 1.0f / (float) stealLen);
                 o *= stealGain;
             }
             out[i + s] += o;

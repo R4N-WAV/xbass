@@ -94,8 +94,7 @@ const std::array<Spec, numParams>& specs()
         { scAttack,     "sc_attack",  "Modal Attack",       K::real, 0.5f, 100, 1, 10, nullptr, "ms" },
         { scRelease,    "sc_release", "Modal Release",      K::real, 5, 5000, 250, 300, nullptr, "ms" },
         { scLevel,      "sc_level",   "Modal Level",        K::real, -24, 12, 0, 0, nullptr, "dB" },
-        // ---- state version 5 (0.5.1). Defaults = new instances; legacy values for older states in absentValue()
-        { xModel,       "x_model",      "Engine Model",       K::choice, 0, 1, 1, 0, "0.4|0.5", "" },
+        // ---- 0.5.1
         { syLadder,     "sy_ladder",    "Ladder Bass",        K::choice, 0, 1, 1, 0, "Classic|Hold", "" },
         { syLockMode,   "sy_lock_mode", "Lock Range",         K::choice, 0, 1, 1, 0, "Fundamental|Low Band", "" },
         { syDrivePos,   "sy_drive_pos", "Drive Position",     K::choice, 0, 1, 1, 0, "Pre Filter|Post Filter", "" },
@@ -126,16 +125,6 @@ const std::array<Spec, numParams>& specs()
         { vtRelNoise,   "vt_rel_noise", "Release Noise",      K::real, -60, -12, -60, -30, nullptr, "dB" },
     }};
     return s;
-}
-
-float absentValue (const Spec& s, int stateVersion) noexcept
-{
-    if (stateVersion >= 5 || s.id < kFirstV5Param) return s.def;
-    switch (s.id)
-    {
-        case xModel: case syLadder: case syLockMode: case syDrivePos: return 0.0f;   // 0.4 arithmetic, sqrt makeup, fundamental lock, pre
-        default: return s.def;   // the other v5 defaults are 0.4.0 behaviour already (off / zero depth)
-    }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
@@ -207,7 +196,6 @@ void ParamReader::read (xe::Patch& p) const noexcept
     y.subLock = v (syLock) > 0.5f; y.detuneCents = v (syDetune); y.layer = v (syLayer) * 0.01f; y.sub = v (sySub) * 0.01f;
     y.drift = v (syDrift) * 0.01f; y.phase = v (syPhase) > 0.5f ? PhasePolicy::free : PhasePolicy::reset; y.color = v (syColor) * 0.01f;
     // 0.5.1
-    p.model = v (xModel) > 0.5f ? 1 : 0;
     y.ladderHold = v (syLadder) > 0.5f; y.lockMode = v (syLockMode) > 0.5f ? 1 : 0; y.drivePos = v (syDrivePos) > 0.5f ? 1 : 0;
     y.driveType = v (syDriveType) > 0.5f ? 1 : 0; y.asymMode = v (syAsymMode) > 0.5f ? 1 : 0;
     y.bodySat = v (syBody) * 0.01f; y.levelBendCents = v (syLevelBend); y.transDb = v (syTrans); y.transMs = v (syTransTime); y.transToneHz = v (syTransTone);
@@ -262,7 +250,6 @@ std::array<float, numParams> ParamReader::fromPatch (const xe::Patch& p)
     set (scCutoff, c.cutoffHz); set (scRes, c.resonance * 100); set (scKey, c.keyTrack * 100);
     set (scAttack, c.attackMs); set (scRelease, c.releaseMs); set (scLevel, c.levelDb);
     // 0.5.1
-    set (xModel, (float) p.model);
     set (syLadder, y.ladderHold ? 1.f : 0.f); set (syLockMode, (float) y.lockMode); set (syDrivePos, (float) y.drivePos);
     set (syDriveType, (float) y.driveType); set (syAsymMode, (float) y.asymMode); set (syBody, y.bodySat * 100); set (syLevelBend, y.levelBendCents);
     set (syTrans, y.transDb); set (syTransTime, y.transMs); set (syTransTone, y.transToneHz); set (vGlideCurve, (float) p.glideCurve);

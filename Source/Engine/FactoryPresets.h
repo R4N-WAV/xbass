@@ -169,9 +169,8 @@ inline const ScmeSpec kScmeSpecs[] = {
 };
 } // namespace presetdata
 
-// ---- 0.5.1 engine settings and trims. The tables above keep the 0.4.0 values (their `out` column is the 0.4.0 trim):
-// makeFactoryPresets (true) rebuilds the exact 0.4.0 library (the legacy golden pack proves old projects keep their sound).
-// 0.5.1 trims: measured by `xrender --level` on the 0.5.1 engine, written by `tools/apply_levels.py --v051`. Never by hand.
+// ---- 0.5.1 preset settings and trims. The tables above are the voicing data (their `out` column is superseded by
+// kTrims051). Trims: measured by `xrender --level` on the current engine, written by `tools/apply_levels.py`. Never by hand.
 struct Trim051 { const char* name; float out; };
 // BEGIN kTrims051
 inline const Trim051 kTrims051[] = {
@@ -280,12 +279,8 @@ inline const Trim051 kTrims051[] = {
 inline void applyEngine051 (FactoryPreset& pr)
 {
     Patch& p = pr.patch;
-    p.model = 1;   // H48 projection, STRING 4x IIR antialiasing, smooth 4 ms choke
     if (p.engine == EngineKind::vanta && p.generator != Generator::string)
     {
-        p.sy.ladderHold = true;   // ladder keeps its fundamental through resonance (measured: <= 0.34 dB, 0.4.0: -6.3 dB)
-        p.sy.lockMode = 1;        // Sub Lock range: fundamental + sub + low harmonics to 150 Hz
-        p.sy.drivePos = 1;        // projection after the filter (fundamental exact; drive no longer pushes the resonance)
         // the owner's round-1 preference (Sub Lock on, strongly) applied to the resonant ANALOG / SUB presets the handoff named
         static const char* lockOn[] = { "Warm Saw", "Ladder Growl", "Acid Line", "Elastic Pluck", "Square Mono", "Round Ladder",
                                         "Stab Bass", "Brass Mono", "Hollow Pulse", "Filtered Tri" };
@@ -303,7 +298,7 @@ inline void applyEngine051 (FactoryPreset& pr)
         }
 }
 
-inline std::vector<FactoryPreset> makeFactoryPresets (bool legacy040 = false)
+inline std::vector<FactoryPreset> makeFactoryPresets()
 {
     using namespace presetdata;
     std::vector<FactoryPreset> out;
@@ -375,7 +370,7 @@ inline std::vector<FactoryPreset> makeFactoryPresets (bool legacy040 = false)
         p.legato = (s.flags & kLegato) != 0; p.glideMs = s.glideMs;
         out.push_back ({ s.name, "MODAL", s.desc, p });
     }
-    if (! legacy040) for (auto& pr : out) applyEngine051 (pr);
+    for (auto& pr : out) applyEngine051 (pr);
     return out;
 }
 // Index of a factory preset by name (-1 if absent). Startup and tests refer to presets by name, never by position.
