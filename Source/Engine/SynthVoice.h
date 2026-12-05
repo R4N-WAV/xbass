@@ -97,6 +97,8 @@ private:
     std::array<double, synth::kBasisHarmMax + 1> rc {}, rcInc {}, dc {}, dcInc {};
     // 0.5.0 expanded lock (k = 2..3 of the table branch, protected = c(kf) a_k sin(k theta + ph_k)); 808: weight on rc[k]
     std::array<double, 4> lkS {}, lkC {}, lkSInc {}, lkCInc {}; double lock808[4] {}; int kLock = 0;
+    double lockC[4] {}; bool lockSnap = true;
+    double posGlide = 0, lastPos = -1;   // 0.5.2: in-place re-strike glides the table position from where it was (3 ms)   // 0.5.2: smoothed route weight per protected harmonic (no step on a pitch change)
     int kResid = 0, kDrive = 0, kBasis = 0;
     double betaBright = 1.6, residAmount = 0, residNorm = 1; bool residOdd = false;
     // tables

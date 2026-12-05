@@ -38,6 +38,10 @@ public:
     // velocity). After 3 identical velocities in a row, fast repeats are played up to 1.5 dB softer and a note after
     // a pause up to 1 dB stronger, like a player. Any change of incoming velocity switches it off immediately.
     static float playAwareVelocity (float velocity, double secondsSincePrevious, float dynamics) noexcept;
+    // 0.5.2 (E7): play-aware dynamics is OFF by default. A step sequencer / piano roll sends identical velocities, so
+    // from the third hit on every fast repeat played up to 1.5 dB softer (measured -0.94 dB at 125 ms, -1.28 dB at 80 ms,
+    // Clean 808): the "downward level trend in repeated 808 notes". Kept for tests and as an explicit option.
+    bool playAware = false;
 
     // 0.5.0: conservative note-off -> voice-retirement bound (seconds) for the host tail, from the patch alone (no voice
     // reads, any thread). Exponential T60 to -100 dB is 100/60 T60; one-shot rings the body out; + 16 samples latency
@@ -76,9 +80,21 @@ private:
     template <class V> void noteOnIn (int note, float velocity) noexcept;
     template <class V> void monoNoteOff (int note) noexcept;
     void switchPool (Pool to) noexcept;
+    template <class V> void clearOutgoing (const V& v) noexcept
+    {
+        const auto& arr = poolArray<V>(); const size_t i = (size_t) (&v - arr.data());
+        if constexpr (std::is_same_v<V, VantaVoice>) outStr[i] = false;
+        else if constexpr (std::is_same_v<V, SynthVoice>) outSyn[i] = false;
+        else outSc[i] = false;
+    }
     static constexpr int kChunk = 64;
 
     Patch p; VantaEffective eff; SynthEffective syEff; scme::Effective scEff;
+    // 0.5.2 (E1): voices choked by a source switch finish their 4 ms / 40 ms fade on the patch they were playing. They
+    // used to render the fade with the new patch's values (filter type, lock, drive): a step at the change (50.6 dB event
+    // score, Reese Sub -> Init, `xevents --clicks`).
+    Patch pOut; VantaEffective effOut; SynthEffective syEffOut; scme::Effective scEffOut;
+    std::array<bool, maxVoices> outStr {}, outSyn {}, outSc {};
     Pool pool = Pool::string;
     double hostFs = 48000;
     std::array<VantaVoice, maxVoices> strings;
@@ -86,6 +102,9 @@ private:
     std::array<scme::ScmeVoice, maxVoices> scmes;
     std::array<int, 16> stack {}; std::array<float, 16> stackVel {}; int stackSize = 0;
     std::array<bool, 128> keyDown {}; bool sustainDown = false;
+    // 0.5.2 (E7): note-on count per key. Overlapping same-pitch notes (a host sends on2 before off1) used to let off1
+    // release the new note: every repeated hit after the first lost ~14 dB 30 ms in (`xevents --repeat`, gate 110 %).
+    std::array<uint8_t, 128> keyCount {};
     int monoIndex = -1, lastPolyNote = -1, lastNote = -1;
     int64_t samplePos = 0, lastOnSample = std::numeric_limits<int64_t>::min() / 2; float lastVelIn = -1.0f; int sameVelStreak = 0;
     uint64_t ageCounter = 0;

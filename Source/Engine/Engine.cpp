@@ -15,7 +15,7 @@ void Engine::prepare (double hostSampleRate) noexcept
     dcx = dcy = 0.0f;
     outSm.setTime (0.02f, hostFs);
     outSm.reset (dbToGain (p.outputDb));
-    stackSize = 0; keyDown.fill (false); sustainDown = false; monoIndex = -1; lastPolyNote = -1; ageCounter = 0;
+    stackSize = 0; keyDown.fill (false); keyCount.fill (0); sustainDown = false; monoIndex = -1; lastPolyNote = -1; ageCounter = 0;
     samplePos = 0; lastOnSample = std::numeric_limits<int64_t>::min() / 2; lastVelIn = -1.0f; sameVelStreak = 0;
     pool = poolFor (p);
     updateEffective();
@@ -227,6 +227,12 @@ void Engine::setPatch (const Patch& np) noexcept
 {
     const Pool to = poolFor (np);
     const bool synthChanged = to == Pool::synth && pool == Pool::synth && np.generator != p.generator;
+    if (to != pool || synthChanged)
+    {
+        pOut = p; effOut = eff; syEffOut = syEff; scEffOut = scEff;
+        for (size_t i = 0; i < (size_t) maxVoices; ++i)
+        { outStr[i] = strings[i].isActive(); outSyn[i] = synths[i].isActive(); outSc[i] = scmes[i].isActive(); }
+    }
     p = np;
     updateEffective();
     if (to != pool || synthChanged) switchPool (to);
@@ -249,6 +255,7 @@ template <class V> V* Engine::findVoice (int poolSize, int exclude) noexcept
 
 template <class V> void Engine::startOn (V& v, int note, float velocity, double fromPitch, float glideMs) noexcept
 {
+    clearOutgoing (v);
     if (v.isActive() && v.pendingNote < 0)
     {
         // stealing a sounding voice: 4 ms fade, then the voice starts the pending note itself
@@ -275,6 +282,7 @@ template <class V> void Engine::monoStart (int note, float velocity) noexcept
         // the same string re-struck (string: new excitation layer, old energy rings on), or a phase-continuous
         // synth / SCME voice restarted in place (no new phase, envelope continues from its current level)
         const double from = cur->note() != note && p.glideAlways && p.glideMs > 0.0f ? cur->pitchNow() : -1.0;
+        clearOutgoing (*cur);
         cur->strike (note, velocity, p, effFor<V>(), from, p.glideMs);
         cur->age = ++ageCounter;
         return;
@@ -305,9 +313,10 @@ void Engine::noteOn (int note, float velocity) noexcept
     lastVelIn = velocity;
     const double dt = (double) (samplePos - lastOnSample) / hostFs;
     lastOnSample = samplePos;
-    if (sameVelStreak >= 2) velocity = playAwareVelocity (velocity, dt, p.vt.dynamics);
+    if (playAware && sameVelStreak >= 2) velocity = playAwareVelocity (velocity, dt, p.vt.dynamics);
     lastNote = note;
     keyDown[(size_t) note] = true;
+    if (keyCount[(size_t) note] < 255) ++keyCount[(size_t) note];
     // note stack (mono priority: last note); velocities kept alongside
     for (int i = 0; i < stackSize; ++i)
         if (stack[(size_t) i] == note)
@@ -379,6 +388,8 @@ template <class V> void Engine::monoNoteOff (int note) noexcept
 void Engine::noteOff (int note) noexcept
 {
     if (note < 0 || note > 127) return;
+    if (keyCount[(size_t) note] > 1) { --keyCount[(size_t) note]; return; }   // an older instance of a re-struck key: the newest note owns it
+    keyCount[(size_t) note] = 0;
     keyDown[(size_t) note] = false;
     for (int i = 0; i < stackSize; ++i)
         if (stack[(size_t) i] == note)
@@ -429,7 +440,7 @@ void Engine::setSustainPedal (bool down) noexcept
 
 void Engine::allNotesOff (bool hard) noexcept
 {
-    stackSize = 0; keyDown.fill (false); sustainDown = false;
+    stackSize = 0; keyDown.fill (false); keyCount.fill (0); sustainDown = false;
     for (auto& v : strings) { v.pendingNote = -1; if (hard) v.hardReset(); else if (v.isGated()) v.release (false, eff.releaseS); }
     for (auto& v : synths)  { v.pendingNote = -1; if (hard) v.hardReset(); else if (v.isGated()) v.release (false, syEff.releaseS); }
     for (auto& v : scmes)   { v.pendingNote = -1; if (hard) v.hardReset(); else if (v.isGated()) v.release(); }
@@ -458,16 +469,31 @@ void Engine::renderChunk (float* left, float* right, int numSamples) noexcept
     // carries 16 samples (string High 2x drive stage, SCME 2x decimator). Reported latency: 16 samples for every source.
     float direct[kChunk] {}, delayed[kChunk] {};
     const float bendSemis = bendNorm * p.bendRange;
-    for (auto& v : strings)
-        if (v.isActive()) v.render (v.usesDelayedPath() ? delayed : direct, numSamples, p, eff, bendSemis);
-    for (auto& v : synths)
-        if (v.isActive()) v.render (v.usesDelayedPath() ? delayed : direct, numSamples, p, syEff, bendSemis);   // 0.5.1: Saturate voices carry the 2x stage's 16 samples
+    for (size_t i = 0; i < strings.size(); ++i)
+    {
+        auto& v = strings[i];
+        if (! v.isActive()) { outStr[i] = false; continue; }
+        if (outStr[i]) v.render (v.usesDelayedPath() ? delayed : direct, numSamples, pOut, effOut, bendSemis);
+        else v.render (v.usesDelayedPath() ? delayed : direct, numSamples, p, eff, bendSemis);
+    }
+    for (size_t i = 0; i < synths.size(); ++i)
+    {   // 0.5.1: Saturate voices carry the 2x stage's 16 samples
+        auto& v = synths[i];
+        if (! v.isActive()) { outSyn[i] = false; continue; }
+        if (outSyn[i]) v.render (v.usesDelayedPath() ? delayed : direct, numSamples, pOut, syEffOut, bendSemis);
+        else v.render (v.usesDelayedPath() ? delayed : direct, numSamples, p, syEff, bendSemis);
+    }
     bool scmeSounding = false;
     for (const auto& v : scmes) scmeSounding = scmeSounding || v.isActive();
     if (scmeSounding || scmeTail > 0)
     {
         float sc[2 * kChunk] {};
-        for (auto& v : scmes) if (v.isActive()) v.render (sc, 2 * numSamples, p, scEff, bendSemis);
+        for (size_t i = 0; i < scmes.size(); ++i)
+        {
+            auto& v = scmes[i];
+            if (! v.isActive()) { outSc[i] = false; continue; }
+            if (outSc[i]) v.render (sc, 2 * numSamples, pOut, scEffOut, bendSemis); else v.render (sc, 2 * numSamples, p, scEff, bendSemis);
+        }
         for (int n = 0; n < numSamples; ++n) delayed[n] += scmeDec.process (sc[2 * n], sc[2 * n + 1]);
         scmeTail = scmeSounding ? 48 : std::max (0, scmeTail - numSamples);   // flushes the 65-tap decimator (33 host samples)
     }

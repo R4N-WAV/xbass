@@ -29,6 +29,9 @@ void SynthVoice::hardReset() noexcept
     clickEnv = 0; envNow = 0; rel = 1; relMul = 1; ctrlLeft = 0; snap = true;
     rc.fill (0); rcInc.fill (0); dc.fill (0); dcInc.fill (0); kResid = kDrive = kBasis = 0;
     lkS.fill (0); lkC.fill (0); lkSInc.fill (0); lkCInc.fill (0); kLock = 0; driveLambda = 1;
+    for (auto& c : lockC) { c = 0; }
+    posGlide = 0; lastPos = -1;
+    lockSnap = true;
     driftState[0] = driftState[1] = 0; driftCents = 0;
     satOn = false; satDrain = 0; up.reset(); down.reset(); sat2x.reset(); lowDelay.reset(); extraDelay.reset();
     lbCents = 0; lastResA = 1; transLeft = 0; transBp.reset(); fm1.reset(); fm2.reset(); formantOn = 0;
@@ -98,9 +101,13 @@ void SynthVoice::strike (int note, float velocity, const Patch& p, const SynthEf
     res.start (e.punch, e.punchT60, e.decayT60, fs);
     sustainLevel = std::clamp (e.sustain, 0.0, 1.0);
     rel = 1.0; relMul = 1.0;
+    const double prevVelAmp = velAmp;
     velAmp = std::pow (v, 2.0 * std::clamp (e.dynamics, 0.0, 1.0));
-    // attack: raised cosine from the current level (in-place retrigger) or from 0
-    atkFrom = fresh ? 0.0 : std::clamp (prevEnv, 0.0, 1.0);
+    // attack: raised cosine from the current level (in-place retrigger) or from 0. 0.5.2 (E1): the ramp starts from the
+    // current OUTPUT level (envelope x velocity gain), so an in-place re-strike at another velocity no longer steps the
+    // sounding waveform by the velocity ratio (25 dB event score, Reese Sub with pedal, `xevents --bisect`).
+    const double velRatio = velAmp > 1.0e-9 ? prevVelAmp / velAmp : 1.0;
+    atkFrom = fresh ? 0.0 : std::clamp (prevEnv * velRatio, 0.0, 4.0);
     const double atk = std::max (e.attackS, fresh ? kMinAttackS : kRetriggerSlewS);
     atkPos = 0.0; atkInc = 1.0 / (atk * fs);
     relOneShot = std::exp (-kLn1000 / (std::max (0.002, e.releaseS) * fs));
@@ -327,7 +334,14 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
     };
     if (gen != Generator::resonant)
     {
-        const double p0 = posAt (t), p1 = posAt (t + dtBlock);
+        // 0.5.2 (E1): an in-place re-strike (free phase) restarts the position timeline at its attack frame. The table
+        // used to switch to that frame in one sample on a continuing phase (26 dB event score, Bite Saw). The offset
+        // from the previous position decays over 3 ms; a fresh voice has none.
+        if (t == 0.0 && lastPos >= 0.0 && ! snap) posGlide = lastPos - posAt (0.0);
+        const double gT = 0.003;
+        const double p0 = posAt (t) + posGlide * std::exp (-t / gT), p1 = posAt (t + dtBlock) + posGlide * std::exp (-(t + dtBlock) / gT);
+        lastPos = p1;
+        if (t > 10.0 * gT) posGlide = 0.0;
         frameA = std::clamp ((int) std::floor (0.5 * (p0 + p1)), 0, frames - 2);
         const double w0 = std::clamp (p0 - frameA, 0.0, 1.0), w1 = std::clamp (p1 - frameA, 0.0, 1.0);
         wFrame = w0; wFrameInc = (w1 - w0) / N;
@@ -342,9 +356,17 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
     kLock = 0;
     if (e.in.lockPolicy == 1 && e.subLock && e.filter != SynthFilter::off && gen != Generator::digital)
     {
+        // 0.5.2 (E1): the route weight moves toward lockWeight(k f) with a 6 ms time constant instead of jumping. An
+        // in-place pitch change (free phase, legato, octave jump) used to move H2/H3 between the unfiltered low path and
+        // the ladder path in one control block: a step of the harmonic's filtered/unfiltered difference (41.8 dB event
+        // score on Reese Sub, `xevents --bisect`). The first block after a strike snaps (a fresh voice has no history).
+        const double aLock = lockSnap ? 0.0 : std::exp (-dtBlock / 0.006);
         for (int k = 2; k <= 3; ++k)
         {
-            const double c = lockWeight (k * fNow);
+            const double cT = lockWeight (k * fNow);
+            lockC[k] = cT + aLock * (lockC[k] - cT);
+            if (cT <= 0.0 && lockC[k] < 1.0e-4) lockC[k] = 0.0;   // settled out of the lock (residual step < -80 dB re the harmonic)
+            const double c = lockC[k];
             if (c <= 0.0) { lock808[k] = 0; lkS[(size_t) k] = lkC[(size_t) k] = lkSInc[(size_t) k] = lkCInc[(size_t) k] = 0; continue; }
             kLock = k;
             lock808[k] = gen == Generator::resonant ? c : 0.0;
@@ -358,11 +380,17 @@ void SynthVoice::control (const Patch& p, const SynthEffective& e) noexcept
                 { const double a = bank.lowA[(size_t) (base + fr) * 4 + (size_t) k], ph = bank.lowPh[(size_t) (base + fr) * 4 + (size_t) k]; S = a * std::cos (ph); C = a * std::sin (ph); };
                 double Sa, Ca, Sb, Cb; coef (frameA, Sa, Ca); coef (frameA + 1, Sb, Cb);
                 const double w0 = wFrame, w1 = wFrame + wFrameInc * N;
-                lkS[(size_t) k] = c * m * (Sa + w0 * (Sb - Sa)); lkC[(size_t) k] = c * m * (Ca + w0 * (Cb - Ca));
-                lkSInc[(size_t) k] = (c * m * (Sa + w1 * (Sb - Sa)) - lkS[(size_t) k]) / N; lkCInc[(size_t) k] = (c * m * (Ca + w1 * (Cb - Ca)) - lkC[(size_t) k]) / N;
+                // 0.5.2: the protected coefficients follow their target (mip taper x frame x route weight) through the same
+                // 6 ms smoother, continuing from where the previous block's ramp ended: a mip-level change at a pitch jump
+                // no longer steps the unfiltered path. A fresh strike starts on the target.
+                const double tS = c * m * (Sa + w1 * (Sb - Sa)), tC = c * m * (Ca + w1 * (Cb - Ca));
+                if (lockSnap) { lkS[(size_t) k] = c * m * (Sa + w0 * (Sb - Sa)); lkC[(size_t) k] = c * m * (Ca + w0 * (Cb - Ca)); }
+                const double eS = lockSnap ? tS : tS + aLock * (lkS[(size_t) k] - tS), eC = lockSnap ? tC : tC + aLock * (lkC[(size_t) k] - tC);
+                lkSInc[(size_t) k] = (eS - lkS[(size_t) k]) / N; lkCInc[(size_t) k] = (eC - lkC[(size_t) k]) / N;
             }
             else { lkS[(size_t) k] = lkC[(size_t) k] = lkSInc[(size_t) k] = lkCInc[(size_t) k] = 0; }
         }
+        lockSnap = false;
     }
 
     // ---- filters

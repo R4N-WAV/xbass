@@ -479,7 +479,7 @@ int main()
                    fmt ("content > 1 kHz at restrikes %.1f dB re note peak (first strike %.1f dB); repeat level within %.2f dB", dB (hf / note), dB (hfOne / note), lvl));
         }
         Patch p = synthPatch (Generator::digital); p.poly = true; p.polyVoices = 6; p.sy.decayS = 2; p.sy.sustain = 0.6f; p.vt.releaseMs = 200;
-        const auto x = renderEv (p, { { 0.0, 0, 33, 0.9f }, { 0.1, 0, 40, 0.8f }, { 0.2, 0, 45, 0.7f }, { 0.3, 0, 33, 0.9f }, { 0.6, 1, 33, 0 }, { 0.7, 1, 40, 0 }, { 0.8, 1, 45, 0 } }, fs, 2.0);
+        const auto x = renderEv (p, { { 0.0, 0, 33, 0.9f }, { 0.1, 0, 40, 0.8f }, { 0.2, 0, 45, 0.7f }, { 0.3, 0, 33, 0.9f }, { 0.6, 1, 33, 0 }, { 0.6, 1, 33, 0 }, { 0.7, 1, 40, 0 }, { 0.8, 1, 45, 0 } }, fs, 2.0);
         bool fin = true; for (float v : x) fin = fin && std::isfinite (v);
         // untrimmed test patch at full velocity: four held voices reach the safety ceiling by design; bounded is the criterion
         check (fin && peakAbs (x) <= 1.0 && peakAbs (x, (size_t) (1.7 * fs), x.size()) < 1e-6, "poly DIGITAL overlap (repeated key while held) bounded, ends in silence",
