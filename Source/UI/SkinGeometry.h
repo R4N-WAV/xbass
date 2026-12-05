@@ -19,5 +19,5 @@ inline constexpr float planes[10][3] = {
 };
 inline constexpr float power[4] = { 1129.4945f, 146.7532f, 94.4548f, 26.0066f };      // top-cover power switch (window units)
 inline constexpr float pilot[4] = { 1240.3096f, 148.4603f, 41.5463f, 19.8008f };      // pilot lamp
-inline constexpr float glassRect[4] = { 502.0000f, 386.0000f, 570.0000f, 138.0000f };   // vflux_glass.png placement (window units)
+inline constexpr float glassRect[4] = { 503.0000f, 387.5000f, 568.5000f, 135.5000f };   // vflux_glass.png placement (window units)
 }
