@@ -51,6 +51,14 @@ public:
     }
     float bodyRadius;
     bool lit = true;
+    std::function<void()> onRightClick;   // 0.5.2: right-click menu (typed value, ...) instead of a drag
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isPopupMenu() && onRightClick) { rightGesture = true; onRightClick(); return; }
+        rightGesture = false; juce::Slider::mouseDown (e);
+    }
+    void mouseDrag (const juce::MouseEvent& e) override { if (! rightGesture) juce::Slider::mouseDrag (e); }
+    void mouseUp (const juce::MouseEvent& e) override { if (rightGesture) { rightGesture = false; return; } juce::Slider::mouseUp (e); }
 
     void paint (juce::Graphics& g) override
     {
@@ -74,6 +82,7 @@ public:
 
 private:
     const Assets& assets;
+    bool rightGesture = false;
 };
 
 // ---------------------------------------------------------------- small Bakelite knob for the detail sheets

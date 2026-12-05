@@ -124,7 +124,7 @@ void ScopeView::advance()
     int start = (int) buf.size() - span - 1;
     for (int i = start; i > start - span && i > 1; --i)   // rising zero crossing for a stable picture
         if (buf[(size_t) i - 1] < 0.0f && buf[(size_t) i] >= 0.0f) { start = i; break; }
-    const auto b = getLocalBounds().toFloat().reduced (getWidth() * 0.10f, getHeight() * 0.22f);
+    const auto b = round ? getLocalBounds().toFloat().reduced (getWidth() * 0.10f, getHeight() * 0.22f) : getLocalBounds().toFloat().reduced (8.0f, 10.0f);
     float peak = 0.05f;
     for (int i = 0; i < span; ++i) peak = juce::jmax (peak, std::abs (buf[(size_t) (start + i)]));
     trace.clear();
@@ -137,9 +137,10 @@ void ScopeView::advance()
     repaint();
 }
 
-static void phosphor (juce::Graphics& g, const juce::Path& p, juce::Rectangle<float> face)
+static void phosphor (juce::Graphics& g, const juce::Path& p, juce::Rectangle<float> face, bool round = true)
 {
-    juce::Path clip; clip.addEllipse (face.reduced (face.getWidth() * 0.04f));
+    juce::Path clip;
+    if (round) clip.addEllipse (face.reduced (face.getWidth() * 0.04f)); else clip.addRoundedRectangle (face.reduced (3.0f), 4.0f);
     g.saveState();
     g.reduceClipRegion (clip);
     for (auto [w, a] : { std::pair { 9.0f, 0.06f }, std::pair { 5.0f, 0.14f }, std::pair { 2.6f, 0.45f } })
@@ -154,7 +155,7 @@ static void phosphor (juce::Graphics& g, const juce::Path& p, juce::Rectangle<fl
 
 void ScopeView::paint (juce::Graphics& g)
 {
-    if (lit) phosphor (g, trace, getLocalBounds().toFloat());
+    if (lit) phosphor (g, trace, getLocalBounds().toFloat(), round);
 }
 
 // ---------------------------------------------------------------- spectrum
@@ -200,7 +201,7 @@ void SpectrumView::paint (juce::Graphics& g)
 {
     if (! lit) return;
     const auto face = getLocalBounds().toFloat();
-    const auto b = face.reduced (face.getWidth() * 0.12f, face.getHeight() * 0.22f);
+    const auto b = round ? face.reduced (face.getWidth() * 0.12f, face.getHeight() * 0.22f) : face.reduced (8.0f, 10.0f);
     juce::Path line;
     for (int k = 0; k < bins; ++k)
     {
@@ -208,6 +209,6 @@ void SpectrumView::paint (juce::Graphics& g)
         const float y = b.getBottom() - level[(size_t) k] * b.getHeight();
         if (k == 0) line.startNewSubPath (x, y); else line.lineTo (x, y);
     }
-    phosphor (g, line, face);
+    phosphor (g, line, face, round);
 }
 } // namespace ui

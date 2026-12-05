@@ -8,7 +8,7 @@ namespace ui
 class DetailPanel final : public juce::Component, private juce::AudioProcessorValueTreeState::Listener
 {
 public:
-    DetailPanel (const Assets&, juce::AudioProcessorValueTreeState&, int section);
+    DetailPanel (const Assets&, juce::AudioProcessorValueTreeState&, int section, const char* releaseId = "vt_rel12");
     ~DetailPanel() override;
     std::function<void()> onSourceChanged;   // engine or source switched while open: the owner rebuilds the page (message thread)
     void paint (juce::Graphics&) override;

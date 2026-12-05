@@ -151,6 +151,7 @@ void XAudioProcessor::applyPreset (int index)
 {
     if (! juce::isPositiveAndBelow (index, (int) presets.size())) return;
     currentProgram = index;
+    currentUserFile = juce::File();
     const auto& pr = presets[(size_t) index];
     const auto values = xp::ParamReader::fromPatch (pr.patch);
     reader.legacyRelease.store (false, std::memory_order_relaxed);   // loading a preset is an explicit choice: 12 s Release
@@ -235,6 +236,7 @@ void XAudioProcessor::setStateInformation (const void* data, int size)
     auto tree = juce::ValueTree::fromXml (*xml);
     setPowered ((bool) tree.getProperty ("power", true));   // project state only: presets never switch X off
     tree.removeProperty ("power", nullptr);
+    currentUserFile = juce::File();   // a project restores the sound, not a link to a library file
     applyStateTree (tree);
 }
 
@@ -294,15 +296,50 @@ float XAudioProcessor::macroDefault (int macro) const
     return 100.0f * (macro == 0 ? p.weight : macro == 1 ? p.bite : p.motion);
 }
 
+static juce::File& userDirOverride() { static juce::File f; return f; }
+void XAudioProcessor::setUserPresetDirectoryForTest (const juce::File& dir) { userDirOverride() = dir; }
+
 juce::File XAudioProcessor::userPresetDirectory()
 {
+    if (userDirOverride() != juce::File()) return userDirOverride();
     return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("X").getChildFile ("Presets");
 }
 
-bool XAudioProcessor::saveUserPreset (const juce::String& rawName)
+static juce::String legalPresetName (const juce::String& raw) { return juce::File::createLegalFileName (raw.trim()).substring (0, 48); }
+
+bool XAudioProcessor::userPresetExists (const juce::String& rawName)
 {
-    const auto name = juce::File::createLegalFileName (rawName.trim()).substring (0, 48);
+    const auto name = legalPresetName (rawName);
+    return name.isNotEmpty() && userPresetDirectory().getChildFile (name + ".xpreset").existsAsFile();
+}
+
+juce::Result XAudioProcessor::deleteUserPreset (const juce::File& f)
+{
+    const auto dir = userPresetDirectory();
+    if (! f.existsAsFile()) return juce::Result::fail ("The preset file no longer exists.");
+    if (f.isSymbolicLink() || ! f.hasFileExtension ("xpreset") || f.getParentDirectory() != dir
+        || f.getLinkedTarget().getParentDirectory() != dir.getLinkedTarget())
+        return juce::Result::fail ("Only user presets in the X preset folder can be deleted.");
+    const bool wasCurrent = currentUserFile == f;
+    if (! f.moveToTrash() && f.existsAsFile())
+        return juce::Result::fail ("The preset could not be deleted (the folder may be read-only).");
+    if (f.existsAsFile()) return juce::Result::fail ("The preset could not be deleted.");
+    if (wasCurrent)
+    {   // the sound stays (the project keeps it); it is now an unsaved snapshot
+        currentUserFile = juce::File();
+        auto n = currentPresetName();
+        if (! n.endsWith (" *")) state.state.setProperty ("presetName", n + " *", nullptr);
+        ++presetEpoch;
+    }
+    ++userLibraryEpoch();
+    return juce::Result::ok();
+}
+
+bool XAudioProcessor::saveUserPreset (const juce::String& rawName, bool overwrite)
+{
+    const auto name = legalPresetName (rawName);
     if (name.isEmpty()) return false;
+    if (! overwrite && userPresetExists (name)) return false;
     state.state.setProperty ("presetName", name, nullptr);
     currentProgram = -1;
     juce::MemoryBlock mb;
@@ -312,8 +349,11 @@ bool XAudioProcessor::saveUserPreset (const juce::String& rawName)
     xml->setAttribute ("presetFormat", 1);
     const auto dir = userPresetDirectory();
     if (! dir.createDirectory()) return false;
-    const bool ok = xml->writeTo (dir.getChildFile (name + ".xpreset"));
+    const auto file = dir.getChildFile (name + ".xpreset");
+    const bool ok = xml->writeTo (file);
+    if (ok) currentUserFile = file;
     ++presetEpoch;
+    ++userLibraryEpoch();
     return ok;
 }
 
@@ -325,6 +365,7 @@ bool XAudioProcessor::loadUserPreset (const juce::File& f)
     tree.setProperty ("program", -1, nullptr);
     tree.setProperty ("presetName", f.getFileNameWithoutExtension(), nullptr);
     applyStateTree (tree, true);
+    currentUserFile = f;
     return true;
 }
 

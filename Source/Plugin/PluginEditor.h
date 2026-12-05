@@ -7,6 +7,8 @@
 #include "../UI/Visualizers.h"
 #include "../UI/DetailPanel.h"
 
+namespace ui { class TuneControl; class ValueEntry; class TubeView; }
+
 class XEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -21,6 +23,12 @@ public:
     void setPowerForTest (bool on);
     void openAboutForTest();
     juce::String releaseParamForTest() const;   // parameter the faceplate RELEASE knob is bound to
+    ui::TuneControl& tuneForTest();
+    ui::ValueEntry& entryForTest();
+    ui::PresetBrowser& browserForTest();
+    ui::TubeView& tubeForTest();
+    void setAdvancedForTest (bool open);
+    bool advancedForTest() const;
 
 private:
     class Root;

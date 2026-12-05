@@ -21,6 +21,9 @@ namespace col
     inline const juce::Colour amber { 0xffF0A43A }, amberDim { 0xff7A5022 }, amberFaint { 0xff3E2A12 }, glass { 0xff0E0D0B },
         legend { 0xff24221F }, legendSoft { 0xff5D574E }, card { 0xffE9E1C8 }, phosphor { 0xff7CF2A6 }, pointer { 0xffF1EDE0 },
         keyInk { 0xffF1EDE0 };
+    // 0.5.2 (U1, owner's reference crop): warm ivory plate, warm shadow, readout black; orange-red = selection only,
+    // amber = readouts only
+    inline const juce::Colour ivory { 0xffDDD3C9 }, ivoryShadow { 0xffD7CBBF }, readoutBlack { 0xff0A0603 }, select { 0xffD8492B };
 }
 
 // one depth plane of the faceplate: window = panel * scale + offset

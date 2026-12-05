@@ -49,8 +49,16 @@ public:
     const std::vector<xe::FactoryPreset>& factoryPresets() const noexcept { return presets; }
     void loadFactoryPreset (int index) { applyPreset (index); }
     bool loadUserPreset (const juce::File&);
-    bool saveUserPreset (const juce::String& name);
+    bool saveUserPreset (const juce::String& name, bool overwrite = true);
     static juce::File userPresetDirectory();
+    static void setUserPresetDirectoryForTest (const juce::File& dir);   // tests only: an isolated library folder
+    static bool userPresetExists (const juce::String& name);
+    // 0.5.2 (E9): delete a user preset file. Refuses anything that is not a regular *.xpreset file directly inside the
+    // user preset folder (no symlinks, no traversal). Moves it to the system trash where there is one. If it is the loaded
+    // preset, the sound stays as it is (an unsaved snapshot, kept in the project) and its name gets a trailing " *".
+    juce::Result deleteUserPreset (const juce::File&);
+    juce::File currentUserPresetFile() const { return currentUserFile; }   // empty unless a user preset file is loaded
+    static std::atomic<int>& userLibraryEpoch() { static std::atomic<int> e { 0 }; return e; }   // bumps on save / delete (all editors)
     juce::String currentPresetName() const { return state.state.getProperty ("presetName", "INIT").toString(); }
     int currentFactoryIndex() const noexcept { return currentProgram; }   // -1 when a user preset is loaded
     std::array<xe::MacroMap, 3> macroMaps();
@@ -80,6 +88,7 @@ private:
     xe::Patch patch;
     std::vector<xe::FactoryPreset> presets;
     int currentProgram = 0;
+    juce::File currentUserFile;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);   // guards deferred callbacks
 
     // macro mapping hand-off (message thread -> audio thread). The audio thread only try-locks,

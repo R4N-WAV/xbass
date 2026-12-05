@@ -10,7 +10,7 @@ static const xp::Spec* findSpec (const char* id)
     return nullptr;
 }
 
-DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& st, int sec)
+DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& st, int sec, const char* releaseId)
     : assets (a), state (st), section (sec)
 {
     using G = Group;
@@ -137,7 +137,7 @@ DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& s
             auto& V = g ("VOICE");
             add (V, "v_glide", "GLIDE"); add (V, "v_bend", "BEND"); add (V, "v_poly", "VOICES"); add (V, "v_glide_mode", "GLIDE MODE");
             add (V, "v_legato", "LEGATO"); add (V, "v_oneshot", "ONE-SHOT");
-            if (scme) add (V, "sc_release", "RELEASE"); else add (V, "vt_release", "RELEASE");
+            add (V, scme ? "sc_release" : releaseId, "RELEASE");   // 0.5.2: the 12 s Release, or a 0.5.1 project's own lane
             if (! scme && source != 0) add (V, "sy_phase", "PHASE");
             add (V, "v_glide_curve", "GLIDE CURVE");
             if (! scme && source != 0)
@@ -166,6 +166,7 @@ DetailPanel::DetailPanel (const Assets& a, juce::AudioProcessorValueTreeState& s
             }
             auto& O = g ("OUTPUT");
             add (O, scme ? "sc_level" : "vt_level", "LEVEL"); add (O, "out_gain", "OUTPUT"); add (O, "v_mode", "VOICE MODE");
+            add (O, "x_width", "WIDTH"); add (O, "x_width_fc", "WIDTH CUTOFF");   // 0.5.2: also on the faceplate
             auto& T = g ("TUNING");
             add (T, "g_tune", "A4 TUNE"); add (T, "g_octave", "OCTAVE");
             break;

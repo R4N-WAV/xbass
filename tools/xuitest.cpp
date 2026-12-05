@@ -7,6 +7,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Instrument052.h"
 #include <atomic>
 #include <random>
 #include <thread>
@@ -38,6 +39,7 @@ static int snap (const juce::String& out, int preset, int section, int width, co
     ed->openSection (section);
     if (extra.contains ("off")) ed->setPowerForTest (false);
     if (extra.contains ("about")) ed->openAboutForTest();
+    if (extra.contains ("adv")) { ed->setAdvancedForTest (true); ed->openSection (section); }
     double clock = 0.0;
     // A1 struck, then let the views run ~0.4 s of "frames" while audio continues
     processFor (proc, 0.05, { { 0.0, juce::MidiMessage::noteOn (1, 33, (juce::uint8) 110) } }, clock);
@@ -151,13 +153,17 @@ static int stateTest()
     a.prepareToPlay (48000.0, 256); b.prepareToPlay (48000.0, 256);
     check (render (a) == render (b), "restored instance renders bit-identical audio");
 
-    // user preset save/load round trip (writes to the user preset folder, then removes the file)
+    // user preset save/load round trip (isolated folder)
+    const auto tmpLib = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("xuitest_rt_" + juce::String (juce::Time::currentTimeMillis()));
+    XAudioProcessor::setUserPresetDirectoryForTest (tmpLib);
     const juce::String name = "XUITEST_TMP_" + juce::String (juce::Time::currentTimeMillis());
     check (a.saveUserPreset (name), "user preset saved");
     const auto f = XAudioProcessor::userPresetDirectory().getChildFile (name + ".xpreset");
     XAudioProcessor c;
     check (c.loadUserPreset (f) && std::abs (c.state.getParameter ("vt_pickup")->getValue() - 0.37f) < 1e-4f, "user preset loads with its values");
     f.deleteFile();
+    tmpLib.deleteRecursively();
+    XAudioProcessor::setUserPresetDirectoryForTest ({});
 
     // corrupt/foreign state is ignored, not crashed on
     XAudioProcessor d;
@@ -172,8 +178,8 @@ static int stateTest()
     check (fresh.state.getParameter ("g_engine") == nullptr && fresh.state.getParameter ("f_cutoff") == nullptr
                && fresh.state.getParameter ("x_engine") != nullptr && fresh.state.getParameter ("sc_pluck") != nullptr
                && fresh.state.getParameter ("vt_gen") != nullptr, "engine selector is x_engine (VANTA|SCME); no VA parameters; SCME parameters restored");
-    check (fresh.getParameters().size() == xp::numParams && xp::numParams == 113 && fresh.state.getParameter ("x_model") == nullptr,
-           "113 parameters; no engine-model switch (one engine)");
+    check (fresh.getParameters().size() == xp::numParams && xp::numParams == 116 && fresh.state.getParameter ("x_model") == nullptr,
+           "116 parameters (0.5.1's 113 + vt_rel12, x_width, x_width_fc appended); no engine-model switch (one engine)");
 
     // ---- an incomplete state of the current version (IDs missing) is deterministic: every missing ID takes its default,
     // whatever preset the instance was on before (replaceState alone would keep the current value)
@@ -257,7 +263,7 @@ static int stateTest()
     }
 
     // A state written by an earlier version is not reinterpreted (one engine, no migration): it loads the first factory preset.
-    for (int version : { 2, 3, 4, 5 })
+    for (int version : { 2, 3, 4, 5 })   // 0.5.2: version 6 (0.5.1) loads, see below
     {
         auto xml = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
         xml->setAttribute ("stateVersion", version);
@@ -296,20 +302,165 @@ static int stateTest()
         pr.setPowered (true);
         check (peakOf (pr) > 0.01f, "power on again: X plays");
     }
-    // ---- 0.5.0: faceplate RELEASE follows the engine (vt_release / sc_release) on the message thread
+    // ---- 0.5.2 (E6): faceplate RELEASE binds the 12 s Release; a 0.5.1 project keeps its own lane until the user opts in
     {
         XAudioProcessor pr;
         pr.prepareToPlay (48000.0, 256);
         std::unique_ptr<XEditor> ed (static_cast<XEditor*> (pr.createEditor()));
         ed->tickForTest (1.0 / 30.0);
-        const bool v0 = ed->releaseParamForTest() == "vt_release";
+        const bool v0 = ed->releaseParamForTest() == "vt_rel12";
         pr.loadFactoryPreset (xe::presetIndex (pr.factoryPresets(), "Modal Finger"));
         ed->tickForTest (1.0 / 30.0);
         const bool s1 = ed->releaseParamForTest() == "sc_release";
         pr.loadFactoryPreset (xe::presetIndex (pr.factoryPresets(), "Clean 808"));
         ed->tickForTest (1.0 / 30.0);
-        const bool v2 = ed->releaseParamForTest() == "vt_release";
-        check (v0 && s1 && v2, "RELEASE knob binds vt_release on VANTA and sc_release on SCME, and back");
+        const bool v2 = ed->releaseParamForTest() == "vt_rel12";
+        check (v0 && s1 && v2, "RELEASE knob binds vt_rel12 (12 s) on VANTA and sc_release on SCME, and back");
+
+        // a 0.5.1 project (state v6): vt_release 2500 ms, no vt_rel12
+        juce::MemoryBlock cur; pr.getStateInformation (cur);
+        auto x = juce::AudioProcessor::getXmlFromBinary (cur.getData(), (int) cur.getSize());
+        x->setAttribute ("stateVersion", 6); x->removeAttribute ("releaseLegacy");
+        for (int i = x->getNumChildElements(); --i >= 0;)
+        {
+            auto* c = x->getChildElement (i);
+            if (c->getStringAttribute ("id") == "vt_rel12" || c->getStringAttribute ("id") == "x_width" || c->getStringAttribute ("id") == "x_width_fc") x->removeChildElement (c, true);
+            else if (c->getStringAttribute ("id") == "vt_release") c->setAttribute ("value", 2500.0);
+        }
+        juce::MemoryBlock v6; juce::AudioProcessor::copyXmlToBinary (*x, v6);
+        pr.setStateInformation (v6.getData(), (int) v6.getSize());
+        ed->tickForTest (1.0 / 30.0);
+        auto* r12 = pr.state.getParameter ("vt_rel12"); auto* r51 = pr.state.getParameter ("vt_release");
+        const float ms12 = dynamic_cast<juce::RangedAudioParameter*> (r12)->convertFrom0to1 (r12->getValue());
+        check (pr.releaseIsLegacy() && ed->releaseParamForTest() == "vt_release" && std::abs (ms12 - 2500.0f) < 1.0f
+                   && std::abs (pr.state.getRawParameterValue ("x_width")->load()) < 1e-6f,
+               "0.5.1 project (v6) loads: its vt_release lane drives the sound and the knob; 12 s Release = 2500 ms; Width 0 (mono)");
+        r51->setValueNotifyingHost (r51->convertTo0to1 (800.0f));   // old automation keeps working
+        const bool stillLegacy = pr.releaseIsLegacy();
+        r12->beginChangeGesture(); r12->setValueNotifyingHost (r12->convertTo0to1 (6000.0f)); r12->endChangeGesture();   // the user moves the new Release
+        ed->tickForTest (1.0 / 30.0);
+        check (stillLegacy && ! pr.releaseIsLegacy() && ed->releaseParamForTest() == "vt_rel12",
+               "old vt_release automation keeps the legacy lane; moving the 12 s Release takes over (knob rebinds)");
+        juce::MemoryBlock v7; pr.getStateInformation (v7);
+        XAudioProcessor re; re.setStateInformation (v7.getData(), (int) v7.getSize());
+        check (! re.releaseIsLegacy(), "the choice is saved with the project (state v7)");
+    }
+    // ---- 0.5.2 (E8): A4 reference gestures on the actual g_tune parameter
+    {
+        XAudioProcessor pr;
+        pr.prepareToPlay (48000.0, 256);
+        std::unique_ptr<XEditor> ed (static_cast<XEditor*> (pr.createEditor()));
+        auto& tc = ed->tuneForTest();
+        int menus = 0; tc.onMenuShownForTest = [&] { ++menus; };
+        tc.set (442.0f);
+        tc.click();
+        const bool pending = tc.menuPendingForTest();
+        tc.doubleClick();   // the second click inside the interval
+        tc.fireTimerForTest();
+        auto* tune = pr.state.getParameter ("g_tune");
+        const float hz = dynamic_cast<juce::RangedAudioParameter*> (tune)->convertFrom0to1 (tune->getValue());
+        check (pending && ! tc.menuPendingForTest() && menus == 0 && hz == 440.0f, "A4: double-click cancels the pending menu and sets exactly 440.0 Hz");
+        tc.click(); tc.fireTimerForTest();
+        check (menus == 1, "A4: a single click opens the tuning menu after the double-click interval");
+        const auto bad1 = tc.commitText ("39"), bad2 = tc.commitText ("abc"), bad3 = tc.commitText ("inf");
+        const auto ok1 = tc.commitText ("442,5");
+        const float hz2 = dynamic_cast<juce::RangedAudioParameter*> (tune)->convertFrom0to1 (tune->getValue());
+        check (bad1.isNotEmpty() && bad2.isNotEmpty() && bad3.isNotEmpty() && ok1.isEmpty() && std::abs (hz2 - 442.5f) < 1e-3f,
+               "A4 typed entry: decimal comma accepted (442,5), out-of-range / non-numeric / non-finite rejected with the range");
+        // rendered pitch follows: A3 at 442.5 Hz reference
+        pr.loadFactoryPreset (xe::presetIndex (pr.factoryPresets(), "Sine Sub"));
+        pr.state.getParameter ("g_octave")->setValueNotifyingHost (pr.state.getParameter ("g_octave")->convertTo0to1 (0.0f));
+        pr.prepareToPlay (48000.0, 256);
+        juce::AudioBuffer<float> buf (2, 256); std::vector<float> y;
+        for (int k = 0; k < 160; ++k) { juce::MidiBuffer m; if (k == 0) m.addEvent (juce::MidiMessage::noteOn (1, 57, (juce::uint8) 100), 0); buf.clear(); pr.processBlock (buf, m); y.insert (y.end(), buf.getReadPointer (0), buf.getReadPointer (0) + 256); }
+        int zc = 0; size_t first = 0, last = 0;
+        for (size_t i = 24000; i < 40000; ++i) if (y[i - 1] < 0 && y[i] >= 0) { if (zc == 0) first = i; last = i; ++zc; }
+        const double f = (zc - 1) * 48000.0 / (double) (last - first);
+        check (std::abs (f - 221.25) < 0.3, ("A4 442.5 Hz: A3 renders at " + juce::String (f, 2) + " Hz (expected 221.25)").toRawUTF8());
+        juce::MemoryBlock st; pr.getStateInformation (st);
+        XAudioProcessor re; re.setStateInformation (st.getData(), (int) st.getSize());
+        auto* t2 = re.state.getParameter ("g_tune");
+        check (std::abs (dynamic_cast<juce::RangedAudioParameter*> (t2)->convertFrom0to1 (t2->getValue()) - 442.5f) < 1e-3f, "A4 reference persists with the project");
+    }
+    // ---- 0.5.2 (E9): preset browser origin filter, user-first sort, identity, safe delete (isolated library folder)
+    {
+        const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("xuitest_lib_" + juce::String (juce::Time::currentTimeMillis()));
+        dir.createDirectory();
+        XAudioProcessor::setUserPresetDirectoryForTest (dir);
+        XAudioProcessor pr;
+        pr.prepareToPlay (48000.0, 256);
+        pr.loadFactoryPreset (xe::presetIndex (pr.factoryPresets(), "Warm Saw"));
+        pr.saveUserPreset ("Zed"); pr.saveUserPreset ("alpha");
+        pr.loadFactoryPreset (xe::presetIndex (pr.factoryPresets(), "Clean 808"));
+        pr.state.getParameter ("m_bite")->setValueNotifyingHost (0.9f);
+        pr.saveUserPreset ("Foundation");   // same name as a factory preset
+        check (! pr.saveUserPreset ("Zed", false), "saving over an existing user preset needs an explicit overwrite");
+        std::unique_ptr<XEditor> ed (static_cast<XEditor*> (pr.createEditor()));
+        auto& br = ed->browserForTest();
+        br.setOrigin (ui::PresetBrowser::originAll); br.setUserFirst (true);
+        const auto rows = br.rowsForTest();
+        check (rows.size() == 103 && rows[0] == "U:alpha" && rows[1] == "U:Foundation" && rows[2] == "U:Zed" && rows[3] == "F:Init",
+               ("user presets first, by name, then the factory bank (" + rows.joinIntoString (",").substring (0, 60) + "...)").toRawUTF8());
+        br.setOrigin (ui::PresetBrowser::originUser);
+        check (br.rowsForTest().size() == 3, "User filter lists only user presets");
+        br.setOrigin (ui::PresetBrowser::originFactory);
+        check (br.rowsForTest().size() == 100 && br.rowsForTest()[0] == "F:Init", "Factory filter lists only factory presets");
+        br.setOrigin (ui::PresetBrowser::originAll);
+        pr.loadUserPreset (dir.getChildFile ("Foundation.xpreset"));
+        ed->tickForTest (1.0 / 30.0);
+        check (br.selectedRowForTest() == 1, "a user preset named like a factory preset is selected by identity (file), not by name");
+        const float bite = pr.state.getParameter ("m_bite")->getValue();
+        check (br.deleteRowForTest (1) && ! dir.getChildFile ("Foundation.xpreset").existsAsFile(), "Delete removes the user preset file");
+        ed->tickForTest (1.0 / 30.0);
+        check (pr.currentPresetName() == "Foundation *" && std::abs (pr.state.getParameter ("m_bite")->getValue() - bite) < 1e-6f
+                   && br.rowsForTest().size() == 102 && br.selectedRowForTest() < 0,
+               "deleting the loaded preset keeps its sound as an unsaved snapshot ('Foundation *'); list refreshed, no stale selection");
+        check (! br.deleteRowForTest (br.rowsForTest().indexOf ("F:Init")), "factory presets cannot be deleted");
+        const auto outside = dir.getParentDirectory().getChildFile ("xuitest_outside.xpreset");
+        outside.replaceWithText ("<x/>");
+        const auto r1 = pr.deleteUserPreset (outside);
+        const auto link = dir.getChildFile ("link.xpreset");
+        const bool linked = outside.createSymbolicLink (link, true);
+        const auto r2 = pr.deleteUserPreset (link);
+        check (r1.failed() && outside.existsAsFile() && (! linked || (r2.failed() && outside.existsAsFile())),
+               "delete refuses files outside the user preset folder and symlinks");
+        link.deleteFile(); outside.deleteFile();
+        // a second editor follows the library
+        std::unique_ptr<XEditor> ed2 (static_cast<XEditor*> (pr.createEditor()));
+        pr.saveUserPreset ("Beta");
+        ed->tickForTest (1.0 / 30.0); ed2->tickForTest (1.0 / 30.0);
+        check (ed->browserForTest().rowsForTest().contains ("U:Beta") && ed2->browserForTest().rowsForTest().contains ("U:Beta"),
+               "every open editor refreshes after a save or delete");
+        ed2.reset(); ed.reset();
+        dir.deleteRecursively();
+        XAudioProcessor::setUserPresetDirectoryForTest ({});
+    }
+    // ---- 0.5.2 (U2/U6): V-FLUX tube freezes when idle and moves with audio; ADVANCED drawer closed by default
+    {
+        XAudioProcessor pr;
+        pr.prepareToPlay (48000.0, 256);
+        std::unique_ptr<XEditor> ed (static_cast<XEditor*> (pr.createEditor()));
+        juce::AudioBuffer<float> buf (2, 256);
+        auto run = [&] (double secs, bool note)
+        {
+            for (int f = 0; f < (int) (secs * 30); ++f)
+            {
+                for (int k = 0; k < 6; ++k) { juce::MidiBuffer m; if (note && f == 0 && k == 0) m.addEvent (juce::MidiMessage::noteOn (1, 45, (juce::uint8) 110), 0);
+                                              buf.clear(); pr.processBlock (buf, m); }
+                ed->tickForTest (1.0 / 30.0);
+            }
+        };
+        run (0.5, false);
+        const bool idle0 = ed->tubeForTest().frozen() && ed->tubeForTest().speed() == 0.0;
+        run (0.4, true);
+        const bool moving = ! ed->tubeForTest().frozen() && ed->tubeForTest().speed() > 0.0;
+        { juce::MidiBuffer m; m.addEvent (juce::MidiMessage::allNotesOff (1), 0); buf.clear(); pr.processBlock (buf, m); }
+        run (2.0, false);
+        const bool idle1 = ed->tubeForTest().frozen() && ed->tubeForTest().speed() == 0.0;
+        check (idle0 && moving && idle1, "V-FLUX tube: frozen before any note, moves while sounding, freezes to exactly zero speed after the tail");
+        check (! ed->advancedForTest(), "ADVANCED drawer (String/Excite/Pickup/Voice/Drive + wave/spectrum) starts collapsed");
+        ed->setAdvancedForTest (true); ed->openSection (2); ed->tickForTest (1.0 / 30.0);
+        check (ed->advancedForTest(), "ADVANCED drawer opens and its section pages open");
     }
     // ---- 0.5.0: host tail = conservative retirement bound of the patches played (non-decreasing snapshot)
     {

@@ -40,6 +40,7 @@ class ScopeView final : public juce::Component
 public:
     ScopeView (AnalysisTap& t) : tap (t) { setInterceptsMouseClicks (false, false); }
     bool lit = true;
+    bool round = true;   // 0.5.2: false = rectangular window (Advanced drawer)
     void advance();
     void paint (juce::Graphics&) override;
 
@@ -55,6 +56,7 @@ class SpectrumView final : public juce::Component
 public:
     SpectrumView (AnalysisTap& t);
     bool lit = true;
+    bool round = true;
     void advance();
     void paint (juce::Graphics&) override;
 
