@@ -4,8 +4,8 @@
 namespace ui::geo
 {
 // panel px -> window units, per depth plane: { scale, offsetX, offsetY }
-// panel, glass, liquid, crt, vu_needle, key_top, cap_top, toggle_tip
-inline constexpr float planes[8][3] = {
+// panel, glass, liquid, crt, vu_needle, key_top, cap_top, toggle_tip, plate (0.5.2 centre plate), tube (V-FLUX tube axis)
+inline constexpr float planes[10][3] = {
     { 0.780032f, 175.9745f, 188.4875f },   // panel
     { 0.780781f, 175.3749f, 188.7195f },   // glass
     { 0.780460f, 175.6320f, 188.6200f },   // liquid
@@ -14,8 +14,10 @@ inline constexpr float planes[8][3] = {
     { 0.782823f, 173.7418f, 189.3511f },   // key_top
     { 0.788028f, 169.5778f, 190.9619f },   // cap_top
     { 0.787373f, 170.1014f, 190.7594f },   // toggle_tip
+    { 0.780674f, 175.4606f, 188.6863f },   // plate
+    { 0.802252f, 158.1983f, 195.3638f },   // tube
 };
 inline constexpr float power[4] = { 1129.4945f, 146.7532f, 94.4548f, 26.0066f };      // top-cover power switch (window units)
 inline constexpr float pilot[4] = { 1240.3096f, 148.4603f, 41.5463f, 19.8008f };      // pilot lamp
-inline constexpr float glassRect[4] = { 612.6896f, 366.5649f, 349.6461f, 349.6461f };   // vflux_glass.png placement
+inline constexpr float glassRect[4] = { 502.0000f, 386.0000f, 570.0000f, 138.0000f };   // vflux_glass.png placement (window units)
 }

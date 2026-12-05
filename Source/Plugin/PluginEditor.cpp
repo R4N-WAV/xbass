@@ -182,9 +182,11 @@ private:
     class Face final : public juce::Component
     {
     public:
-        // 0.5.2 centre plate (panel px): the dome, the two CRTs and the five section keys of the 0.3.1 render are covered by
-        // a plain plate carrying the V-FLUX tube, WIDTH / WIDTH CUTOFF and the ADVANCED key; the five section keys and the
-        // wave / spectrum views live in the ADVANCED drawer (U2 / U6, diagnostics kept until the owner approves the tube)
+        // 0.5.2 centre plate (panel px, rendered in 3D by design/concepts_031/x_unit.py with XUNIT_LAYOUT=052): a raised ivory
+        // plate carrying the V-FLUX glass tube, WIDTH / WIDTH CUTOFF and the ADVANCED key replaces the dome, the two CRTs and
+        // the five section keys. The section keys and the wave / spectrum views live in the ADVANCED drawer (U2 / U6,
+        // diagnostics kept until the owner approves the tube). Natively drawn here: the liquid, knob indices, amber readouts,
+        // the pressed ADVANCED key (a crop of the "down" render), its lamp, and the open drawer.
         static juce::Rectangle<float> plate() { return { 346, 160, 876, 792 }; }
         static juce::Rectangle<int> tubeArea() { return { 404, 226, 760, 196 }; }
         static juce::Point<float> widthC() { return { 604, 588 }; }
@@ -192,7 +194,7 @@ private:
         static constexpr float widthR = 54, cutR = 44;
         static juce::Rectangle<float> widthWin() { return juce::Rectangle<float> (128, 36).withCentre (widthC().translated (0, 92)); }
         static juce::Rectangle<float> cutWin() { return juce::Rectangle<float> (128, 36).withCentre (cutC().translated (0, 92)); }
-        static juce::Rectangle<float> advKey() { return { 700, 884, 168, 44 }; }
+        static juce::Rectangle<float> advKey() { return L::advKey(); }
         static juce::Rectangle<float> drawer() { return { 372, 724, 824, 140 }; }
         static juce::Rectangle<float> drawerKey (int i) { return { 392.0f + (float) i * 76.0f, 752.0f, 64.0f, 44.0f }; }
         static juce::Rectangle<int> drawerScope (int i) { return { 790 + i * 204, 740, 190, 108 }; }
@@ -239,6 +241,7 @@ private:
             for (int i = 0; i < 2; ++i)
             {
                 auto k = std::make_unique<PerfKnob> (i == 0 ? widthR : cutR);
+                k->skin = assets.ok();
                 k->onValueChange = [this, i] { repaint ((i == 0 ? widthWin() : cutWin()).toNearestInt().expanded (4)); };
                 addAndMakeVisible (*k);
                 wAttach[(size_t) i] = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.state, wIds[i], *k);
@@ -268,7 +271,15 @@ private:
         void resized() override
         {
             browser.setBounds (PresetBrowser::area());
-            tube.setBounds (tubeArea());
+            {
+                // the tube's axis lies above the plate: place the view on the tube's own depth plane (expressed in panel px)
+                const auto area = skin::liftRect (tubeArea().toFloat(), skin::tube);
+                const auto bounds = area.getSmallestIntegerContainer();
+                tube.setBounds (bounds);
+                const auto body = skin::liftRect (tubeArea().toFloat().reduced (26.0f, 14.0f), skin::tube) - bounds.getPosition().toFloat();
+                const auto front = skin::fromWindow (skin::glassOverlay()) - bounds.getPosition().toFloat();
+                tube.setSkin (assets.glassOverlay().isValid() ? &assets.glassOverlay() : nullptr, front, body);
+            }
             scope.setBounds (drawerScope (0));
             spectrum.setBounds (drawerScope (1));
             tune.setBounds (L::tune);
@@ -480,64 +491,24 @@ private:
 
         void drawPlate (juce::Graphics& g, bool on)
         {
-            const auto pl = plate();
-            // the plain centre plate (warm ivory, sampled from the render) with a shallow bevel and a fine grain
-            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffE3D9CF), pl.getX(), pl.getY(), juce::Colour (0xffD8CEC4), pl.getX(), pl.getBottom(), false));
-            g.fillRoundedRectangle (pl, 6.0f);
-            if (! grain.isValid())
-            {
-                grain = juce::Image (juce::Image::ARGB, 256, 256, true);
-                juce::Random rng (52);
-                for (int y = 0; y < 256; ++y) for (int x = 0; x < 256; ++x)
+            // plate, tube, knobs, legends, readout windows and the ADVANCED key are in the render; the values sit in the windows
+            if (on)
+                for (int i = 0; i < 2; ++i)
                 {
-                    const float v = rng.nextFloat();
-                    grain.setPixelAt (x, y, (v > 0.5f ? juce::Colours::white : juce::Colours::black).withAlpha (0.018f + 0.02f * std::abs (v - 0.5f)));
-                }
-            }
-            g.saveState();
-            g.reduceClipRegion (pl.toNearestInt());
-            g.setTiledImageFill (grain, 0, 0, 1.0f);
-            g.fillRect (pl);
-            g.restoreState();
-            g.setColour (juce::Colours::white.withAlpha (0.45f)); g.drawLine (pl.getX() + 6, pl.getY() + 1, pl.getRight() - 6, pl.getY() + 1, 1.2f);
-            g.setColour (juce::Colours::black.withAlpha (0.18f)); g.drawRoundedRectangle (pl, 6.0f, 1.4f);
-            // legends, engraved in the plate ink (amber stays for readouts, orange-red for selection)
-            drawLabel (g, assets, "V - F L U X", juce::Rectangle<float> (0, 0, 300, 18).withCentre ({ 784, 436 }), col::legend, 11.0f, juce::Justification::centred);
-            drawLabel (g, assets, "WIDTH", juce::Rectangle<float> (0, 0, 200, 18).withCentre (widthC().translated (0, -widthR * 1.55f)), col::legend, 12.0f, juce::Justification::centred);
-            drawLabel (g, assets, "WIDTH CUTOFF", juce::Rectangle<float> (0, 0, 220, 18).withCentre (cutC().translated (0, -widthR * 1.55f)), col::legend, 12.0f, juce::Justification::centred);
-            // the pair is one stereo group: a printed bracket with the rule it follows
-            g.setColour (col::legendSoft);
-            const float yb = widthC().y;
-            g.drawLine (widthC().x + widthR * 1.55f, yb, cutC().x - cutR * 1.75f, yb, 1.0f);
-            drawLabel (g, assets, "MONO BELOW", juce::Rectangle<float> (0, 0, 180, 14).withCentre ({ 784, yb - 12 }), col::legendSoft, 9.0f, juce::Justification::centred);
-            drawLabel (g, assets, "THE CUTOFF", juce::Rectangle<float> (0, 0, 180, 14).withCentre ({ 784, yb + 12 }), col::legendSoft, 9.0f, juce::Justification::centred);
-            // readout windows (readout black, amber text)
-            for (int i = 0; i < 2; ++i)
-            {
-                const auto w = i == 0 ? widthWin() : cutWin();
-                g.setColour (juce::Colours::white.withAlpha (0.35f)); g.drawRoundedRectangle (w.expanded (3).translated (0, 1), 4.0f, 1.0f);
-                g.setColour (col::readoutBlack); g.fillRoundedRectangle (w, 3.0f);
-                g.setColour (juce::Colours::black.withAlpha (0.5f)); g.drawRoundedRectangle (w, 3.0f, 1.2f);
-                if (on)
-                {
+                    const auto w = skin::liftRect (i == 0 ? widthWin() : cutWin(), skin::plate);
                     const double v = wKnobs[(size_t) i]->getValue();
                     drawAmber (g, i == 0 ? juce::String (juce::roundToInt (v)) + " %" : juce::String (juce::roundToInt (v)) + " HZ", w.withTrimmedRight (10),
                                assets.font (21.0f, true), col::amber, juce::Justification::centredRight);
                 }
-            }
-            // ADVANCED key (cream key with a lamp) and its drawer
-            const auto k = advKey().translated (0, advancedOpen ? 1.5f : 0.0f);
-            if (! advancedOpen) { g.setColour (juce::Colours::black.withAlpha (0.25f)); g.fillRoundedRectangle (k.translated (0, 3), 3.0f); }
-            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffF1EADA), k.getX(), k.getY(), juce::Colour (0xffDCD2BE), k.getX(), k.getBottom(), false));
-            g.fillRoundedRectangle (k, 3.0f);
-            g.setColour (juce::Colour (0xff8E897E)); g.drawRoundedRectangle (k, 3.0f, 1.0f);
-            drawLabel (g, assets, "ADVANCED", k, col::legend, 11.5f, juce::Justification::centred);
-            const juce::Point<float> lamp { k.getCentreX(), k.getY() - 12 };
-            g.setColour (juce::Colours::black.withAlpha (0.5f)); g.fillEllipse (juce::Rectangle<float> (9, 9).withCentre (lamp));
-            if (on && advancedOpen)
+            const auto lamp = skin::lift ({ advKey().getCentreX(), advKey().getY() - 12 }, skin::plate);
+            if (advancedOpen)
             {
-                g.setColour (col::select.withAlpha (0.3f)); g.fillEllipse (juce::Rectangle<float> (16, 16).withCentre (lamp));
-                g.setColour (col::select); g.fillEllipse (juce::Rectangle<float> (7, 7).withCentre (lamp));
+                if (assets.advDown().isValid()) g.drawImage (assets.advDown().img, skin::fromWindow (assets.advDown().rect));
+                if (on)
+                {
+                    g.setColour (col::select.withAlpha (0.3f)); g.fillEllipse (juce::Rectangle<float> (16, 16).withCentre (lamp));
+                    g.setColour (col::select); g.fillEllipse (juce::Rectangle<float> (7, 7).withCentre (lamp));
+                }
             }
             if (! advancedOpen) return;
             const auto d = drawer();
@@ -656,7 +627,6 @@ private:
         std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 2> wAttach;
         std::unique_ptr<DetailPanel> detail;
         std::array<xe::MacroMap, 3> maps {};
-        juce::Image grain;
         juce::String entryError;
         double entryErrorUntil = 0;
         float vu = 0.0f;

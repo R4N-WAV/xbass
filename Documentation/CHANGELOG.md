@@ -21,6 +21,10 @@ Opens 0.5.1 projects (state v6 and v7, append-only IDs, D-045). 116 parameters, 
 - **Editor:** the RELEASE knob binds the right lane. A4 Hz gestures: menu, double-click 440, typed value. Preset
   library: All / Factory / User, user first, safe delete. Width knobs. The V-FLUX tube replaces the dome. String /
   Excite / Pickup / Voice / Drive and the wave / spectrum views are in a collapsed ADVANCED drawer. Warm palette.
+- **3D skin re-rendered (Blender / Cycles, layout 052):** warm ivory unit with a raised centre plate, a real glass tube
+  on saddles with steel end fittings and clamps, tactile knurled knobs with matte caps on all seven knobs, an ADVANCED key,
+  two slim cables routed along the left cheek, and a warm desk that runs past the frame. The liquid is drawn natively
+  inside the bore; the glass and clamps lie over it from a solved-alpha overlay (`vflux_glass.png`).
 - CI runs `xevent_tests` and `xfeature_tests`. The golden baseline moves to `audio_tests/v0.5.2/golden.csv`: string
   and SCME presets are bit-identical to 0.5.1; all 45 synth presets change by design.
 

@@ -21,7 +21,7 @@ Assets::Assets()
         return { from.getClippedImage (px).createCopy(), px.toFloat() / s };
     };
     const auto down = juce::ImageFileFormat::loadFrom (BinaryData::skin_down_jpg, BinaryData::skin_down_jpgSize);
-    for (int i = 0; i < 5; ++i) keys[(size_t) i] = crop (down, skin::toWindow (L::sectionKey (i).expanded (6), skin::panel));
+    adv = crop (down, skin::toWindow (L::advKey().expanded (6), skin::plate));
     for (int i = 0; i < 9; ++i) chips[(size_t) i] = crop (down, skin::toWindow (L::chip (i).expanded (3), skin::panel));
     for (int i = 0; i < 3; ++i) nav[(size_t) i] = crop (down, skin::toWindow (L::navKey (i).expanded (6), skin::panel));
     voice = crop (down, skin::toWindow (L::voiceToggle().withSizeKeepingCentre (34, 44), skin::panel));

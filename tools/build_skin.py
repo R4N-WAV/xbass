@@ -1,13 +1,16 @@
-"""Turn the plugin skin renders (design/concepts_031/x_unit.py, XUNIT_SKIN=on|down|off|glass, room view, 200 %) into the
-plugin's resources:
+"""Turn the plugin skin renders (design/concepts_031/x_unit.py, room view, 200 %) into the plugin's resources:
 
   Resources/UI/skin_on.jpg      the unit at rest (background)          3200 x 2000
   Resources/UI/skin_down.jpg    every key/chip pressed (crops)         3200 x 2000
   Resources/UI/skin_off.jpg     power switch off, pilot dark (crop)    3200 x 2000
-  Resources/UI/vflux_glass.png  what the V-FLUX dome glass reflects, as a straight-alpha overlay
+  Resources/UI/vflux_glass.png  everything in front of the V-FLUX liquid (tube glass reflections, clamps), straight alpha
   Source/UI/SkinGeometry.h      panel px -> window mapping per depth plane, power switch / pilot / overlay rects
 
-usage: python3 tools/build_skin.py <render dir containing skin_on.png ... skin_glass.png and skin_on.json>
+0.5.2 layout (XUNIT_LAYOUT=052): the overlay comes from the pair XUNIT_SKIN=glass (tube core emits black) and glassw (core
+emits white), both rendered with the Standard view transform. Per pixel: alpha = 1 - (white - black), colour = black / alpha,
+kept only inside the tube body (the liquid's rectangle); outside it the background render is already right.
+
+usage: python3 -I tools/build_skin.py <render dir containing skin_on.png ... skin_glass.png, skin_glassw.png, *.json>
 """
 import json, os, sys, math
 from PIL import Image, ImageDraw, ImageFilter
@@ -15,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src = sys.argv[1]
 geo = json.load(open(os.path.join(src, "skin_on.json")))
-planes = ["panel", "glass", "liquid", "crt", "vu_needle", "key_top", "cap_top", "toggle_tip"]
+planes = ["panel", "glass", "liquid", "crt", "vu_needle", "key_top", "cap_top", "toggle_tip", "plate", "tube"]
 for p in planes: assert abs(geo["planes"][p]["scale"] - geo["planes"][p]["scale_y"]) < 1e-4, p
 
 out = os.path.join(ROOT, "Resources", "UI")
@@ -24,42 +27,42 @@ for k in ("on", "down", "off"):
     if os.path.exists(f):
         Image.open(f).convert("RGB").save(os.path.join(out, f"skin_{k}.jpg"), quality=90, optimize=True)
 
-# V-FLUX glass overlay: the dome region of the "glass" pass (liquid blacked out), luminance becomes alpha
-lq = geo["planes"]["liquid"]
-cx, cy, R = 784 * lq["scale"] + lq["ox"], 452 * lq["scale"] + lq["oy"], 224 * lq["scale"]
-rect = [cx - R, cy - R, 2 * R, 2 * R]
-g = os.path.join(src, "skin_glass.png")
-if os.path.exists(g):
-    im = Image.open(g).convert("RGB")
-    s = im.width / geo["window"][0]
-    box = tuple(int(round(v * s)) for v in (rect[0], rect[1], rect[0] + rect[2], rect[1] + rect[3]))
-    crop = im.crop(box)
-    px = crop.load(); w, h = crop.size
-    outi = Image.new("RGBA", (w, h))
-    po = outi.load()
-    for y in range(h):
-        for x in range(w):
-            r, gg, b = px[x, y]
-            m = max(r, gg, b)
-            dx, dy = (x + 0.5) / w * 2 - 1, (y + 0.5) / h * 2 - 1
-            inside = dx * dx + dy * dy <= 1.0
-            if m < 28 or not inside: po[x, y] = (0, 0, 0, 0); continue    # drop the faint haze: keep real reflections only
-            a = min(225, int((m - 28) * 1.25))
-            po[x, y] = (min(255, r * 255 // m), min(255, gg * 255 // m), min(255, b * 255 // m), a)
-    outi.save(os.path.join(out, "vflux_glass.png"), optimize=True)
+# V-FLUX tube overlay (0.5.2): solve the black / white core pair for what lies in front of the liquid
+import numpy as np
+gj = json.load(open(os.path.join(src, "skin_glass.json")))
+rect = gj["tube_glass"]                                     # window units, the rendered crop
+tb = geo["planes"]["tube"]
+TUBE, END_W, PAD_Y = (404, 226, 760, 196), 26, 14             # = Face::tubeArea() and TubeView::endW / padY
+body = (TUBE[0] + END_W, TUBE[1] + PAD_Y, TUBE[0] + TUBE[2] - END_W, TUBE[1] + TUBE[3] - PAD_Y)
+bw = [v * tb["scale"] + (tb["ox"] if i % 2 == 0 else tb["oy"]) for i, v in enumerate(body)]   # body in window units
+blk = np.asarray(Image.open(os.path.join(src, "skin_glass.png")).convert("RGB")).astype(np.float32) / 255
+wht = np.asarray(Image.open(os.path.join(src, "skin_glassw.png")).convert("RGB")).astype(np.float32) / 255
+s = blk.shape[1] / geo["window"][0]
+x0, y0 = int(math.floor(bw[0] * s)), int(math.floor(bw[1] * s)); x1, y1 = int(math.ceil(bw[2] * s)), int(math.ceil(bw[3] * s))
+assert rect[0] * s <= x0 and rect[1] * s <= y0 and (rect[0] + rect[2]) * s >= x1 and (rect[1] + rect[3]) * s >= y1, "glass crop misses the tube"
+B, Wt = blk[y0:y1, x0:x1], wht[y0:y1, x0:x1]
+a = np.clip(1.0 - (Wt - B).mean(-1), 0.0, 1.0)
+a = np.where(a < 0.02, 0.0, a)                              # sampling noise on clear glass
+F = np.clip(B / np.maximum(a[..., None], 1e-3), 0.0, 1.0)
+# opaque parts (clamps, glass walls over the plate): take the colour from the AgX background render, so they match it exactly
+on_ = np.asarray(Image.open(os.path.join(src, "skin_on.png")).convert("RGB")).astype(np.float32)[y0:y1, x0:x1] / 255
+w_ = np.clip((a - 0.6) / 0.35, 0.0, 1.0)[..., None]
+F = F * (1 - w_) + on_ * w_
+Image.fromarray((np.dstack([F, a]) * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(out, "vflux_glass.png"), optimize=True)
+rect = [x0 / s, y0 / s, (x1 - x0) / s, (y1 - y0) / s]       # placement of vflux_glass.png in window units
 
 def arr(v): return "{ " + ", ".join(f"{x:.4f}f" for x in v) + " }"
 hdr = ["// Generated by tools/build_skin.py from the skin render (design/concepts_031/x_unit.py, XUNIT_SKIN). Do not edit.",
        "#pragma once", "", "namespace ui::geo", "{",
        "// panel px -> window units, per depth plane: { scale, offsetX, offsetY }",
-       "// panel, glass, liquid, crt, vu_needle, key_top, cap_top, toggle_tip",
-       "inline constexpr float planes[8][3] = {"]
+       "// panel, glass, liquid, crt, vu_needle, key_top, cap_top, toggle_tip, plate (0.5.2 centre plate), tube (V-FLUX tube axis)",
+       "inline constexpr float planes[10][3] = {"]
 for p in planes:
     q = geo["planes"][p]; hdr.append(f"    {{ {q['scale']:.6f}f, {q['ox']:.4f}f, {q['oy']:.4f}f }},   // {p}")
 hdr += ["};",
         f"inline constexpr float power[4] = {arr(geo['power_switch'])};      // top-cover power switch (window units)",
         f"inline constexpr float pilot[4] = {arr(geo['pilot'])};      // pilot lamp",
-        f"inline constexpr float glassRect[4] = {arr(rect)};   // vflux_glass.png placement",
+        f"inline constexpr float glassRect[4] = {arr(rect)};   // vflux_glass.png placement (window units)",
         "}", ""]
 open(os.path.join(ROOT, "Source", "UI", "SkinGeometry.h"), "w").write("\n".join(hdr))
 print("skin resources written")

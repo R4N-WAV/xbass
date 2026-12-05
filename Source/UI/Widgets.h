@@ -66,7 +66,7 @@ public:
         const float ang = knobAngle ((float) valueToProportionOfLength (getValue()));
         const juce::Point<float> d (std::cos (ang), std::sin (ang));
         auto local = [&] (float rad) { return skin::lift (c + d * rad, skin::capTop) - getPosition().toFloat(); };
-        const juce::Line<float> ln (local (bodyRadius * 0.20f), local (bodyRadius * 0.95f));
+        const juce::Line<float> ln (local (bodyRadius * 0.13f), local (bodyRadius * 0.70f));   // on the matte cap (0.74 r, U3)
         const float w = juce::jmax (2.4f, bodyRadius * 0.058f);
         g.setColour (juce::Colours::black.withAlpha (0.45f));
         g.drawLine (ln.getStartX() + 0.8f, ln.getStartY() + 1.0f, ln.getEndX() + 0.8f, ln.getEndY() + 1.0f, w + 0.6f);   // soft shadow

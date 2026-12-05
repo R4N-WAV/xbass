@@ -50,6 +50,8 @@ namespace L
     inline juce::Rectangle<float> sectionKey (int i) { return { 620.0f + (float) i * 68.0f, 838.0f, 56.0f, 44.0f }; }
     inline juce::Point<float> sectionLamp (int i) { return { 620.0f + (float) i * 68.0f + 28.0f, 824.0f }; }
     inline juce::Rectangle<float> voiceToggle() { return juce::Rectangle<float> (36, 70).withCentre (voice); }
+    // 0.5.2 centre plate (rendered in the scene with XUNIT_LAYOUT=052; the same rectangles as C52 in x_unit.py)
+    inline juce::Rectangle<float> advKey() { return { 700, 884, 168, 44 }; }
 
     // VU meter: pivot hidden below the window, scale radius 104 (x_unit.py), needle from 30 to 114 px
     inline const juce::Point<float> vuPivot { 1400, 214 };
@@ -75,16 +77,17 @@ namespace L
 namespace skin
 {
     inline constexpr Plane plane (int p) { return { geo::planes[p][0], geo::planes[p][1], geo::planes[p][2] }; }
-    enum : int { panel = 0, glass, liquid, crt, vuNeedle, keyTop, capTop, toggleTip };
+    enum : int { panel = 0, glass, liquid, crt, vuNeedle, keyTop, capTop, toggleTip, plate, tube };
     inline juce::AffineTransform transform (int p = panel) { const auto q = plane (p); return juce::AffineTransform::scale (q.scale).translated (q.ox, q.oy); }
     inline juce::Point<float> toWindow (juce::Point<float> pp, int p = panel) { const auto q = plane (p); return { pp.x * q.scale + q.ox, pp.y * q.scale + q.oy }; }
     inline juce::Rectangle<float> toWindow (juce::Rectangle<float> r, int p = panel) { return { toWindow (r.getTopLeft(), p), toWindow (r.getBottomRight(), p) }; }
-    // a point on another depth plane, expressed in panel px (so it can be drawn inside the panel-plane component)
+    // a point (or rectangle) on another depth plane, expressed in panel px (so it can be drawn inside the panel-plane component)
     inline juce::Point<float> lift (juce::Point<float> pp, int p)
     {
         const auto q = plane (p), b = plane (panel);
         return { (pp.x * q.scale + q.ox - b.ox) / b.scale, (pp.y * q.scale + q.oy - b.oy) / b.scale };
     }
+    inline juce::Rectangle<float> liftRect (juce::Rectangle<float> r, int p) { return { lift (r.getTopLeft(), p), lift (r.getBottomRight(), p) }; }
     inline juce::Rectangle<float> fromWindow (juce::Rectangle<float> r, int p = panel)
     {
         const auto q = plane (p);

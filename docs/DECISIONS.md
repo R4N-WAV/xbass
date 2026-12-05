@@ -246,3 +246,10 @@ Format: problem → options → choice → consequences → **what would falsify
   do not overlap. What remains is a dense H2..H6 cluster on Ladder Growl / Reese / Warm Saw / Detuned Saw, which is also
   their character. A cut would trade identity for clarity without a listening test, so it waits for the owner.
 
+### D-048 The 0.5.2 UI changes are rendered in 3D, not painted flat — *Accepted (owner instruction)*
+- The owner asked for the new parts to be rendered through Blender. The scene (`x_unit.py`) gains a `052` layout; the
+  0.3.1 dome unit stays reproducible with `XUNIT_LAYOUT=031`. Native code draws only live content.
+- Parts that sit above the liquid (tube glass, clamps) come from a black / white background pair, so their alpha is
+  solved, not keyed on brightness. Opaque parts take their colour from the main render, so the overlay has no seam.
+- The tube axis has its own depth plane (`tube`), the plate its own (`plate`): the liquid and readouts land on the
+  rendered geometry within a fraction of a pixel instead of the 2–3 % parallax of the panel plane.

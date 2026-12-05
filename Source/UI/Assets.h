@@ -29,8 +29,8 @@ public:
     juce::Font sans (float px) const { return font (px, true); }
 
     const juce::Image& background() const noexcept { return bg; }              // 3200 x 2000, the unit at rest
-    const juce::Image& glassOverlay() const noexcept { return glass; }         // V-FLUX dome reflections (straight alpha)
-    const Crop& keyDown (int i) const noexcept { return keys[(size_t) i]; }    // section keys (pressed)
+    const juce::Image& glassOverlay() const noexcept { return glass; }         // in front of the V-FLUX liquid: tube glass, clamps (straight alpha)
+    const Crop& advDown() const noexcept { return adv; }                       // ADVANCED key (pressed)
     const Crop& chipDown (int i) const noexcept { return chips[(size_t) i]; }  // category chips (pressed, red)
     const Crop& navDown (int i) const noexcept { return nav[(size_t) i]; }     // PREV / NEXT / SAVE (pressed)
     const Crop& voicePoly() const noexcept { return voice; }                   // MONO/POLY toggle in the POLY position
@@ -41,10 +41,9 @@ public:
 private:
     juce::Typeface::Ptr tfReg, tfBold;
     juce::Image bg, glass;
-    std::array<Crop, 5> keys;
     std::array<Crop, 9> chips;
     std::array<Crop, 3> nav;
-    Crop voice, power;
+    Crop voice, power, adv;
     MembraneBasis basis;
 };
 } // namespace ui

@@ -25,6 +25,11 @@ FLUX = os.environ.get("XUNIT_FLUX", "bronze")
 # chip and the MONO/POLY toggle pressed, for crops), "off" (power switch off, pilot dark), "glass" (V-FLUX blacked out:
 # only what the dome glass reflects, for the native overlay). Empty = presentation render.
 SKIN = os.environ.get("XUNIT_SKIN", "")    # V-FLUX material direction: obsidian | amber | bronze | brown
+# Faceplate layout: "052" (X 0.5.2: warm ivory, raised centre plate with the horizontal V-FLUX tube, WIDTH / WIDTH CUTOFF,
+# ADVANCED key, tactile knobs, restrained cables, warm desk running past the frame) or "031" (the 0.3.1 - 0.5.1 dome unit).
+# The 0.5.2 glass passes are "glass" (tube core black) and "glassw" (tube core white): build_skin.py takes the alpha of
+# everything in front of the liquid (glass reflections, clamps, fittings) from their difference.
+NEW = os.environ.get("XUNIT_LAYOUT", "052") == "052"
 
 # ------------------------------------------------------------------------------------------------ palette (current X)
 PAL = dict(paper="#E6E6E4", cream="#EDE6CF", ink="#565656", inkDark="#3A3A3A", teal="#3F9C91", red="#C2412F",
@@ -45,6 +50,8 @@ FIN = {   # A laboratory / B broadcast / C field
               keys=dict(cream="#EAE2C8", teal="#3FA096", red="#C8413A", blue="#5C8DC8", green="#2E6D50", white="#EDEDEA")),
 }[VAR]
 if "keys" in FIN: PAL.update(FIN["keys"])
+if NEW and VAR == "P":   # 0.5.2 (U1): warm ivory enamel, warm shadow band (albedo; the rendered tone is measured against Theme.h)
+    FIN.update(panel=os.environ.get("XUNIT_PANEL", "#E4D8CC"), band=os.environ.get("XUNIT_BAND", "#DDCFC2"))
 
 def P(x, y): return (x * S, (H - y) * S)
 
@@ -215,6 +222,10 @@ L = dict(
     vu=(1248, 48, 304, 160), macro=[(1324, 312), (1324, 472), (1324, 632)], macroR=56, macroWin=(1420, 132, 38),
     rel=(1324, 760), out=(1476, 760), smallR=32, map=(1248, 872, 304, 80),
 )
+if NEW: L["keys"] = (700, 884, 168, 44)     # handling wear on the ADVANCED key (wear_map.py)
+# 0.5.2 centre plate (panel px), the same rectangles as Face in Source/Plugin/PluginEditor.cpp
+C52 = dict(plate=(346, 160, 876, 792), tube=(404, 226, 760, 196), endW=26, padY=14, widthC=(604, 588), widthR=54, cutC=(964, 588), cutR=44,
+           adv=(700, 884, 168, 44))
 GRID = dict(cols=((48, 320), (352, 1216), (1248, 1552)), top=48, bottom=952, rules=(336, 1232))
 
 # handling wear: generated from the layout (wear_map.py), the same map the plugin skin uses
@@ -252,6 +263,11 @@ M = dict(
     pointer=principled("pointer", FIN["pointer"], 0.4),
 )
 
+if NEW:
+    M["plate"] = worn_paint("plate", os.environ.get("XUNIT_PLATE", "#EADFD3"), rough=0.46, wear=0.5, use_map=True)
+    M["capmatte"] = principled("cap_matte", "#2a2622", 0.62, coat=0.05)        # U3: matte, slightly warm black cap
+    M["knurl"] = bakelite("knurl_body", "#171412", 0.42)
+
 def flux_material(kind):
     """V-FLUX directions. obsidian: black liquid with an oil-film iridescence where it moves. amber: deep translucent
     liquid glowing from below. bronze: liquid metal. brown: the first concept (rejected)."""
@@ -287,6 +303,7 @@ def flux_material(kind):
         return m
     return principled("vflux", "#5a3519", 0.10, coat=1.0)
 M["vflux"] = flux_material(FLUX)
+if NEW: M["vflux"] = principled("vflux_bore", "#120C07", 0.5)      # 0.5.2: the tube's dark bore; the liquid itself is native
 def flux_floor():
     """The vessel floor: for a translucent V-FLUX it glows from below in slow, uneven veins (the 'source')."""
     m = principled("vfloor", "#0b0806", 0.6)
@@ -350,8 +367,10 @@ def screw(cx, cy, r, z, ang=None):
                                       (cx + hx + 0.9 * math.sin(b), cy + hy - 0.9 * math.cos(b)), (cx - hx + 0.9 * math.sin(b), cy - hy - 0.9 * math.cos(b))],
              z + 0.035, z + 0.06, M["legend_shadow"], bevel=0.002, res=1)
 
-def knob(cx, cy, r, z, value=0.5, ticks=11, label=None, label_dy=None, scale=True):
-    """Bakelite skirted knob: engraved scale on the panel, fluted body, aluminium cap, white pointer line."""
+def knob(cx, cy, r, z, value=0.5, ticks=11, label=None, label_dy=None, scale=True, tick_z=None):
+    """Bakelite skirted knob: engraved scale on the panel, fluted body, aluminium cap, white pointer line.
+    0.5.2 (U3): the same heights (the native pointer stays on the cap_top plane), but a finely knurled grip and a matte cap."""
+    if NEW: return tactile_knob(cx, cy, r, z, value, ticks, label, label_dy, scale, tick_z)
     if scale:
         for k in range(ticks):
             a = math.radians(225 - 270 * k / (ticks - 1))
@@ -371,6 +390,40 @@ def knob(cx, cy, r, z, value=0.5, ticks=11, label=None, label_dy=None, scale=Tru
     px, py = cx + r * 0.95 * math.cos(a), cy - r * 0.95 * math.sin(a); qx, qy = cx + r * 0.20 * math.cos(a), cy - r * 0.20 * math.sin(a)
     nx, ny = -math.sin(a) * 1.6, -math.cos(a) * 1.6
     if not SKIN:
+        slab(f"ptr_{cx}_{cy}", [(qx + nx, qy + ny), (px + nx, py + ny), (px - nx, py - ny), (qx - nx, qy - ny)], z + 0.355, z + 0.37, M["pointer"], bevel=0.0, res=1)
+    if label: text(label, cx, cy + (label_dy if label_dy is not None else r * 1.75), 15, M["legend"], z, FONT_B, track=0.25)
+
+def ticks_scale(cx, cy, r, z, ticks):
+    for k in range(ticks):
+        a = math.radians(225 - 270 * k / (ticks - 1))
+        major = k % 5 == 0
+        r0, r1 = r * 1.18, r * (1.36 if major else 1.28)
+        x0, y0 = cx + r0 * math.cos(a), cy - r0 * math.sin(a); x1, y1 = cx + r1 * math.cos(a), cy - r1 * math.sin(a)
+        hw = 0.8 if major else 0.5
+        nx, ny = -math.sin(a) * hw, -math.cos(a) * hw
+        slab(f"tick_{cx}_{cy}_{k}", [(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)], z, z + 0.0012, M["legend"], bevel=0.0, res=1)
+
+def tactile_knob(cx, cy, r, z, value, ticks, label, label_dy, scale, tick_z):
+    """U3 tactile knob: skirt with a fine knurl, knurled grip (many narrow ridges), raised matte cap. The pointer is native."""
+    if scale: ticks_scale(cx, cy, r, z if tick_z is None else tick_z, 21 if ticks == 11 else ticks)
+    disc(f"skirt_{cx}_{cy}", cx, cy, r * 1.08, z, z + 0.09, M["knob"], bevel=0.03)
+    nsk = max(40, int(r * 1.6))
+    for k in range(nsk):            # skirt knurl: short radial ridges on the skirt's top edge
+        a = 2 * math.pi * k / nsk; ca, sa = math.cos(a), math.sin(a); w_ = 0.9
+        p0, p1 = (cx + r * 0.90 * ca, cy + r * 0.90 * sa), (cx + r * 1.06 * ca, cy + r * 1.06 * sa)
+        slab(f"sknurl_{cx}_{cy}_{k}", [(p0[0] - sa * w_, p0[1] + ca * w_), (p1[0] - sa * w_, p1[1] + ca * w_), (p1[0] + sa * w_, p1[1] - ca * w_), (p0[0] + sa * w_, p0[1] - ca * w_)],
+             z + 0.07, z + 0.105, M["knob"], bevel=0.004, res=1)
+    disc(f"body_{cx}_{cy}", cx, cy, r * 0.84, z + 0.09, z + 0.32, M["knurl"], bevel=0.03, seg=96)
+    ng = max(36, int(r * 1.2))
+    for k in range(ng):             # grip knurl: narrow vertical ridges round the body
+        a = 2 * math.pi * k / ng
+        disc(f"flute_{cx}_{cy}_{k}", cx + r * 0.845 * math.cos(a), cy + r * 0.845 * math.sin(a), r * 0.028 + 0.6, z + 0.11, z + 0.30, M["knurl"], bevel=0.004, seg=10)
+    disc(f"capring_{cx}_{cy}", cx, cy, r * 0.78, z + 0.31, z + 0.335, M["chrome"], bevel=0.008)
+    disc(f"cap_{cx}_{cy}", cx, cy, r * 0.74, z + 0.32, z + 0.36, M["capmatte"], bevel=0.02)
+    if not SKIN:
+        a = math.radians(225 - 270 * value)
+        px, py = cx + r * 0.70 * math.cos(a), cy - r * 0.70 * math.sin(a); qx, qy = cx + r * 0.14 * math.cos(a), cy - r * 0.14 * math.sin(a)
+        nx, ny = -math.sin(a) * 1.6, -math.cos(a) * 1.6
         slab(f"ptr_{cx}_{cy}", [(qx + nx, qy + ny), (px + nx, py + ny), (px - nx, py - ny), (qx - nx, qy - ny)], z + 0.355, z + 0.37, M["pointer"], bevel=0.0, res=1)
     if label: text(label, cx, cy + (label_dy if label_dy is not None else r * 1.75), 15, M["legend"], z, FONT_B, track=0.25)
 
@@ -399,17 +452,17 @@ Z = 0.60  # panel surface
 # ------------------------------------------------------------------------------------------------ case + panel
 form = FIN["form"]
 if form in ("rack", "console"):   # rack-style front / stainless console frame
-    rbox("case", 2, 2, W - 4, H - 4, 14, 0, Z - 0.02, M["case"], bevel=0.06, holes=(circ_loop(*L["dome"][:2], L["dome"][2] - 6)[::-1],))
+    rbox("case", 2, 2, W - 4, H - 4, 14, 0, Z - 0.02, M["case"], bevel=0.06, holes=() if NEW else (circ_loop(*L["dome"][:2], L["dome"][2] - 6)[::-1],))
 elif form == "cabinet":  # desktop cabinet, generous radius
     rbox("case", 2, 2, W - 4, H - 4, 34, 0, Z - 0.02, M["case"], bevel=0.12)
 else:                    # field case with corner protectors
     rbox("case", 2, 2, W - 4, H - 4, 22, 0, Z - 0.02, M["case"], bevel=0.08)
 _vcx, _vcy, _vr = L["dome"]
-_hole = (circ_loop(_vcx, _vcy, _vr - 6)[::-1],)
+_hole = () if NEW else (circ_loop(_vcx, _vcy, _vr - 6)[::-1],)
 rbox("panel", 26, 26, W - 52, H - 52, 10, Z - 0.1, Z, M["panel"], bevel=0.025, holes=_hole)
 if FIN.get("band"):  # two-tone face: darker lower band, like the console in the reference
     slab("band", rr_loop(26, 742, W - 52, H - 26 - 742, 10), Z - 0.1, Z + 0.0003, M["band"], bevel=0.004)   # flush: legends sit on it
-ring("vessel_well", _vcx, _vcy, _vr - 4, _vr - 9, Z - 0.66, Z, M["vwall"], bevel=0.005)
+if not NEW: ring("vessel_well", _vcx, _vcy, _vr - 4, _vr - 9, Z - 0.66, Z, M["vwall"], bevel=0.005)
 for (sx, sy) in ((42, 42), (W - 42, 42), (42, H - 42), (W - 42, H - 42)): screw(sx, sy, 7.5, Z)
 if form == "field":   # inset L-shaped corner brackets, fully inside the frame
     for (sx, sy) in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
@@ -470,79 +523,156 @@ for key, lab in (("header", "PRESET"), ("note", "NOTE"), ("tune", "A4 TUNE")):
     x, y, w, h = L[key]; window(key, x, y, w, h, Z, 5)
     text(lab, x - 4, y - 22, 11, M["legend"], Z, FONT_B, align="LEFT", track=0.4)
 
-# ---- V-FLUX vessel: bolted chrome rim, domed glass, the liquid
-cx, cy, rd = L["dome"]
-# the X behind the porthole (from the 2D panel): four engraved strokes on the diagonals, from under the flange outwards
-for sx in (-1, 1):
-    for sy in (-1, 1):
-        r0, r1 = (rd + 10) / math.sqrt(2), 262.0
-        x0, y0, x1, y1 = cx + sx * r0, cy + sy * r0, cx + sx * r1, cy + sy * r1
-        nx, ny = 2.2 * sy / math.sqrt(2), -2.2 * sx / math.sqrt(2)
-        slab(f"xstroke_{sx}_{sy}", [(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)], Z, Z + 0.0012, M["legend"], bevel=0, res=1)
-ring("vessel_flange", cx, cy, rd + 26, rd - 6, Z, Z + 0.10, M["chrome"], bevel=0.04)
-ring("vessel_gasket", cx, cy, rd - 4, rd - 14, Z + 0.06, Z + 0.09, M["rubber"], bevel=0.01)
-for k in range(16):
-    a = 2 * math.pi * (k + 0.5) / 16
-    screw(cx + (rd + 13) * math.cos(a), cy + (rd + 13) * math.sin(a), 5.5, Z + 0.10, ang=random.uniform(0, 180))
-disc("vessel_floor", cx, cy, rd - 8, Z - 0.66, Z - 0.6, M["vfloor"], bevel=0.01)
-# liquid surface: standing waves of the struck note (circular-membrane-like modes), fills the vessel
-bm = bmesh.new(); rings, segs = 90, 220; R0 = (rd - 10) * S
-wx0, wy0 = P(cx, cy); zl = Z + 0.02
-centre = bm.verts.new((wx0, wy0, zl + 0.012))
-prev = None; vs_all = []
-for i in range(1, rings + 1):
-    rr = R0 * i / rings
-    row = []
-    for j in range(segs):
-        a = 2 * math.pi * j / segs
-        u = rr / R0
-        amp = 0.024 if VIEW == "ortho" else (0.02 if SKIN else 0.05)
-        h = amp * math.cos(13.0 * math.pi * u) * (1 - u ** 3) * (0.5 + 0.5 * math.cos(math.pi * u)) + 0.3 * amp * math.cos(3 * a) * math.sin(6 * math.pi * u) * u
-        h += 0.10 * max(0.0, (u - 0.93) / 0.07) ** 2   # meniscus: the liquid climbs the vessel wall
-        row.append(bm.verts.new((wx0 + rr * math.cos(a), wy0 + rr * math.sin(a), zl + h)))
-    vs_all.append(row)
-for j in range(segs): bm.faces.new((centre, vs_all[0][j], vs_all[0][(j + 1) % segs]))
-for i in range(rings - 1):
-    for j in range(segs):
-        bm.faces.new((vs_all[i][j], vs_all[i + 1][j], vs_all[i + 1][(j + 1) % segs], vs_all[i][(j + 1) % segs]))
-me = bpy.data.meshes.new("vflux"); bm.to_mesh(me); bm.free()
-for p in me.polygons: p.use_smooth = True
-liq = link(bpy.data.objects.new("vflux", me)); liq.data.materials.append(M["vflux"])
-# domed glass: shallow spherical cap, solidified
-bm = bmesh.new(); Rg = (rd - 4) * S; sag = 0.42; Rs = (Rg * Rg + sag * sag) / (2 * sag)
-top = bm.verts.new((wx0, wy0, Z + 0.08 + sag)); grid = []
-for i in range(1, 60):
-    rr = Rg * i / 59; zc = Z + 0.08 + sag - (Rs - math.sqrt(Rs * Rs - rr * rr))
-    grid.append([bm.verts.new((wx0 + rr * math.cos(2 * math.pi * j / 160), wy0 + rr * math.sin(2 * math.pi * j / 160), zc)) for j in range(160)])
-for j in range(160): bm.faces.new((top, grid[0][j], grid[0][(j + 1) % 160]))
-for i in range(len(grid) - 1):
-    for j in range(160): bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][(j + 1) % 160], grid[i][(j + 1) % 160]))
-me = bpy.data.meshes.new("dome"); bm.to_mesh(me); bm.free()
-for p in me.polygons: p.use_smooth = True
-dome = link(bpy.data.objects.new("dome", me)); dome.data.materials.append(M["glass"])
-sol = dome.modifiers.new("solid", "SOLIDIFY"); sol.thickness = 0.03
-text("V-FLUX", cx, cy + rd + 46, 14, M["legend"], Z, FONT_B, track=0.8)
+def xtube(name, x0, x1, py, zc, ro, ri, mat, seg=96):
+    """Cylinder along x (panel px x0..x1, centre row py, axis height zc, radii in BU); ri = 0: solid, else a pipe."""
+    bm = bmesh.new(); wy = (H - py) * S
+    def ringv(x, r): return [bm.verts.new((x * S, wy + r * math.cos(2 * math.pi * j / seg), zc + r * math.sin(2 * math.pi * j / seg))) for j in range(seg)]
+    o0, o1 = ringv(x0, ro), ringv(x1, ro)
+    for j in range(seg): bm.faces.new((o0[j], o1[j], o1[(j + 1) % seg], o0[(j + 1) % seg]))
+    if ri > 0:
+        i0, i1 = ringv(x0, ri), ringv(x1, ri)
+        for j in range(seg):
+            bm.faces.new((i0[(j + 1) % seg], i1[(j + 1) % seg], i1[j], i0[j]))
+            bm.faces.new((o0[(j + 1) % seg], i0[(j + 1) % seg], i0[j], o0[j])); bm.faces.new((o1[j], i1[j], i1[(j + 1) % seg], o1[(j + 1) % seg]))
+    else:
+        bm.faces.new(o0[::-1]); bm.faces.new(o1)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    for p_ in me.polygons: p_.use_smooth = True
+    ob = link(bpy.data.objects.new(name, me)); ob.data.materials.append(mat)
+    eb = ob.modifiers.new("edges", "BEVEL"); eb.width = 0.006; eb.segments = 2; eb.limit_method = "ANGLE"
+    return ob
 
-# ---- CRT displays (wave, spectrum)
-for key, lab in (("crt1", "WAVE"), ("crt2", "SPECTRUM")):
-    x, y, r = L[key]
-    ring(f"{key}_bezel", x, y, r + 14, r - 2, Z, Z + 0.16, M["chrome"], bevel=0.05)
-    disc(f"{key}_face", x, y, r, Z - 0.05, Z + 0.06, M["crt_face"], bevel=0.02)
-    # graticule (engraved on the face glass)
-    for k in (-2, -1, 0, 1, 2):
-        g = k * r * 0.33
-        hw = math.sqrt(max(0, (r * 0.92) ** 2 - g * g))
-        slab(f"{key}_gx{k}", [(x - hw, y + g - 0.5), (x + hw, y + g - 0.5), (x + hw, y + g + 0.5), (x - hw, y + g + 0.5)], Z + 0.06, Z + 0.061, M["crt"], bevel=0, res=1)
-        slab(f"{key}_gy{k}", [(x + g - 0.5, y - hw), (x + g + 0.5, y - hw), (x + g + 0.5, y + hw), (x + g - 0.5, y + hw)], Z + 0.06, Z + 0.061, M["crt"], bevel=0, res=1)
-    disc(f"{key}_glass", x, y, r - 1, Z + 0.07, Z + 0.09, M["glass"], bevel=0.01)
-    text(lab, x, y - r - 26, 12, M["legend"], Z, FONT_B, track=0.4)
+ZP = Z + 0.03          # 0.5.2 centre plate surface
+def tube_axis():
+    tx, ty, tw, th = C52["tube"]; R_ = (th - 2 * C52["padY"]) / 2 * S
+    return tx, ty, tw, th, R_, ZP + R_ + 0.14       # the tube rests on two saddles 14 px above the plate
 
-# ---- section keys (current palette colours)
-x, y, w, h = L["keys"]
-cols = [M["creamkey"], M["teal"], M["blue"], M["green"], M["red"]]
-for i, lab in enumerate(("STRING", "EXCITE", "PICKUP", "VOICE", "DRIVE")):
-    pushkey(x + i * 68, y, 56, h, cols[i], Z, lab, lit=(SKIN == "down") if SKIN else (i == 0))
-    disc(f"keylamp_{i}", x + i * 68 + 28, y - 14, 3.5, Z, Z + 0.06, M["lamp"] if (i == 0 and not SKIN) else M["rubber"], bevel=0.01, seg=24)
+def build_centre_plate():
+    """X 0.5.2 centre plate: raised warm ivory plate, horizontal V-FLUX glass tube on saddles with steel end fittings and two
+    clamps, WIDTH / WIDTH CUTOFF tactile knobs with engraved scales and readout windows, the ADVANCED key and its lamp."""
+    px_, py_, pw_, ph_ = C52["plate"]
+    rbox("cplate", px_, py_, pw_, ph_, 8, Z - 0.03, ZP, M["plate"], bevel=0.012)
+    for (sx, sy) in ((px_ + 14, py_ + 14), (px_ + pw_ - 14, py_ + 14), (px_ + 14, py_ + ph_ - 14), (px_ + pw_ - 14, py_ + ph_ - 14)): screw(sx, sy, 5.5, ZP)
+    # ---- V-FLUX tube
+    tx, ty, tw, th, R_, zc = tube_axis()
+    cy_ = ty + th / 2; bx0, bx1 = tx + C52["endW"], tx + tw - C52["endW"]
+    steel = M["chrome"]
+    xtube("tube_glass", bx0 - 6, bx1 + 6, cy_, zc, R_, R_ - 0.035, M["glass"], seg=128)
+    xtube("vflux_core", bx0 - 4, bx1 + 4, cy_, zc, R_ - 0.05, 0, M["vflux"], seg=96)       # the liquid's place (native)
+    capw = C52["endW"] + R_ / S * 0.35
+    for side in (0, 1):
+        x0 = tx if side == 0 else tx + tw - capw; x1 = x0 + capw
+        xtube(f"tube_end_{side}", x0, x1, cy_, zc, R_ + 0.08, 0, steel, seg=96)
+        for k in (1, 2, 3):      # turned grooves
+            gx = x0 + capw * 0.25 * k
+            xtube(f"tube_groove_{side}_{k}", gx - 1.2, gx + 1.2, cy_, zc, R_ + 0.085, 0, M["legend_shadow"], seg=96)
+        xtube(f"tube_collar_{side}", (x1 - 3) if side == 0 else x0, (x1) if side == 0 else (x0 + 3), cy_, zc, R_ + 0.11, 0, steel, seg=96)
+        rbox(f"tube_foot_{side}", x0 + 2, cy_ - 56, capw - 4, 112, 6, ZP - 0.01, zc - 0.2, steel, bevel=0.02)     # pedestal
+        for (fx, fy) in ((x0 + capw / 2, cy_ - 46), (x0 + capw / 2, cy_ + 46)): screw(fx, fy, 4.0, ZP)
+    for f in (0.30, 0.70):       # clamps: a steel strap over the tube, screwed down through two tabs
+        xc = bx0 + (bx1 - bx0) * f
+        xtube(f"clamp_{f}", xc - 9, xc + 9, cy_, zc, R_ + 0.05, R_ + 0.002, M["knob"], seg=96)
+        for sgn in (-1, 1):
+            rbox(f"clamp_tab_{f}_{sgn}", xc - 12, cy_ + sgn * (R_ / S + 4) - 9, 24, 18, 3, ZP - 0.01, ZP + 0.04, M["knob"], bevel=0.01)
+            screw(xc, cy_ + sgn * (R_ / S + 4), 4.0, ZP + 0.04)
+        slab(f"clamp_post_{f}", rr_loop(xc - 8, cy_ - R_ / S - 6, 16, 2 * R_ / S + 12, 3), ZP - 0.01, zc - R_ * 0.55, M["knob"], bevel=0.01)   # saddle
+    text("V-FLUX", 784, 454, 13, M["legend"], ZP, FONT_B, track=0.8)
+    # ---- WIDTH / WIDTH CUTOFF
+    for (kx, ky), r_, lab in ((C52["widthC"], C52["widthR"], "WIDTH"), (C52["cutC"], C52["cutR"], "WIDTH CUTOFF")):
+        knob(kx, ky, r_, Z, 0.5, ticks=21, tick_z=ZP)
+        text(lab, kx, ky - C52["widthR"] * 1.55, 13, M["legend"], ZP, FONT_B, track=0.3)
+        window(f"win_{lab}", kx - 64, ky + 92 - 18, 128, 36, ZP, 4)
+    wx_, cx_ = C52["widthC"][0] + C52["widthR"] * 1.55, C52["cutC"][0] - C52["cutR"] * 1.75; yb = C52["widthC"][1]
+    slab("bracket", [(wx_, yb - 0.5), (cx_, yb - 0.5), (cx_, yb + 0.5), (wx_, yb + 0.5)], ZP, ZP + 0.0012, M["legend"], bevel=0, res=1)
+    text("MONO BELOW", 784, yb - 12, 9.5, M["legend"], ZP, FONT_B, track=0.35)
+    text("THE CUTOFF", 784, yb + 12, 9.5, M["legend"], ZP, FONT_B, track=0.35)
+    # ---- ADVANCED key, legend printed on the cap, lamp above (lit natively when the drawer is open)
+    ax, ay, aw, ah = C52["adv"]
+    lit = SKIN == "down"
+    pushkey(ax, ay, aw, ah, M["creamkey"], ZP, None, lit=lit)
+    text("ADVANCED", ax + aw / 2, ay + ah / 2, 12, M["legend"], ZP + (0.09 if lit else 0.13), FONT_B, track=0.35, shadow=False)
+    ring("advlamp_bezel", ax + aw / 2, ay - 12, 7.5, 4.5, ZP, ZP + 0.05, M["chrome"], bevel=0.012)
+    disc("advlamp", ax + aw / 2, ay - 12, 4.6, ZP, ZP + 0.04, M["rubber"], bevel=0.01, seg=24)
+
+def build_dome_unit():
+    global cx, cy, rd, x, y, w, h
+    # ---- V-FLUX vessel: bolted chrome rim, domed glass, the liquid
+    cx, cy, rd = L["dome"]
+    # the X behind the porthole (from the 2D panel): four engraved strokes on the diagonals, from under the flange outwards
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            r0, r1 = (rd + 10) / math.sqrt(2), 262.0
+            x0, y0, x1, y1 = cx + sx * r0, cy + sy * r0, cx + sx * r1, cy + sy * r1
+            nx, ny = 2.2 * sy / math.sqrt(2), -2.2 * sx / math.sqrt(2)
+            slab(f"xstroke_{sx}_{sy}", [(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)], Z, Z + 0.0012, M["legend"], bevel=0, res=1)
+    ring("vessel_flange", cx, cy, rd + 26, rd - 6, Z, Z + 0.10, M["chrome"], bevel=0.04)
+    ring("vessel_gasket", cx, cy, rd - 4, rd - 14, Z + 0.06, Z + 0.09, M["rubber"], bevel=0.01)
+    for k in range(16):
+        a = 2 * math.pi * (k + 0.5) / 16
+        screw(cx + (rd + 13) * math.cos(a), cy + (rd + 13) * math.sin(a), 5.5, Z + 0.10, ang=random.uniform(0, 180))
+    disc("vessel_floor", cx, cy, rd - 8, Z - 0.66, Z - 0.6, M["vfloor"], bevel=0.01)
+    # liquid surface: standing waves of the struck note (circular-membrane-like modes), fills the vessel
+    bm = bmesh.new(); rings, segs = 90, 220; R0 = (rd - 10) * S
+    wx0, wy0 = P(cx, cy); zl = Z + 0.02
+    centre = bm.verts.new((wx0, wy0, zl + 0.012))
+    prev = None; vs_all = []
+    for i in range(1, rings + 1):
+        rr = R0 * i / rings
+        row = []
+        for j in range(segs):
+            a = 2 * math.pi * j / segs
+            u = rr / R0
+            amp = 0.024 if VIEW == "ortho" else (0.02 if SKIN else 0.05)
+            h = amp * math.cos(13.0 * math.pi * u) * (1 - u ** 3) * (0.5 + 0.5 * math.cos(math.pi * u)) + 0.3 * amp * math.cos(3 * a) * math.sin(6 * math.pi * u) * u
+            h += 0.10 * max(0.0, (u - 0.93) / 0.07) ** 2   # meniscus: the liquid climbs the vessel wall
+            row.append(bm.verts.new((wx0 + rr * math.cos(a), wy0 + rr * math.sin(a), zl + h)))
+        vs_all.append(row)
+    for j in range(segs): bm.faces.new((centre, vs_all[0][j], vs_all[0][(j + 1) % segs]))
+    for i in range(rings - 1):
+        for j in range(segs):
+            bm.faces.new((vs_all[i][j], vs_all[i + 1][j], vs_all[i + 1][(j + 1) % segs], vs_all[i][(j + 1) % segs]))
+    me = bpy.data.meshes.new("vflux"); bm.to_mesh(me); bm.free()
+    for p in me.polygons: p.use_smooth = True
+    liq = link(bpy.data.objects.new("vflux", me)); liq.data.materials.append(M["vflux"])
+    # domed glass: shallow spherical cap, solidified
+    bm = bmesh.new(); Rg = (rd - 4) * S; sag = 0.42; Rs = (Rg * Rg + sag * sag) / (2 * sag)
+    top = bm.verts.new((wx0, wy0, Z + 0.08 + sag)); grid = []
+    for i in range(1, 60):
+        rr = Rg * i / 59; zc = Z + 0.08 + sag - (Rs - math.sqrt(Rs * Rs - rr * rr))
+        grid.append([bm.verts.new((wx0 + rr * math.cos(2 * math.pi * j / 160), wy0 + rr * math.sin(2 * math.pi * j / 160), zc)) for j in range(160)])
+    for j in range(160): bm.faces.new((top, grid[0][j], grid[0][(j + 1) % 160]))
+    for i in range(len(grid) - 1):
+        for j in range(160): bm.faces.new((grid[i][j], grid[i + 1][j], grid[i + 1][(j + 1) % 160], grid[i][(j + 1) % 160]))
+    me = bpy.data.meshes.new("dome"); bm.to_mesh(me); bm.free()
+    for p in me.polygons: p.use_smooth = True
+    dome = link(bpy.data.objects.new("dome", me)); dome.data.materials.append(M["glass"])
+    sol = dome.modifiers.new("solid", "SOLIDIFY"); sol.thickness = 0.03
+    text("V-FLUX", cx, cy + rd + 46, 14, M["legend"], Z, FONT_B, track=0.8)
+
+    # ---- CRT displays (wave, spectrum)
+    for key, lab in (("crt1", "WAVE"), ("crt2", "SPECTRUM")):
+        x, y, r = L[key]
+        ring(f"{key}_bezel", x, y, r + 14, r - 2, Z, Z + 0.16, M["chrome"], bevel=0.05)
+        disc(f"{key}_face", x, y, r, Z - 0.05, Z + 0.06, M["crt_face"], bevel=0.02)
+        # graticule (engraved on the face glass)
+        for k in (-2, -1, 0, 1, 2):
+            g = k * r * 0.33
+            hw = math.sqrt(max(0, (r * 0.92) ** 2 - g * g))
+            slab(f"{key}_gx{k}", [(x - hw, y + g - 0.5), (x + hw, y + g - 0.5), (x + hw, y + g + 0.5), (x - hw, y + g + 0.5)], Z + 0.06, Z + 0.061, M["crt"], bevel=0, res=1)
+            slab(f"{key}_gy{k}", [(x + g - 0.5, y - hw), (x + g + 0.5, y - hw), (x + g + 0.5, y + hw), (x + g - 0.5, y + hw)], Z + 0.06, Z + 0.061, M["crt"], bevel=0, res=1)
+        disc(f"{key}_glass", x, y, r - 1, Z + 0.07, Z + 0.09, M["glass"], bevel=0.01)
+        text(lab, x, y - r - 26, 12, M["legend"], Z, FONT_B, track=0.4)
+
+    # ---- section keys (current palette colours)
+    x, y, w, h = L["keys"]
+    cols = [M["creamkey"], M["teal"], M["blue"], M["green"], M["red"]]
+    for i, lab in enumerate(("STRING", "EXCITE", "PICKUP", "VOICE", "DRIVE")):
+        pushkey(x + i * 68, y, 56, h, cols[i], Z, lab, lit=(SKIN == "down") if SKIN else (i == 0))
+        disc(f"keylamp_{i}", x + i * 68 + 28, y - 14, 3.5, Z, Z + 0.06, M["lamp"] if (i == 0 and not SKIN) else M["rubber"], bevel=0.01, seg=24)
+
+if NEW: build_centre_plate()
+else: build_dome_unit()
 
 # ---- right column: meter, macros, release/output, mapping card
 x, y, w, h = L["vu"]
@@ -688,8 +818,18 @@ def build_top(R, t, top_f, top_u, D):
     _kbp = _kn.new("ShaderNodeBump"); _kbp.inputs["Strength"].default_value = 0.5; _kl.new(_kw.outputs["Fac"], _kbp.inputs["Height"])
     _kl.new(_kbp.outputs[0], _kn["Principled BSDF"].inputs["Normal"])
     def top_pt(px, py, h): return mt @ Vector((px * S, (H - py) * S, h))
+    if NEW:   # U4: restrained. Two slim cables (mains, line out); the control socket carries a chained dust cap
+        cx_, cy_, r = sockets[2]
+        cap_ = principled("dustcap", "#1a1816", 0.5)
+        o = bpy.data.objects.new("dustcap", None)
+        for nm_, (h0, h1, rr_) in (("dustcap_body", (0.18, 0.30, r * S + 0.02)), ("dustcap_top", (0.30, 0.33, r * S - 0.03))):
+            cu = bpy.data.curves.new(nm_, "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = rr_; cu.bevel_resolution = 8; cu.use_fill_caps = True
+            sp = cu.splines.new("POLY"); sp.points.add(1)
+            sp.points[0].co = (*top_pt(cx_, cy_, h0), 1); sp.points[1].co = (*top_pt(cx_, cy_, h1), 1)
+            link(bpy.data.objects.new(nm_, cu)).data.materials.append(cap_)
+        sockets = sockets[:2]
     for k, (cx_, cy_, r) in enumerate(sockets):
-        rad = 0.42 if k == 0 else 0.34
+        rad = (0.42 if k == 0 else 0.34) if not NEW else (0.24 if k == 0 else 0.19)
         def tube(nm, h0, h1, rr, m):
             cu = bpy.data.curves.new(nm, "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = rr; cu.bevel_resolution = 8; cu.use_fill_caps = True
             sp = cu.splines.new("POLY"); sp.points.add(1)
@@ -715,7 +855,13 @@ def build_top(R, t, top_f, top_u, D):
         p0 = b0 + exit_dir * 0.55
         DB = -D - 3.0     # back edge of the desk
         Xl = Vector((-1, 0, 0))
-        pts = [(p0, Xl * 0.5),
+        if NEW:   # run together over the left cheek, straight down its side and back along the desk, out of the way
+            pts = [(p0, Xl * 0.5),
+                   (R(-1.05, f_s - 0.1, top_u + 0.30), Xl * 0.35 - Uv * 0.35),
+                   (R(-0.85 - 0.18 * k, f_s - 0.6 - 0.25 * k, top_u * 0.45), -Uv * 1.2 - Fv * 0.3),
+                   (R(-0.95 - 0.30 * k, -D * 0.55, u_desk), -Fv * 1.2),
+                   (R(-1.1 - 0.35 * k, -D - 2.6, u_desk), -Fv * 1.0)]
+        else: pts = [(p0, Xl * 0.5),
                (R(-1.15, f_s, top_u + 0.5), Xl * 0.45 - Uv * 0.45),                         # over the left cheek
                (R(-1.35 - 0.1 * k, f_s + 0.25, top_u * 0.42), -Uv * 1.3),                    # down the side
                (R(-1.75 - 0.15 * k, f_s + 1.3, u_desk), Fv * 0.7 + Xl * 0.5),               # onto the table
@@ -761,6 +907,10 @@ def build_room():
     lino = worn_paint("desk_top", "#44786F", rough=0.55, wear=0.4)
     alu_band = metal("desk_alu", "#c4c2bc", 0.3, 0.04, scratches=1.5)
     xl, xr, ff, fb, ut = -2.6, Wp + 2.6, 3.2, -D - 3.0, -0.16
+    if NEW:   # U5: warm, low-contrast neutral work top that runs well past the frame on both sides (any window aspect)
+        teal = worn_paint("desk_frame", "#5E554C", rough=0.45, wear=0.5)
+        lino = worn_paint("desk_top", os.environ.get("XUNIT_DESK", "#7D7266"), rough=0.6, wear=0.35)
+        xl, xr, ff, fb = -30.0, Wp + 30.0, 6.0, -D - 6.0
     prism("desk", [(ff, ut), (ff, ut - 0.42), (fb, ut - 0.42), (fb, ut)], xl, xr, lino, bevel=0.03)
     prism("desk_band", [(ff + 0.06, ut + 0.01), (ff + 0.06, ut - 0.44), (ff - 0.02, ut - 0.44), (ff - 0.02, ut + 0.01)], xl - 0.06, xr + 0.06, alu_band, bevel=0.015)
     prism("apron", [(ff - 0.4, ut - 0.42), (ff - 0.4, ut - 2.2), (fb + 0.4, ut - 2.2), (fb + 0.4, ut - 0.42)], xl + 0.4, xr - 0.4, teal, bevel=0.04)
@@ -895,7 +1045,7 @@ if SKIN:
         c = world_to_camera_view(sc, cam, v); return (c.x * RW, (1 - c.y) * RH)
     geo = {"window": [RW, RH], "planes": {}}
     for name, zz in (("panel", Z), ("glass", Z + 0.035), ("liquid", Z + 0.02), ("crt", Z + 0.065), ("vu_needle", Z + 0.12),
-                     ("key_top", Z + 0.13), ("cap_top", Z + 0.37), ("toggle_tip", Z + 0.34)):
+                     ("key_top", Z + 0.13), ("cap_top", Z + 0.37), ("toggle_tip", Z + 0.34)) + ((("plate", ZP), ("tube", tube_axis()[5])) if NEW else ()):
         a0 = proj(Vector((0.0, H * S, zz))); a1 = proj(Vector((W * S, 0.0, zz)))       # panel px (0,0) and (W,H)
         sx, sy = (a1[0] - a0[0]) / W, (a1[1] - a0[1]) / H
         mid = proj(Vector((W * S * 0.37, H * S * 0.61, zz)))                          # check: affine is exact
@@ -912,7 +1062,26 @@ if SKIN:
     geo["power_switch"] = bbox(["tog_nut_1305", "tog_base_1305", "tog_bat_1305", "tog_tip_1305", "pwr_plate"])
     geo["pilot"] = bbox(["pilot"])
     json.dump(geo, open(OUT.replace(".png", ".json"), "w"), indent=1)
-    if SKIN == "glass":
+    if NEW and SKIN in ("glass", "glassw"):
+        # the tube core becomes a pure black / white background (emission only): build_skin.py solves for the alpha and
+        # colour of everything in front of the liquid from the pair
+        bgm = bpy.data.materials.new("core_bg"); bgm.use_nodes = True
+        _n, _l = nodes(bgm); _n.remove(_n["Principled BSDF"]); em = _n.new("ShaderNodeEmission")
+        em.inputs["Color"].default_value = (1, 1, 1, 1) if SKIN == "glassw" else (0, 0, 0, 1); em.inputs["Strength"].default_value = 1.0
+        _l.new(em.outputs[0], _n["Material Output"].inputs["Surface"])
+        core = bpy.data.objects["vflux_core"]; core.data.materials.clear(); core.data.materials.append(bgm)
+        sc.cycles.samples = max(SAMPLES, 256); sc.cycles.use_denoising = False; sc.cycles.use_adaptive_sampling = False
+        sc.cycles.seed = 7
+        sc.view_settings.view_transform = "Standard"; sc.view_settings.look = "None"   # linear-to-display without a tone curve:
+        # the white core then reads exactly 1.0, so (white - black) is the true transmission
+        tx, ty, tw, th, R_, zc = tube_axis()
+        x0_, y0_ = proj(Vector(((tx - 12) * S, (H - ty + 12) * S, zc))); x1_, y1_ = proj(Vector(((tx + tw + 12) * S, (H - ty - th - 12) * S, zc)))
+        geo["tube_glass"] = [x0_, y0_, x1_ - x0_, y1_ - y0_]
+        json.dump(geo, open(OUT.replace(".png", ".json"), "w"), indent=1)
+        sc.render.use_border = True; sc.render.use_crop_to_border = False
+        sc.render.border_min_x, sc.render.border_max_x = x0_ / RW, x1_ / RW
+        sc.render.border_min_y, sc.render.border_max_y = 1 - y1_ / RH, 1 - y0_ / RH
+    if SKIN == "glass" and not NEW:
         blk = principled("vflux_black", "#000000", 1.0)
         for o in bpy.data.objects:
             if o.name in ("vflux", "vessel_floor") or o.name.startswith("vflux"):

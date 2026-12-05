@@ -23,17 +23,34 @@ ran against it (file named). **Owner-accepted** = the owner listened or used it 
 | E9 | User presets first, User filter, safe delete | yes (`455e758`) | yes (xuitest, isolated temp library). Order U:alpha, U:Foundation, U:Zed, then factory. Filters, selection by identity, delete to trash, loaded preset kept as "Foundation *", factory not deletable, outside files and symlinks refused, two editors refresh | pending |
 | E10 | Stronger Weight / Bite / Motion | yes (`2dc8960`) | yes (xfeature_tests, 7 families). Weight 0 → 1: (H2+H3)/H1 +2.1 (Reese) / +4.3..+14.0 (saw, ladder, digital, 808) / +101 dB (pure sine), with H1 between −0.55 and −0.17 dB. Bite: 300–1800 Hz / H1 +6.5..+105 dB, with H1 at −2.39..−2.50 dB (headroom makeup). Motion H3 16.7 cents p-p with H1 ≤ 0.22 cents. Extremes below the knee except Stab Bass / Bright Keys Bass (KNOWN_RISKS R-29). No 0.5.1 fixture was run for the old maps (not measured) | pending (identify macros at matched level) |
 | E11 | Width + Width Cutoff, exact mono fold | yes (`1418df0`, `455e758`) | yes. Fold −133.6..−151.6 dB (float exact), H1 side ≤ −31.4 dB at 80 Hz cutoff, L-only H1 within 0.16 dB, Width 0 gives L == R (0.5.1 output) | pending (stereo / mono monitors) |
-| U1 | Warm ivory look, orange-red selection, amber readouts | partly (`455e758`): palette (#DDD3C9 / #D7CBBF / #0A0603), selection orange-red only, amber readouts, desk regraded warm. **The 3D cabinet render is unchanged** (no Blender in the container) | screenshots `Documentation/ui_0.5.2/before_main.jpg`, `after_main.jpg` | pending |
+| U1 | Warm ivory look, orange-red selection, amber readouts | yes: palette (#DDD3C9 / #D7CBBF / #0A0603), selection orange-red only, amber readouts. The unit is **re-rendered in 3D** (Blender / Cycles, `design/concepts_031/x_unit.py`, `XUNIT_LAYOUT=052`): warm ivory enamel, a raised ivory centre plate with the V-FLUX glass tube on saddles, steel end fittings and two clamps, engraved legends, readout windows and the ADVANCED key | rendered faceplate tone measured against Theme.h (below); screenshots `Documentation/ui_0.5.2/before_main.jpg`, `after_main.jpg`, `after_adv.jpg` | pending |
 | U2 | V-FLUX liquid in a stationary tube; then remove wave / spectrum | tube yes; wave / spectrum moved into the Advanced drawer, not deleted (research Ch. 10: keep them until the owner approves the tube) | xuitest: frozen before any note, moves while sounding, exactly zero speed after the tail. Motion needs a capture on Windows (a still cannot approve it) | pending |
-| U3 | Tactile knobs | partly: tactile knob drawn for Width / Width Cutoff; the macro knobs are still the baked 0.5.1 skin | screenshot `after_main.jpg` | pending |
-| U4 | Restrained cables | **no** (skin re-render needed; Blender unavailable here) | — | pending |
-| U5 | Desk extends offscreen | partly: desk recoloured warm neutral (`tools/grade_skin_052.py`); overscan geometry is the 0.5.1 skin's, not checked at extreme aspect ratios | screenshots | pending |
+| U3 | Tactile knobs | yes: all seven knobs (Weight / Bite / Motion, Release / Output, Width / Width Cutoff) are rendered with a knurled skirt, a finely knurled grip and a raised matte cap; the native layer draws only the ivory index, on the cap's depth plane | screenshot `after_main.jpg`; index alignment uses the rendered `cap_top` plane (`SkinGeometry.h`) | pending |
+| U4 | Restrained cables | yes (render): two slim cables (mains, line out) instead of three heavy ones, run together down the left cheek and back along the desk instead of over its front edge; the control socket carries a dust cap | screenshot `after_main.jpg` | pending |
+| U5 | Desk extends offscreen | yes (render): warm low-contrast work top modelled 30 units past each side of the unit and 6 units in front / behind it, so it leaves the frame at any window width (the recolour script of the first 0.5.2 build is removed) | screenshots | pending |
 | U6 | Advanced drawer (String / Excite / Pickup / Voice / Drive) | yes (`455e758`): collapsed by default, same IDs and host access | xuitest: starts collapsed, opens, section pages open | pending |
 
 ## Before / after summary (measured in this container)
 See the Measured column above. Golden comparison 0.5.1 → 0.5.2 (`audio_tests/v0.5.2/golden.csv`): the 49 string and 6
 SCME presets are bit-identical. All 45 synth presets change, as intended (role releases, E1 fixes, re-measured trims
 within 0.03 dB). Riff short-term maximum moves −0.03..+0.005 dB. 32 presets are new.
+
+## 3D skin (U1 / U3 / U4 / U5)
+The faceplate, the V-FLUX tube, the knobs, the cables and the desk are one Cycles render of the scene
+`design/concepts_031/x_unit.py` (layout `052`, variant P, room view, camera normal to the faceplate). Passes at 200 %
+(3200 x 2000): `on`, `down` (pressed keys and chips, for crops), `off` (power switch), and the pair `glass` / `glassw`
+(the tube core emitting black / white). `tools/build_skin.py` turns them into `Resources/UI/skin_*.jpg`,
+`vflux_glass.png` (everything in front of the liquid, with its alpha solved from the pair) and `Source/UI/SkinGeometry.h`
+(panel px to window per depth plane, now with the `plate` and the tube-axis `tube` planes). The native layer draws only
+what moves or changes: the liquid in the bore, knob indices, needle, readouts, the pressed ADVANCED key (a crop of the
+`down` pass) with its lamp, and the open drawer (still drawn natively; it is closed by default).
+Regenerate (Blender 4.2+ / bpy, shapely, pillow, numpy):
+
+```
+for k in on down off; do XUNIT_VIEW=room XUNIT_SKIN=$k XUNIT_PCT=200 python x_unit.py P <dir>/skin_$k.png 128; done
+for k in glass glassw; do XUNIT_VIEW=room XUNIT_SKIN=$k XUNIT_PCT=200 python x_unit.py P <dir>/skin_$k.png 512; done
+python3 -I tools/build_skin.py <dir>
+```
 
 ## Listening examples (open in any audio player; keys are separate files, open them after listening)
 - Before / after: `audio_tests/v0.5.2/before_after/0.5.1/*_riff.wav` vs `.../0.5.2/*_riff.wav`. The same riff
@@ -65,5 +82,5 @@ shows the path of the loaded `X.vst3`. Container builds are Linux-only. The Wind
 ## Still requires the owner
 Blind reel and nearest pairs (E5). Woofer and low-passed audition (E3). The decision on dense families (E2). Macro
 identification at matched level (E10). Stereo and mono width (E11). Tube motion capture and approval before the
-wave / spectrum views are removed (U2). The cabinet / knob / cable re-render (U1 / U3 / U4 / U5). The FL Studio checklist:
+wave / spectrum views are removed (U2). The look of the re-rendered unit at the owner's screen scale (U1 / U3 / U4 / U5). The FL Studio checklist:
 Reese clean, rapid 808s, 12 s tails on bounce, tuning gestures, preset delete. Reference-machine timing.

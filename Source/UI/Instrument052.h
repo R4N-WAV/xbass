@@ -212,11 +212,28 @@ public:
     std::function<void()> onRightClick;
     bool lit = true;
 
+    bool skin = false;   // the knob itself is in the 3D render (0.5.2): draw only the index, on the cap's depth plane
+
     void paint (juce::Graphics& g) override
     {
         const auto c = getLocalBounds().toFloat().getCentre();
         const float prop = (float) valueToProportionOfLength (getValue());
         auto pt = [&] (float ang, float rad) { return c + juce::Point<float> (std::cos (ang), std::sin (ang)) * rad; };
+        if (skin)
+        {
+            const float a = knobAngle (prop), rc = r * 0.74f;
+            const auto cf = getBounds().toFloat().getCentre();          // in the faceplate's coordinates
+            const juce::Point<float> d (std::cos (a), std::sin (a));
+            auto local = [&] (float rad) { return skin::lift (cf + d * rad, skin::capTop) - getPosition().toFloat(); };
+            const juce::Line<float> ln (local (rc * 0.18f), local (rc * 0.95f));
+            const float w = juce::jmax (2.4f, r * 0.06f);
+            g.setColour (juce::Colours::black.withAlpha (0.45f));
+            g.drawLine (ln.getStartX() + 0.8f, ln.getStartY() + 1.0f, ln.getEndX() + 0.8f, ln.getEndY() + 1.0f, w + 0.6f);
+            g.setColour (col::pointer);
+            g.drawLine (ln, w);
+            if (hasKeyboardFocus (false)) { g.setColour (col::select.withAlpha (0.7f)); g.drawEllipse (juce::Rectangle<float> (r * 2.2f, r * 2.2f).withCentre (c), 1.5f); }
+            return;
+        }
         // scale printed on the chassis
         for (int k = 0; k <= 20; ++k)
         {
@@ -296,7 +313,13 @@ public:
     bool reducedMotion = false;
     bool frozen() const noexcept { return isFrozen; }
     double speed() const noexcept { return vel; }
-    juce::Rectangle<float> tubeBody() const { return getLocalBounds().toFloat().reduced (endW, padY); }
+    juce::Rectangle<float> tubeBody() const { return bodyLocal.isEmpty() ? getLocalBounds().toFloat().reduced (endW, padY) : bodyLocal; }
+    // 3D skin (0.5.2 render): the glass tube, its end fittings and clamps are rendered in Blender. The view then draws only the
+    // liquid in the bore and lays the rendered front layer (glass reflections, clamps; straight alpha) over it.
+    void setSkin (const juce::Image* front, juce::Rectangle<float> frontLocal, juce::Rectangle<float> body)
+    {
+        glassImg = front; glassLocal = frontLocal; bodyLocal = body; repaint();
+    }
 
     void advance (double dt)
     {
@@ -326,6 +349,24 @@ public:
         const auto b = getLocalBounds().toFloat();
         const auto body = tubeBody();
         const float rr = body.getHeight() * 0.5f;
+        if (glassImg != nullptr && glassImg->isValid())
+        {
+            // the bore seen from above is a rectangle (the cylinder's silhouette); the liquid fills the core, 5 px inside the wall
+            const float wall = 5.0f * body.getHeight() / 168.0f;
+            g.saveState();
+            g.reduceClipRegion (body.toNearestInt());
+            g.setColour (juce::Colour (0xff120C07)); g.fillRect (body);
+            g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+            g.setOpacity (lit ? 1.0f : 0.35f);
+            g.drawImage (liquid, body.reduced (0, wall));
+            g.setOpacity (1.0f);
+            juce::ColourGradient occl (juce::Colours::black.withAlpha (0.60f), 0, body.getY(), juce::Colours::black.withAlpha (0.60f), 0, body.getBottom(), false);
+            occl.addColour (0.28, juce::Colours::transparentBlack); occl.addColour (0.72, juce::Colours::transparentBlack);
+            g.setGradientFill (occl); g.fillRect (body);
+            g.restoreState();
+            g.drawImage (*glassImg, glassLocal, juce::RectanglePlacement::stretchToFit);
+            return;
+        }
         // contact shadow on the plate
         g.setColour (juce::Colours::black.withAlpha (0.16f));
         g.fillRoundedRectangle (body.translated (6, 14).expanded (4, 0), rr);
@@ -397,6 +438,8 @@ private:
     std::vector<float> dye;
     std::array<double, bins> z {};
     juce::Image liquid { juce::Image::RGB, GW, GH, true };
+    const juce::Image* glassImg = nullptr;
+    juce::Rectangle<float> glassLocal, bodyLocal;
     double act = 0, vel = 0, velAtIdle = 0, quietFor = 1.0, inflow = 0;
     bool isFrozen = true;
 
