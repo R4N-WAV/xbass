@@ -1,0 +1,58 @@
+[PASS] host state restore reproduces all 116 parameters
+[PASS] host state restore reproduces the macro maps
+[PASS] preset name restored
+[PASS] restored instance renders bit-identical audio
+[PASS] user preset saved
+[PASS] user preset loads with its values
+[PASS] garbage state ignored safely (instance keeps its default preset)
+[PASS] a new instance starts on the first VANTA preset (Foundation)
+[PASS] engine selector is x_engine (VANTA|SCME); no VA parameters; SCME parameters restored
+[PASS] 116 parameters (0.5.1's 113 + vt_rel12, x_width, x_width_fc appended); no engine-model switch (one engine)
+[PASS] incomplete state loaded over 'Clean 808': missing IDs take their defaults, same sound
+[PASS] incomplete state loaded over 'Modal Finger': missing IDs take their defaults, same sound
+[PASS] incomplete state loaded over 'Warm Saw': missing IDs take their defaults, same sound
+[PASS] 'Clean 808': state round trip (all parameters, bit-identical audio); preset kept Tune 436 Hz / Octave 0
+[PASS] 'Warm Saw': state round trip (all parameters, bit-identical audio); preset kept Tune 436 Hz / Octave 0
+[PASS] 'Hollow Digital': state round trip (all parameters, bit-identical audio); preset kept Tune 436 Hz / Octave 0
+[PASS] 'Modal Finger': state round trip (all parameters, bit-identical audio); preset kept Tune 436 Hz / Octave 0
+[PASS] 'Sine Sub': state round trip (all parameters, bit-identical audio); preset kept Tune 436 Hz / Octave 0
+[PASS] all 132 factory presets load and play within bounds 
+[PASS] presets never change Tune (A4 432 Hz kept); no quality parameter exists
+[PASS] default octave -1: key C5 plays C4 (and the display shows the sounding note)
+[PASS] octave change while a key is held leaves no stuck note
+[PASS] older state (version 2) loads the first factory preset instead of being migrated
+[PASS] instance after a rejected old state still plays
+[PASS] older state (version 3) loads the first factory preset instead of being migrated
+[PASS] instance after a rejected old state still plays
+[PASS] older state (version 4) loads the first factory preset instead of being migrated
+[PASS] instance after a rejected old state still plays
+[PASS] older state (version 5) loads the first factory preset instead of being migrated
+[PASS] instance after a rejected old state still plays
+[PASS] power off: a played note makes no sound
+[PASS] power state is saved with the project
+[PASS] loading a preset (string, 808, SCME) never switches X back on
+[PASS] power on again: X plays
+[PASS] RELEASE knob binds vt_rel12 (12 s) on VANTA and sc_release on SCME, and back
+[PASS] 0.5.1 project (v6) loads: its vt_release lane drives the sound and the knob; 12 s Release = 2500 ms; Width 0 (mono)
+[PASS] old vt_release automation keeps the legacy lane; moving the 12 s Release takes over (knob rebinds)
+[PASS] the choice is saved with the project (state v7)
+[PASS] A4: double-click cancels the pending menu and sets exactly 440.0 Hz
+[PASS] A4: a single click opens the tuning menu after the double-click interval
+[PASS] A4 typed entry: decimal comma accepted (442,5), out-of-range / non-numeric / non-finite rejected with the range
+[PASS] A4 442.5 Hz: A3 renders at 221.25 Hz (expected 221.25)
+[PASS] A4 reference persists with the project
+[PASS] saving over an existing user preset needs an explicit overwrite
+[PASS] user presets first, by name, then the factory bank (U:alpha,U:Foundation,U:Zed,F:Init,F:Foundation,F:Bridge Pick...)
+[PASS] User filter lists only user presets
+[PASS] Factory filter lists only factory presets
+[PASS] a user preset named like a factory preset is selected by identity (file), not by name
+[PASS] Delete removes the user preset file
+[PASS] deleting the loaded preset keeps its sound as an unsaved snapshot ('Foundation *'); list refreshed, no stale selection
+[PASS] factory presets cannot be deleted
+[PASS] delete refuses files outside the user preset folder and symlinks
+[PASS] every open editor refreshes after a save or delete
+[PASS] V-FLUX tube: frozen before any note, moves while sounding, freezes to exactly zero speed after the tail
+[PASS] ADVANCED drawer (String/Excite/Pickup/Voice/Drive + wave/spectrum) starts collapsed
+[PASS] ADVANCED drawer opens and its section pages open
+[PASS] host tail derived from the patch and never shrinks within a session (0.54 s -> 3.06 s -> 3.06 s)
+exit 0

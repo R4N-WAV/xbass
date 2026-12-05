@@ -30,9 +30,9 @@ inline std::vector<std::pair<juce::String, juce::String>> specs()
         { "STRING",      "Modal string: pluck / strike layers, alternating fingers, magnetic pickup" },
         { "DRIVE",       "Harmonic (to H48, fundamental exact) or Saturate; string drive 4x antialiased" },
         { "FILTER",      "LP / BP or 4-pole ladder that holds its bass through resonance; Sub Lock to 150 Hz" },
-        { "MOTION",      "LFO, velocity to filter, aftertouch, mod wheel; glide linear / ease / constant rate" },
+        { "MOTION",      "Tape wow on the upper partials, LFO, velocity to filter, aftertouch, mod wheel; glide curves" },
         { "TIMING",      "16 samples latency, constant; tuning A4 400 - 480 Hz, octave -2 ... +2" },
-        { "VERSION",     "0.5.1 (in development: one engine, no older-engine mode)" },
+        { "VERSION",     "0.5.2 candidate (12 s Release, 132 presets incl. 32 new 808s, Width; opens 0.5.1 projects)" },
     };
 }
 } // namespace ui::about

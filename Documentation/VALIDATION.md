@@ -1,5 +1,18 @@
 # VANTA — validation
 
+## X 0.5.2 candidate (2026-12-05) — this container (Linux, GCC; not the reference machine, not FL Studio)
+
+| item | result |
+|---|---|
+| xtests / xsynth_tests / xlab_tests | 47/47, 32/32, 27/27 (`audio_tests/v0.5.2/*.txt`) |
+| xevent_tests (E1 / E7) | 38/38 |
+| xfeature_tests (E6 / E4 / E11 / E10 / E5) | 63/63 |
+| xuitest state (Xvfb) | 57/57: 116 parameters, release lanes, v6 load, A4 gestures, browser, tube, drawer |
+| golden 0.5.1 → 0.5.2 | strings 49 and SCME 6 bit-identical; 45 synth presets changed by design; 32 new (`audio_tests/v0.5.2/golden.csv`) |
+| E5 near-neighbour audit | 46 808s, 944 pairs with a new 808, 0 below the legacy spacing, 0 identical |
+| E2 dyad intermodulation | together = alone within 0.1 dB, 13 families |
+| Not run | FL Studio / Reaper checklist, Windows UI capture, owner listening, reference-machine timing |
+
 ## X 0.5.1, one engine (2026-12-05) — this container
 Engine Model switch and older-state migration removed (D-044). xtests 47/47, xsynth_tests 32/32, xlab_tests 27/27 (the
 ladder-default identity check went with the legacy defaults; the choke check now measures the old voice alone), 0.5.1

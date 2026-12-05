@@ -1,0 +1,1 @@
+e29e4fcc22d5a02ca72a064cc8aa98ee0d781fbddc3669fa641174c62e4fe023  build/plugin/X_artefacts/Release/VST3/X.vst3/Contents/x86_64-linux/X.so

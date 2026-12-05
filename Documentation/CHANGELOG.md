@@ -2,6 +2,28 @@
 
 Earlier history (VA engine, PROJECT X editor, installer) is in git log and `docs/`.
 
+## 2026-12-05 — X 0.5.2 candidate (owner brief: 11 engine + 6 UI items; not owner-accepted yet)
+Opens 0.5.1 projects (state v6 and v7, append-only IDs, D-045). 116 parameters, 132 factory presets.
+- **E1 clicks:** Reese Sub event score 15–51 dB → ≤ 0 dB in every scenario. Lock-route weights are now smoothed, the
+  re-strike ramp starts from the output level, and choked voices keep their own patch.
+- **E7 repeated 808s:** play-aware velocity is off by default. Note-off ownership is per key. 64-hit drift 0.000 dB.
+- **E6 / E4 Release:** 0..12000 ms on T = 5·expm1(u·ln 2401). T is measured from the note-off level to −60 dB, then a
+  5 ms terminal fade. New host parameter `vt_rel12`; a 0.5.1 project keeps its `vt_release` lane until the user opts in.
+  Factory releases follow role: 808 up to 5 s, keys up to 2.6 s, stabs 90 ms. Strings and MODAL are unchanged.
+- **E11 Width:** Width and Width Cutoff (80–1200 Hz). The mid is untouched and the sum to mono is exact. Width 0 is
+  the 0.5.1 output.
+- **E10 macros:** Weight (body density), Bite (residual, never H1) and Motion (tape wow on the partials above H1) are
+  much stronger. Factory sounds are unchanged at their stored macro positions.
+- **E5:** 32 new 808s (IDs 100..131) from the commissioning sheet. Near-neighbour audit (`xrender --neighbours`) and a
+  blind reel with an answer key.
+- **E2 / E3:** low-end report (`xrender --lowend`): no intermodulation, and dense families located. Silt / Pipe /
+  Long Floor are voiced as wood / hollow / clean bodies at matched H1.
+- **Editor:** the RELEASE knob binds the right lane. A4 Hz gestures: menu, double-click 440, typed value. Preset
+  library: All / Factory / User, user first, safe delete. Width knobs. The V-FLUX tube replaces the dome. String /
+  Excite / Pickup / Voice / Drive and the wave / spectrum views are in a collapsed ADVANCED drawer. Warm palette.
+- CI runs `xevent_tests` and `xfeature_tests`. The golden baseline moves to `audio_tests/v0.5.2/golden.csv`: string
+  and SCME presets are bit-identical to 0.5.1; all 45 synth presets change by design.
+
 ## 2026-12-05 — X 0.5.1: one engine (owner instruction, D-044)
 X is in development and not used in projects yet, so older engines are no longer available. Removed the Engine Model
 switch (`x_model`, 113 parameters now) and the migration of older states: a project or preset state from before this

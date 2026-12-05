@@ -1,0 +1,11 @@
+X 0.5.2 candidate — build identity (this container)
+baseline: X 0.5.1 = commit c9c9305 (X 0.5.1: one engine — remove the Engine Model switch and older-state migration (D-044))
+baseline factory presets: 100 (golden audio_tests/v0.5.1/golden.csv); parameters 113; state v6
+candidate: 132 presets, 116 parameters, state v7 (loads v6)
+compiler: g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+cmake: cmake version 3.28.3
+os: Linux 6.18.44-fc-v1252 x86_64
+cpu: Intel(R) Xeon(R) Processor @ 2.30GHz (4 logical)
+flags: -O3 -DNDEBUG
+note: owner prompt says 'Reese Bass'; the 0.5.1 preset is named 'Reese Sub' (factory index 71, unchanged)
+baseline check: c9c9305 rebuilt here reproduces audio_tests/v0.5.1/golden.csv 100/100 bit-identical (xrender --golden)

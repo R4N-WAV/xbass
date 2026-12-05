@@ -26,7 +26,7 @@ jobs:
           Write-Host "X version $v"
 
       - name: Build (Release)
-        run: cmake --build build --config Release --target X_VST3 X_Standalone XSetup xtests xsynth_tests xlab_tests xrender xbench xcallback --parallel
+        run: cmake --build build --config Release --target X_VST3 X_Standalone XSetup xtests xsynth_tests xlab_tests xevent_tests xfeature_tests xrender xbench xcallback --parallel
 
       - name: No MSVC runtime DLL dependency (static CRT; hosts may carry an older runtime)
         shell: pwsh
@@ -54,6 +54,16 @@ jobs:
       - name: VANTA 0.5.0 candidate oracles (ladder / drive / lock / tail)
         run: |
           build\Release\xlab_tests.exe 2>&1 | Out-Host
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: VANTA 0.5.2 event continuity / repeated hits (E1 / E7)
+        run: |
+          build\Release\xevent_tests.exe 2>&1 | Out-Host
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: VANTA 0.5.2 features (Release law and tails, Width, macros, new 808s)
+        run: |
+          build\Release\xfeature_tests.exe 2>&1 | Out-Host
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: VANTA benchmark (informational, MSVC)
@@ -118,10 +128,12 @@ jobs:
           ./build/xtests
           ./build/xsynth_tests
           ./build/xlab_tests
-      - name: Golden regression (0.5.1 library)
+          ./build/xevent_tests
+          ./build/xfeature_tests
+      - name: Golden regression (0.5.2 library)
         run: |
           ./build/xrender --golden > golden_ci.csv
-          python3 -I tools/golden_compare.py audio_tests/v0.5.1/golden.csv golden_ci.csv
+          python3 -I tools/golden_compare.py audio_tests/v0.5.2/golden.csv golden_ci.csv
       - name: Render pack + evaluations
         run: |
           ./build/xrender audio_tests_ci
@@ -131,6 +143,8 @@ jobs:
           ./build/xrender --character | tee audio_tests_ci/character.txt
           ./build/xrender --alias | tee audio_tests_ci/alias.md
           ./build/xrender --listen audio_tests_ci/listening
+          ./build/xrender --neighbours audio_tests_ci/e5_neighbours
+          ./build/xrender --lowend audio_tests_ci/lowend
       - uses: actions/upload-artifact@v4
         with:
           name: X-render-pack-${{ env.X_VERSION }}

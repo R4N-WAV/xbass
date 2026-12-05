@@ -229,3 +229,20 @@ Format: problem → options → choice → consequences → **what would falsify
 - Parameter IDs carry no compatibility promise until a release (113 parameters). The Ladder Classic / Lock Fundamental /
   Drive Pre choices remain as sound options, not as an old-engine mode; `SynthParams` and `SynthInternal` defaults are
   the current engine (Hold, Low Band, Post, H48). Factory library audio unchanged: 0.5.1 golden 100/100 bit-identical.
+
+### D-045 0.5.2 opens 0.5.1 projects: append-only IDs, a legacy Release lane — *Accepted (owner brief, 0.5.2)*
+- Supersedes D-044's "no compatibility promise" for IDs: the owner has FL projects saved with 0.5.1. Host parameter IDs are
+  append-only again (113 → 116: `vt_rel12`, `x_width`, `x_width_fc`). State v7. Versions 6 (0.5.1) and 7 load. Older
+  states still fall back to the startup preset (D-044).
+- `vt_release` (10..3000 ms, 0.5.1 lane) is kept. A v6 project keeps it driving the sound and the knob until the
+  user moves the 12 s Release or chooses "Use the 12 s Release". New instances and presets use `vt_rel12`.
+
+### D-046 New factory presets are appended after every legacy preset — *Accepted*
+- The 32 E5 808s take IDs 100..131. Host program numbers and the legacy order are unchanged. The browser groups them
+  by category. Startup and tests address presets by name.
+
+### D-047 E2: measure and attribute first; no automatic de-densifying — *Proposed (owner decides)*
+- The dyad shows no intermodulation (per-voice drive), detuned layers never double the fundamental, and mono presets
+  do not overlap. What remains is a dense H2..H6 cluster on Ladder Growl / Reese / Warm Saw / Detuned Saw, which is also
+  their character. A cut would trade identity for clarity without a listening test, so it waits for the owner.
+

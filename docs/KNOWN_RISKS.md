@@ -31,3 +31,9 @@ Severity: **H** = could sink the release or crash hosts, **M** = noticeable qual
 | R-25 | Process | 0.5.1 defaults chosen without a blind listening round (owner instruction, D-040) | M | Round 2 page still valid for the choices; revise defaults from ratings |
 | R-26 | Sound | Saturate drive moves the fundamental (−0.25 dB at 18 dB, IM of the residual) | L | Harmonic remains default; measured, documented |
 | R-27 | DSP | STRING model 1 high band: non-linear phase near 20 kHz (group delay 20.9 vs 16 samples at 18 kHz), +1.3 dB at 18 kHz vs 0.4.0 | L | Owner listening; legacy projects unaffected |
+| R-28 | MIDI | Per-key note ownership counts note-ons; a stream with unbalanced note-offs (lost off, duplicated on) can leave a key count high until All Notes Off / transport stop | L | Counts clamp at 0; all-notes-off and reset clear them; FL check pending |
+| R-29 | Sound | At velocity 127 with every macro at maximum, Stab Bass, Bright Keys Bass, Knock 808, Zip 808 and Pixel Drop 808 reach the output safety knee (soft ceiling, not a clip) | L | Measured in xfeature_tests; revoice if the owner hears it |
+| R-30 | Sound | Motion (E10) moves synth sources only; STRING and SCME are not wobbled | L | By design (their pitch is physical); documented |
+| R-31 | Sound | 32 new 808s and the E3 bodies voiced from measurements, not yet heard by the owner | M | Blind reel, nearest pairs and matched E3 files in `audio_tests/v0.5.2/`; revise from ratings |
+| R-32 | UI | Cabinet, macro knobs and cables are still the 0.5.1 skin (no Blender here); only palette, desk grade, tube, drawer and Width knobs changed | M | Skin re-render on a machine with Blender (U1/U3/U4/U5) |
+| R-33 | Sound | Zip 808 cannot start below pitch (the drop range is 0..36 st downward; changing it would break saved automation) | L | Append a parameter if the owner wants a true from-below start |
