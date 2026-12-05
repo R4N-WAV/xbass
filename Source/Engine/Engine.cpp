@@ -138,6 +138,9 @@ SynthEffective Engine::computeSynthEffective (const Patch& p, float modWheel) no
     e.formant = std::clamp (fin (s.formant, 0.0f), 0.0, 1.0);
     e.mod = p.mod;
     e.wheel = p.mod.wheelMode == 1 ? (double) modWheel : 0.0;
+    e.weight = std::clamp (o (Target::syWeight), -1.0, 1.0);
+    e.bite   = std::clamp (o (Target::syBite), -1.0, 1.0);
+    e.motion = std::clamp (o (Target::syMotion), 0.0, 1.0);
     return e;
 }
 

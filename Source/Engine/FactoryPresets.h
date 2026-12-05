@@ -364,17 +364,19 @@ inline std::vector<FactoryPreset> makeFactoryPresets()
         p.glideAlways = (s.flags & kGlideAlways) != 0; p.glideMs = s.glideMs;
         if (p.glideAlways) p.legato = true;
         // macro conventions (0 offset at the preset's macro position: WEIGHT 50 %, BITE 30 %, MOTION 0 %)
+        // 0.5.2 (E10): each macro keeps its 0.5.1 move and gains a performance layer (Target::syWeight / syBite / syMotion),
+        // zero at the preset's macro position (WEIGHT 50 %, BITE 30 %, MOTION 0 %), so the presets sound as voiced there.
         if (p.generator == Generator::resonant)
-        {   // WEIGHT: body length; BITE: drive + growl; MOTION: deeper pitch drop
-            p.macros[0] = {{ { Target::syDecay, -0.4f, 0.4f } }};
-            p.macros[1] = {{ { Target::driveDb, -4.5f, 10.5f }, { Target::syShape, -0.15f, 0.35f } }};
-            p.macros[2] = {{ { Target::syDrop, 0.0f, 7.0f } }};
+        {   // WEIGHT: body length + lean <-> dense harmonics; BITE: drive + growl + residual; MOTION: tape wobble + a little drop
+            p.macros[0] = {{ { Target::syDecay, -0.4f, 0.4f }, { Target::syWeight, -1.0f, 1.0f } }};
+            p.macros[1] = {{ { Target::driveDb, -4.5f, 10.5f }, { Target::syShape, -0.15f, 0.35f }, { Target::syBite, -0.42857143f, 1.0f } }};
+            p.macros[2] = {{ { Target::syMotion, 0.0f, 1.0f }, { Target::syDrop, 0.0f, 2.0f } }};
         }
         else
-        {   // WEIGHT: filter cutoff (darker <-> brighter); BITE: drive + resonance; MOTION: spectral shape
-            p.macros[0] = {{ { Target::syCutoff, -12.0f, 12.0f } }};
-            p.macros[1] = {{ { Target::driveDb, -4.5f, 10.5f }, { Target::syReso, -0.06f, 0.14f } }};
-            p.macros[2] = {{ { Target::syShape, 0.0f, p.generator == Generator::digital ? 0.6f : 0.4f } }};
+        {   // WEIGHT: filter cutoff + lean <-> dense harmonics; BITE: drive + resonance + residual; MOTION: tape wobble + shape
+            p.macros[0] = {{ { Target::syCutoff, -12.0f, 12.0f }, { Target::syWeight, -1.0f, 1.0f } }};
+            p.macros[1] = {{ { Target::driveDb, -4.5f, 10.5f }, { Target::syReso, -0.06f, 0.14f }, { Target::syBite, -0.42857143f, 1.0f } }};
+            p.macros[2] = {{ { Target::syMotion, 0.0f, 1.0f }, { Target::syShape, 0.0f, p.generator == Generator::digital ? 0.3f : 0.2f } }};
         }
         out.push_back ({ s.name, s.cat, s.desc, p });
     }

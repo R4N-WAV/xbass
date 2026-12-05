@@ -36,6 +36,10 @@ enum class Target : int { none = 0,
                           scDriveDb,    // SCME: dB on the modal drive
                           scPluck,      // SCME: position added
                           scCutoffSemis,// SCME: semitones on the modal filter
+                          // ---- 0.5.2 (E10, appended): synth performance layers, -1..1 (0 = the preset as voiced)
+                          syWeight,     // > 0: phase-locked H2/H3 + up to +1.5 dB H1 (denser); < 0: residual down to -6 dB (leaner)
+                          syBite,       // > 0: residual (never H1) up to +9 dB with a 15 ms attack accent; < 0: down to -4 dB
+                          syMotion,     // 0..1: tape wow (0.45 Hz, 8 cents) + flutter (4.2 Hz, 1.5 cents) on the partials above H1
                           count };
 struct MacroSlot { Target target = Target::none; float min = 0, max = 0; };
 using MacroMap = std::array<MacroSlot, 4>;

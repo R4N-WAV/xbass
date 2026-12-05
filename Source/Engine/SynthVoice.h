@@ -38,6 +38,8 @@ struct SynthEffective
     int driveType = 0, glideCurve = 0;
     double bodySat = 0, levelBendCents = 0, transGain = 0, transS = 0.004, transToneHz = 2500, velCutSemis = 0, velFenv = 0, formant = 0;
     ModParams mod; double wheel = 0, pressure = 0;
+    // ---- 0.5.2 (E10) performance layers
+    double weight = 0, bite = 0, motion = 0;
 };
 
 class SynthVoice
@@ -125,6 +127,9 @@ private:
     double lfoPhase = 0, lfoAge = 0, lfoVal = 0, wheelSm = 0, pressSm = 0;
     int transLeft = 0, transLen = 1; double transGain = 0, transPh = 0, transTone = 2500; Rng transRng; vanta::Svf transBp; float transG = 0.1f;
     synth::Peaking fm1, fm2; double formantOn = 0;
+    // 0.5.2 (E10): smoothed performance layers (20 ms) and the tape phase offset of the partials above H1 (radians)
+    double wSm = 0, bSm = 0, mSm = 0, tapeDelta = 0, tapeT = 0; bool layersSnap = true;
+    synth::Peaking weightEq; double weightEqGain = 0; bool weightAdd = false;   // body boost on the residual at ~2.5 f0
     void startGlide (double from, int target, double glideMs) noexcept;
 };
 } // namespace xe

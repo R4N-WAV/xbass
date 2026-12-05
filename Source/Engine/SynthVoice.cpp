@@ -35,6 +35,7 @@ void SynthVoice::hardReset() noexcept
     driftState[0] = driftState[1] = 0; driftCents = 0;
     satOn = false; satDrain = 0; up.reset(); down.reset(); sat2x.reset(); lowDelay.reset(); extraDelay.reset();
     lbCents = 0; lastResA = 1; transLeft = 0; transBp.reset(); fm1.reset(); fm2.reset(); formantOn = 0;
+    wSm = bSm = mSm = 0; tapeDelta = 0; tapeT = 0; layersSnap = true; weightEq.reset(); weightEqGain = 0;
     lfoVal = 0; wheelSm = 0; pressSm = 0;
 }
 
@@ -445,10 +446,17 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
     bend = bendSemis;
     const auto& bank = WaveBank::get();
     const int base = bank.firstFrame[(size_t) std::clamp (family, 0, (int) Family::count - 1)];
+    // 0.5.2 (E10): performance layers, smoothed per sample (20 ms); a fresh voice starts at the current values
+    const double kSm = 1.0 - std::exp (-1.0 / (0.020 * fs));
+    if (layersSnap) { wSm = e.weight; bSm = e.bite; mSm = e.motion; layersSnap = false; }
     int i = 0;
     while (i < n && isActive())
     {
         if (ctrlLeft == 0) control (p, e);
+        // 0.5.2 (E10) WEIGHT: a key-tracked body boost (peaking, 1.6 octaves at 2.5 f0, up to +7 dB) on the residual, so the
+        // H2/H3 a patch already has grow in their own phase; sparse sources (808 body, sine) get phase-locked H2/H3 added
+        weightAdd = gen == Generator::resonant || family == (int) Family::sine;
+        if (wSm > 1.0e-5 && fPrev > 0.0) { weightEqGain = 7.0 * wSm; weightEq.set (2.5 * fPrev, weightEqGain, 1.6, fs); }
         int len = std::min (n - i, ctrlLeft);
         if (stealFade > 0) len = std::min (len, stealFade);
         const bool tables = gen != Generator::resonant && mip.hi >= 0;
@@ -474,15 +482,31 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
             phase += fAvg / fs; phase -= std::floor (phase);
             phaseSub += 0.5 * fAvg / fs; phaseSub -= std::floor (phaseSub);
             const double s1 = std::sin (th), c1 = std::cos (th);
+            wSm += kSm * (e.weight - wSm); bSm += kSm * (e.bite - bSm); mSm += kSm * (e.motion - mSm);
+            // 0.5.2 (E10) MOTION: tape wow + flutter on every partial above H1. The residual runs on theta + delta, delta the
+            // integral of the frequency deviation f (2^{c/1200} - 1); H1 (and the sub octave) stay on theta, so the centre
+            // is steady. With MOTION at 0 delta relaxes back to 0 over ~0.5 s (a few millicents).
+            double s1R = s1, c1R = c1;
+            if (mSm > 1.0e-4)
+            {
+                const double tt = tapeT;
+                const double wow = std::sin (kTwoPi * 0.45 * tt + 0.3) * (0.85 + 0.15 * std::sin (kTwoPi * 0.13 * tt + 1.7));
+                const double cents = mSm * (8.0 * wow + 1.5 * std::sin (kTwoPi * 4.2 * tt + 1.1));
+                tapeDelta += kTwoPi * fAvg * (std::exp2 (cents / 1200.0) - 1.0) / fs;
+            }
+            else if (tapeDelta != 0.0) { tapeDelta *= 1.0 - 2.0 / fs; if (std::abs (tapeDelta) < 1.0e-9) tapeDelta = 0.0; }
+            tapeT += 1.0 / fs;
+            if (tapeDelta != 0.0) { s1R = std::sin (th + tapeDelta); c1R = std::cos (th + tapeDelta); }
+            const double tapeCycles = tapeDelta / kTwoPi;
 
             // harmonic basis by complex recurrence z_k = z_{k-1} z_1 (double; error ~ k ulp)
             double resid = 0.0, drv = 0.0;
             if (kBasis >= 2)
             {
-                double zr = c1, zi = s1;
+                double zr = c1R, zi = s1R;
                 for (int k = 2; k <= kBasis; ++k)
                 {
-                    const double nr = zr * c1 - zi * s1, ni = zr * s1 + zi * c1;
+                    const double nr = zr * c1R - zi * s1R, ni = zr * s1R + zi * c1R;
                     zr = nr; zi = ni;
                     resid += rc[(size_t) k] * zi;
                     drv += dc[(size_t) k] * ((k & 1) ? zi : zr);
@@ -505,10 +529,11 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
                     }
                     return (double) (wHi * hi);
                 };
-                table = readAt (phaseNow);
+                auto wrap1 = [] (double x) { return x - std::floor (x); };
+                table = readAt (tapeCycles != 0.0 ? wrap1 (phaseNow + tapeCycles) : phaseNow);
                 if (layerLevel > 0.0)
                 {
-                    layerOut = layerLevel * readAt (phase2);
+                    layerOut = layerLevel * readAt (tapeCycles != 0.0 ? wrap1 (phase2 + tapeCycles) : phase2);
                     phase2 += fAvg * detuneRatio / fs; phase2 -= std::floor (phase2);
                 }
                 wFrame += wFrameInc;
@@ -523,15 +548,35 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
             const bool post = e.in.drivePlace == 1;
             double protect = 0.0;
             if (kLock >= 2)
-            {   // expanded lock: protected low harmonics, synchronous with the oscillator
-                const double s2 = 2.0 * s1 * c1, c2 = c1 * c1 - s1 * s1, s3 = s2 * c1 + c2 * s1, c3 = c2 * c1 - s2 * s1;
+            {   // expanded lock: protected low harmonics, synchronous with the oscillator (with MOTION, with the residual)
+                const double s2 = 2.0 * s1R * c1R, c2 = c1R * c1R - s1R * s1R, s3 = s2 * c1R + c2 * s1R, c3 = c2 * c1R - s2 * s1R;
                 protect = lock808[2] * rc[2] * s2 + lkS[2] * s2 + lkC[2] * c2;
                 if (kLock >= 3) protect += lock808[3] * rc[3] * s3 + lkS[3] * s3 + lkC[3] * c3;
                 for (int k = 2; k <= 3; ++k) { lkS[(size_t) k] += lkSInc[(size_t) k]; lkC[(size_t) k] += lkCInc[(size_t) k]; }
             }
-            const double low = kLock >= 2 ? A * (s1 + subLevel * std::sin (thSub) + protect) : A * (s1 + subLevel * std::sin (thSub));
-            const double high = kLock >= 2 ? A * (resid + table + layerOut + (post ? 0.0 : drv) - protect)
-                                           : A * (resid + table + layerOut + (post ? 0.0 : drv));
+            // 0.5.2 (E10) WEIGHT > 0: phase-locked H2 (0.15) and H3 (0.08) of H1 and up to +1.5 dB on H1, on the low path;
+            // WEIGHT < 0 thins the residual. MOTION adds a restrained moving H2/H3 so a pure sub still carries the wobble.
+            // BITE scales the residual only (H1 never), with a short attack accent.
+            double layers = 0.0, h1Gain = 1.0, residGain = 1.0;
+            if (wSm > 1.0e-5 || mSm > 1.0e-4)
+            {
+                const double w = std::max (wSm, 0.0);
+                const double s2 = 2.0 * s1 * c1, s3 = s2 * c1 + (c1 * c1 - s1 * s1) * s1;
+                const double s2R = 2.0 * s1R * c1R, s3R = s2R * c1R + (c1R * c1R - s1R * s1R) * s1R;
+                layers = (weightAdd ? w * (0.15 * s2 + 0.08 * s3) : 0.0) + mSm * (0.05 * s2R + 0.025 * s3R);
+                h1Gain = 1.0 + 0.19 * w;
+            }
+            if (wSm < -1.0e-5) residGain = 1.0 + 0.5 * wSm;
+            // BITE travel: +9 dB on a sparse residual (808 body, sine), +5 dB on a rich one (its residual already dominates)
+            if (bSm > 1.0e-5) residGain *= std::exp (0.11512925 * (weightAdd ? 7.0 : 5.0) * bSm) * (1.0 + (weightAdd ? 0.3 : 0.0) * bSm * std::exp (-(t + s / fs) / 0.015));
+            else if (bSm < -1.0e-5) residGain *= std::exp (0.11512925 * 4.0 * bSm);
+            // headroom: the layers re-balance rather than only add level (up to -2 dB at WEIGHT 1, -2.5 dB at BITE 1, whole voice)
+            const double makeup = (wSm > 1.0e-5 || bSm > 1.0e-5) ? std::exp (-0.11512925 * (2.0 * std::max (wSm, 0.0) + 2.5 * std::max (bSm, 0.0))) : 1.0;
+            const double low = kLock >= 2 ? A * (h1Gain * s1 + subLevel * std::sin (thSub) + protect + layers)
+                                          : A * (h1Gain * s1 + subLevel * std::sin (thSub) + layers);
+            double high = residGain * (kLock >= 2 ? A * (resid + table + layerOut + (post ? 0.0 : drv) - protect)
+                                                  : A * (resid + table + layerOut + (post ? 0.0 : drv)));
+            if (wSm > 1.0e-5) high = weightEq.tick (high); else if (weightEqGain != 0.0) { weightEq.reset(); weightEqGain = 0.0; }
             // 0.5.1 Saturate: true saturation of the residual (fundamental + sub stay outside) at 2x with exact first-order ADAA;
             // the clean low part is delayed by the same 16 samples, so dry and wet stay aligned
             double lowIn = low, highIn = high;
@@ -556,7 +601,7 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
                 else { float lp, bp, hp; svf.tick ((float) x, fg, fk, lp, bp, hp); fy = e.filter == SynthFilter::bp ? (double) (fk * bp) : (double) lp; }
                 y = e.subLock ? lowIn + fy : fy;
             }
-            double extra = post ? A * drv : 0.0;   // post: oscillator-synchronous drive bank injected after the filter (not waveshaping)
+            double extra = post ? A * residGain * drv : 0.0;   // post: oscillator-synchronous drive bank injected after the filter (not waveshaping)
             if (transLeft > 0)
             {   // 0.5.1 transient: 2-8 ms raised-cosine onset/fade, seeded band-passed noise + phase-zero descending sinusoid
                 const int k = transLen - transLeft; const double L = transLen, q = 0.25 * L;
@@ -580,7 +625,7 @@ void SynthVoice::render (float* out, int n, const Patch& p, const SynthEffective
             }
             y += satOn ? (double) extraDelay.process ((float) extra) : extra;
             lev += levInc;
-            float o = (float) (y * velAmp * lev);
+            float o = (float) (y * velAmp * lev * makeup);
             if (stealFade > 0)
             {
                 {   // raised-cosine 4 ms choke (no slope step at either end)

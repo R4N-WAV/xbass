@@ -41,6 +41,9 @@ static juce::String targetName (xe::Target t)
         case xe::Target::scDriveDb:  return "MODAL DRIVE";
         case xe::Target::scPluck:    return "PLUCK POS";
         case xe::Target::scCutoffSemis: return "MODAL CUTOFF";
+        case xe::Target::syWeight:   return "DENSITY";
+        case xe::Target::syBite:     return "EDGE";
+        case xe::Target::syMotion:   return "TAPE";
         case xe::Target::none: case xe::Target::count: break;
     }
     return {};
@@ -61,6 +64,7 @@ static juce::String targetRange (const xe::MacroSlot& s)
             case xe::Target::none: case xe::Target::sustain: case xe::Target::damping: case xe::Target::contact:
             case xe::Target::strike: case xe::Target::settle: case xe::Target::tension: case xe::Target::count:
             case xe::Target::syShape: case xe::Target::syDecay: case xe::Target::syPunch: case xe::Target::syReso: case xe::Target::scDecayScale:
+            case xe::Target::syWeight: case xe::Target::syBite: case xe::Target::syMotion:
                 break;
         }
         return sign (v) + juce::String (juce::roundToInt (v * 100)) + " %";

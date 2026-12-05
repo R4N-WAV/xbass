@@ -155,6 +155,82 @@ int main()
         check (same, "E11 width 0: both channels identical (0.5.1 mono output)", "L == R for every sample");
     }
 
+    // ---------------------------------------------------------------- E10: performance macros (synth families)
+    {
+        struct Case { const char* name; bool voiced; bool motionH3; };
+        const Case cases[] = { { "Clean 808", true, true }, { "Sine Sub", false, true }, { "Warm Sub", true, true }, { "Reese Sub", true, false },
+                               { "Warm Saw", true, true }, { "Ladder Growl", true, true }, { "Hollow Digital", true, true } };
+        const int note = 33; const double f0 = 55.0;
+        auto held = [&] (Patch p, float w, float b, float m, double secs)
+        {
+            p.weight = w; p.bite = b; p.motion = m; p.oneShot = false;
+            const auto s = renderPhrase (p, { { 0.1, secs - 0.2, note, 0.8f } }, fs, secs);
+            return std::vector<double> (s.l.begin(), s.l.end());
+        };
+        for (const auto& c : cases)
+        {
+            const Patch base = preset (c.name);
+            const size_t a = (size_t) (0.30 * fs), b = (size_t) (0.70 * fs);
+            auto harm = [&] (const std::vector<double>& x, int k) { return partial (x, a, b, k * f0, fs); };
+            auto h1Early = [&] (const std::vector<double>& x) { return partial (x, (size_t) (0.12 * fs), (size_t) (0.22 * fs), f0, fs); };   // before WEIGHT's decay change acts
+            // WEIGHT 0 -> 1 at BITE / MOTION as voiced
+            const auto w0 = held (base, 0.0f, base.bite, 0.0f, 1.0), w5 = held (base, 0.5f, base.bite, 0.0f, 1.0), w1 = held (base, 1.0f, base.bite, 0.0f, 1.0);
+            auto dens = [&] (const std::vector<double>& x) { const double h1 = harm (x, 1), h2 = harm (x, 2), h3 = harm (x, 3); return 10 * std::log10 ((h2 * h2 + h3 * h3) / (h1 * h1)); };
+            const double dW = dens (w1) - dens (w0), h1W = db (h1Early (w1) / h1Early (w5));
+            // a detuned layer (Reese) spreads H2/H3 into beating pairs the fixed-frequency fit reads only in part: 2 dB there
+            const double needW = c.motionH3 ? 3.0 : 2.0;
+            check (dW >= needW && h1W <= 2.5 && h1W >= -1.0, fmt ("E10 %s WEIGHT 0 -> 1: (H2+H3)/H1 travel >= %.0f dB, H1 within -1..+2.5 dB", c.name, needW),
+                   fmt ("density %.1f -> %.1f dB (%+.1f), H1 %+.2f dB vs 50 %%", dens (w0), dens (w1), dW, h1W));
+            // BITE 0.3 -> 1: upper band (300..1800 Hz partials) vs H1
+            const auto b3 = held (base, 0.5f, 0.3f, 0.0f, 1.0), b1 = held (base, 0.5f, 1.0f, 0.0f, 1.0), b0 = held (base, 0.5f, 0.0f, 0.0f, 1.0);
+            auto upper = [&] (const std::vector<double>& x) { double e = 0; for (int k = 6; k * f0 <= 1800; ++k) { const double h = harm (x, k); e += h * h; } const double h1 = harm (x, 1); return 10 * std::log10 (e / (h1 * h1) + 1e-30); };
+            const double dB = upper (b1) - upper (b0), h1B = db (harm (b1, 1) / harm (b3, 1));
+            check (dB >= 4.0 && h1B >= -3.0, fmt ("E10 %s BITE 0 -> 1: 300-1800 Hz / H1 travel >= 4 dB, H1 loss <= 3 dB (headroom makeup)", c.name),
+                   fmt ("upper/H1 %.1f -> %.1f dB (%+.1f), H1 %+.2f dB vs 30 %%", upper (b0), upper (b1), dB, h1B));
+            // MOTION 1: H3 moves (tape), H1 steady. Phase of each partial over 40 ms windows, 20 ms hop, 2.5 s held
+            const auto mo = held (base, 0.5f, base.bite, 1.0f, 3.0);
+            auto centsRange = [&] (int k)
+            {
+                // Hann window of 110 ms (6 cycles of H1: neighbouring partials rejected), 20 ms hop
+                std::vector<double> ph; const size_t W = (size_t) (0.11 * fs), H = (size_t) (0.02 * fs);
+                for (size_t s0 = (size_t) (0.4 * fs); s0 + W < (size_t) (2.7 * fs); s0 += H)
+                {
+                    double xs = 0, xc = 0;
+                    for (size_t n = s0; n < s0 + W; ++n)
+                    { const double w = 2 * kPi * k * f0 * (double) n / fs, hw = 0.5 - 0.5 * std::cos (2 * kPi * (double) (n - s0) / (double) W); xs += hw * mo[n] * std::sin (w); xc += hw * mo[n] * std::cos (w); }
+                    ph.push_back (std::atan2 (xc, xs));
+                }
+                for (size_t q = 1; q < ph.size(); ++q) { while (ph[q] - ph[q - 1] > kPi) ph[q] -= 2 * kPi; while (ph[q] - ph[q - 1] < -kPi) ph[q] += 2 * kPi; }
+                double lo = 1e9, hi = -1e9;
+                for (size_t q = 5; q < ph.size(); ++q)
+                {   // frequency from the phase slope over 100 ms (five hops)
+                    const double df = (ph[q] - ph[q - 5]) / (2 * kPi * 0.10);
+                    const double c = 1200 * std::log2 ((k * f0 + df) / (k * f0));
+                    lo = std::min (lo, c); hi = std::max (hi, c);
+                }
+                return hi - lo;
+            };
+            const double r1 = centsRange (1), r3 = centsRange (3);
+            const auto st = held (base, 0.5f, base.bite, 0.0f, 3.0);
+            double dRms = 0; { double e0 = 0, e1 = 0; for (size_t n = (size_t) (0.4 * fs); n < (size_t) (2.7 * fs); ++n) { e0 += st[n] * st[n]; e1 += mo[n] * mo[n]; } dRms = 10 * std::log10 (e1 / e0); }
+            if (c.motionH3)
+                check (r3 >= 8.0 && r1 <= std::max (1.0, 0.15 * r3), fmt ("E10 %s MOTION 1: H3 moves >= 8 cents p-p, H1 steady", c.name),
+                       fmt ("H3 %.1f cents p-p, H1 %.2f cents p-p, level %+.2f dB vs MOTION 0", r3, r1, dRms));
+            else
+                check (r1 <= 1.0, fmt ("E10 %s MOTION 1: H1 steady (detuned layer: H3 reading not meaningful)", c.name),
+                       fmt ("H3 %.1f cents p-p, H1 %.2f cents p-p, level %+.2f dB", r3, r1, dRms));
+            // eight extreme combinations: finite, peak below 0 dBFS (after the preset trim)
+            double pk = 0; bool finite = true;
+            for (int m = 0; m < 8; ++m)
+            {
+                Patch p = base; p.weight = (m & 1) ? 1.0f : 0.0f; p.bite = (m & 2) ? 1.0f : 0.0f; p.motion = (m & 4) ? 1.0f : 0.0f;
+                const auto s = renderPhrase (p, { { 0.05, 0.40, 28, 1.0f }, { 0.45, 0.80, 40, 1.0f }, { 0.85, 1.4, 33, 1.0f } }, fs, 1.8);
+                for (float v : s.l) { finite = finite && std::isfinite (v); pk = std::max (pk, (double) std::abs (v)); }
+            }
+            check (finite && pk < 0.95, fmt ("E10 %s: 8 extreme macro combinations finite, below the output safety knee (-0.45 dBFS)", c.name), fmt ("max peak %.1f dBFS", db (pk)));
+        }
+    }
+
     std::printf ("\n%d passed, %d failed\n", passes, failures);
     return failures == 0 ? 0 : 1;
 }
