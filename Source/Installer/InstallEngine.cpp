@@ -178,6 +178,8 @@ static void registerUninstaller (const Options& o, const juce::File& uninstaller
     juce::WindowsRegistry::setValue (root + "InstallLocation", o.vst3Dir.getFullPathName());
     juce::WindowsRegistry::setValue (root + "UninstallString",
         "\"" + dest.getFullPathName() + "\" --uninstall " + (o.allUsers ? "allusers" : "user"));
+    juce::WindowsRegistry::setValue (root + "QuietUninstallString",
+        "\"" + dest.getFullPathName() + "\" --quiet-uninstall " + (o.allUsers ? "allusers" : "user"));
     juce::WindowsRegistry::setValue (root + "NoModify", (juce::uint32) 1);
     juce::WindowsRegistry::setValue (root + "NoRepair", (juce::uint32) 1);
     log.add ("registered in Apps & Features");

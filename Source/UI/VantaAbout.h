@@ -32,7 +32,7 @@ inline std::vector<std::pair<juce::String, juce::String>> specs()
         { "FILTER",      "LP / BP or 4-pole ladder that holds its bass through resonance; Sub Lock to 150 Hz" },
         { "MOTION",      "Tape wow on the upper partials, LFO, velocity to filter, aftertouch, mod wheel; glide curves" },
         { "TIMING",      "16 samples latency, constant; tuning A4 400 - 480 Hz, octave -2 ... +2" },
-        { "VERSION",     "0.5.2 candidate (12 s Release, 132 presets incl. 32 new 808s, Width; opens 0.5.1 projects)" },
+        { "VERSION",     "1.0.0 (12 s Release, 132 presets incl. 32 new 808s, Width; opens 0.5.x projects)" },
     };
 }
 } // namespace ui::about

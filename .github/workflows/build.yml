@@ -4,7 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-
+    inputs:
+      release:
+        description: "Version to publish as a release (e.g. 1.0.1); leave empty to only build"
+        required: false
+        default: ""
 jobs:
   windows:
     name: Windows x64 (MSVC) - VST3 + tests + Steinberg validator
@@ -100,6 +104,43 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList "--timed-install", "$env:RUNNER_TEMP\xsetup_timed" -Wait -PassThru -NoNewWindow
           exit $p.ExitCode
 
+      - name: Quiet install, verify and quiet uninstall (the way the R4N Launcher runs X Setup)
+        shell: pwsh
+        run: |
+          $exe = "build\XSetup_artefacts\Release\X Setup $env:X_VERSION.exe"
+          $vst = "$env:CommonProgramFiles\VST3\X.vst3"
+          $p = Start-Process -FilePath $exe -ArgumentList "--quiet-install", "allusers", "--log", "`"$env:RUNNER_TEMP\xq_install.log`"" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\xq_install.log"
+          if ($p.ExitCode -ne 0) { Write-Error "quiet install failed ($($p.ExitCode))"; exit 1 }
+          $key = Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\X"
+          if ($key.DisplayVersion -ne $env:X_VERSION) { Write-Error "DisplayVersion is '$($key.DisplayVersion)'"; exit 1 }
+          if ($key.QuietUninstallString -notmatch '--quiet-uninstall allusers') { Write-Error "no QuietUninstallString"; exit 1 }
+          $built = "build\X_artefacts\Release\VST3\X.vst3"
+          $a = Get-ChildItem -Recurse -File $built | ForEach-Object { "$($_.FullName.Substring((Resolve-Path $built).Path.Length))=$((Get-FileHash $_.FullName).Hash)" } | Sort-Object
+          $b = Get-ChildItem -Recurse -File $vst | ForEach-Object { "$($_.FullName.Substring($vst.Length))=$((Get-FileHash $_.FullName).Hash)" } | Sort-Object
+          if (Compare-Object $a $b) { Compare-Object $a $b; Write-Error "installed X.vst3 differs from the built bundle"; exit 1 }
+          Write-Host "installed bundle identical to the build ($($a.Count) files)"
+          $p = Start-Process -FilePath $exe -ArgumentList "--quiet-uninstall", "allusers", "--log", "`"$env:RUNNER_TEMP\xq_uninstall.log`"" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\xq_uninstall.log"
+          if ($p.ExitCode -ne 0 -or (Test-Path $vst) -or (Test-Path "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\X")) { Write-Error "quiet uninstall left files or the registry entry"; exit 1 }
+          Write-Host "quiet uninstall OK"
+
+      - name: Files for the publish job
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item "build\XSetup_artefacts\Release\X Setup $env:X_VERSION.exe" release\X-Setup-Windows.exe
+          Compress-Archive -Force -Path build\X_artefacts\Release\VST3\X.vst3 -DestinationPath release\X-VST3-Windows.zip
+          Get-ChildItem release | Select-Object Name, Length | Format-Table -AutoSize
+
+      - name: Hand the release files to the publish job
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload X Setup
         uses: actions/upload-artifact@v4
         with:
@@ -149,3 +190,42 @@ jobs:
         with:
           name: X-render-pack-${{ env.X_VERSION }}
           path: audio_tests_ci
+
+  # Publishes an immutable GitHub release vX.Y.Z from any branch, when asked to by one of:
+  #   a pushed tag (git tag v1.0.1 && git push origin v1.0.1), Run workflow with release = 1.0.1,
+  #   or .github/r4n/release.json {"version": "1.0.1"} committed on the branch (published once).
+  # The version must equal project(X VERSION ...). Ordinary branch pushes still build and test, but publish nothing.
+  # The release carries r4n-manifest.json, which the R4N Launcher uses to install, verify and repair this build.
+  publish:
+    needs: [windows, linux]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ github.ref }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the Windows build
+        uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: build-out
+
+      - name: Publish (draft, verify the uploads, then publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ inputs.release }}
+          PRODUCT_ID: r4n.x
+          DISPLAY_NAME: X
+          DESCRIPTION: "Bass-first instrument with the VANTA engine: 808s, held subs, analog and digital basses and modal strings, plus the SCME engine."
+          CATEGORY: Instrument
+          FAMILY: xsetup
+          UNINSTALL_KEY: "X"
+          BUNDLE_NAME: X.vst3
+          SETUP: build-out/X-Setup-Windows.exe
+          ZIP: build-out/X-VST3-Windows.zip
+          VERSION_FILE: CMakeLists.txt
+          VERSION_REGEX: 'project\(X VERSION ([0-9][0-9A-Za-z.-]*)'
+        run: bash .github/r4n/publish.sh

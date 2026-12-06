@@ -2,6 +2,10 @@
 //   X Setup                          interactive wizard
 //   X Setup --uninstall allusers|user   wizard opens on the REMOVE page (used by Apps & Features)
 //   X Setup --elevated-install allusers [standalone] --log <file>   (internal: UAC-elevated copy step)
+//   X Setup --quiet-install allusers|user [standalone] [--log <file>]   headless install, no window (exit 0 = OK, 1 = failed;
+//                                    allusers needs an elevated caller). Used by the R4N Launcher.
+//   X Setup --quiet-uninstall allusers|user [--log <file>]   headless removal (presets are kept), same exit codes;
+//                                    registered as QuietUninstallString in Apps & Features
 //   X Setup --test-install <root>    headless: install -> reinstall (backup) -> uninstall into <root>
 //   X Setup --snap <dir>             headless: PNG of every page (design review / CI)
 #include <juce_gui_extra/juce_gui_extra.h>
@@ -631,13 +635,16 @@ public:
             return;   // the message loop runs; TimedRun quits when the wizard reaches COMPLETE
         }
         if (args.contains ("--snap")) { setApplicationReturnValue (snap (juce::File (args[args.indexOf ("--snap") + 1]))); quit(); return; }
-        if (args.contains ("--elevated-install"))
+        if (args.contains ("--elevated-install") || args.contains ("--quiet-install") || args.contains ("--quiet-uninstall"))
         {
             auto o = xs::InstallEngine::defaults (args.contains ("allusers"));
             o.standalone = args.contains ("standalone");
-            const auto r = xs::InstallEngine::install (o, {}, nullptr, juce::File::getSpecialLocation (juce::File::currentExecutableFile));
+            const auto r = args.contains ("--quiet-uninstall")
+                               ? xs::InstallEngine::uninstall (o.vst3Dir, o.appDir, o.backupDir)
+                               : xs::InstallEngine::install (o, {}, nullptr, juce::File::getSpecialLocation (juce::File::currentExecutableFile));
             const int li = args.indexOf ("--log");
-            if (li >= 0) juce::File (args[li + 1]).replaceWithText ((r.ok ? "OK\n" : "FAIL\n") + r.message + "\n" + r.log.joinIntoString ("\n"));
+            if (li >= 0 && li + 1 < args.size())
+                juce::File (args[li + 1]).replaceWithText ((r.ok ? "OK\n" : "FAIL\n") + r.message + "\n" + r.log.joinIntoString ("\n"));
             setApplicationReturnValue (r.ok ? 0 : 1);
             quit();
             return;
